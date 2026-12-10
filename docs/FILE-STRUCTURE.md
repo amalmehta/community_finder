@@ -14,7 +14,7 @@ and **nothing is built** — what is in the repository is what runs.
 | Path | Lines | What it is |
 |---|---:|---|
 | `index.html` | 209 | The whole frame: the app bar, five tab panels, the feedback tab, and 23 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 1401 | Every style. One typeface, one accent, light and dark palettes, mobile-first breakpoints. The dark values are declared once as `--d-*` and assigned twice. |
+| `assets/styles.css` | 1620 | Every style. One typeface, one accent, light and dark palettes, mobile-first breakpoints. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -31,7 +31,7 @@ rsvg-convert -w 180 -h 180 assets/icon.svg -o assets/apple-touch-icon.png
 rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 ```
 | `site.webmanifest` | — | Installability: name, icons, theme colours, and the Saved / You shortcuts. |
-| `sw.js` | 278 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
+| `sw.js` | 307 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
 | `privacy.html` | — | What is stored, where, who can see it, and how to take it with you or end it. |
 | `terms.html` | — | The terms. |
 | `robots.txt` | — | The finder is indexable; anything to do with accounts is not. |
@@ -48,9 +48,9 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/match.js` | 273 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 288 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click. Written once, because three copies had drifted. |
-| `src/app.js` | 1503 | The finder's screens: the form, the results list and detail pane, the saved list, the You tab, the theme, the back button, feedback. |
+| `src/app.js` | 1658 | The finder's screens: the form, the results list and detail pane, the saved list, the You tab, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
-| `src/social.js` | 994 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card. Inert with no backend. |
+| `src/social.js` | 1042 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card. Inert with no backend. |
 | `src/circles.js` | 1558 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
 
 ### Which file to open
@@ -81,7 +81,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `tests/run-tests.js` | 3024 | ~9,500 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-tests.js` | 3204 | ~9,600 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
 | `tests/run-server-tests.js` | 1926 | ~460 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs
