@@ -177,7 +177,9 @@ a { color: var(--accent-ink); }
    becomes a bottom bar; the buttons are the same elements either way. */
 .appbar {
   position: sticky; top: 0; z-index: 30;
-  border-bottom: 1px solid var(--line);
+  /* A shadow, not a border: Find's panes subtract a 56px bar, and a 1px
+     border made it 57 — so the page scrolled by one pixel under them. */
+  box-shadow: 0 1px 0 var(--line);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   -webkit-backdrop-filter: saturate(1.8) blur(14px);
   backdrop-filter: saturate(1.8) blur(14px);
@@ -654,9 +656,12 @@ body { font-size: var(--t-body); }
   .choice .key, .pill .key { display: none; }
 }
 
-/* Focusing the question must not draw a box around the heading text. */
-.q-prompt:focus { outline: none; }
-.q-prompt:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+/* Focusing the question must not draw a box around the heading text — and
+   that includes :focus-visible, which is what a keyboard run through the
+   form triggers on every question: 1, 2, Enter, and a terracotta box round
+   each new heading. The heading is focused so a screen reader starts there;
+   it is not a control, and nobody tabs to it (tabindex is -1). */
+.q-prompt:focus, .q-prompt:focus-visible { outline: none; }
 
 /* Loading: something to look at other than an empty column. */
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--ink-soft); font-size: var(--t-meta); }
@@ -1461,6 +1466,109 @@ main { animation: fyc-open .45s .18s cubic-bezier(.2, .7, .3, 1) backwards; }
   main { animation: fyc-fade .3s ease backwards !important; }
 }
 
+/* ======================================================================
+   The fifteen (2026-12-10): small things a first visit trips on.
+   ====================================================================== */
+
+/* A link dressed as a button is a button. "Open the page →" was the only
+   underlined thing on a filled pill, which reads as a link inside a button
+   and asks which of the two you are about to press. */
+.btn { text-decoration: none; }
+
+/* guard() and the sign-in form have always disabled buttons mid-request,
+   and nothing drew it, so a disabled button looked exactly like a slow one. */
+.btn:disabled { opacity: .5; cursor: default; filter: none; transform: none; }
+
+/* The page scrollbar comes and goes with the tab (Find's list overflows,
+   Saved with one item does not), and with it the whole frame jumped
+   sideways by its width — the brand, the tabs, the theme button. */
+html { scrollbar-gutter: stable; }
+/* And Find had a third scrollbar of its own: the two panes are sized to fill
+   the frame exactly, and a padding left over from the one-column layout
+   pushed the page 64px past it, so the wheel scrolled the whole page a
+   little before either pane. */
+@media (min-width: 900px) { .results { padding-bottom: 0; } }
+
+/* The city field suggests the hand-picked cities as you type. Chrome adds a
+   heavy ▼ to any input with a list, which makes a free-text field look like
+   a menu you must choose from; it is not one. */
+input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* At the limit of a pick-up-to-three question the rest step back. They are
+   dimmed, not disabled: still focusable, so the line under them is found. */
+.pills.full .pill[aria-disabled="true"] { opacity: .45; }
+.pills.full .pill[aria-disabled="true"]:hover { border-color: var(--line-strong); }
+.limit-line {
+  margin: var(--s3) 0 0; min-height: 1.5em;          /* no jump when it fills */
+  font-size: var(--t-meta); color: var(--ink-soft);
+}
+
+/* "Undo" after something that throws work away: Start over, Remove. Quiet,
+   in the flow, and gone with the next thing you do. */
+.undo-line {
+  margin: 0 0 var(--s4); padding: var(--s2) var(--s4);
+  background: var(--bg-sunk); border-radius: var(--radius-sm);
+  font-size: var(--t-meta); color: var(--ink-soft);
+}
+.undo-line .linkish { color: var(--accent-ink); font-weight: 600; text-decoration: underline; }
+
+/* Saved is a confirmed state, which is what moss means. The pressed button
+   used to differ from Save by its label alone. */
+.btn.ghost[aria-pressed="true"] {
+  background: var(--moss-soft); border-color: var(--moss); color: var(--moss);
+}
+
+/* On a phone the three step actions wrapped two-and-one, leaving Share alone
+   on a line. The one to do gets the row; the other two split the next. */
+@media (max-width: 560px) {
+  .step-box .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .step-box .actions > a.btn { grid-column: 1 / -1; text-align: center; }
+  .step-box .share-wrap { display: flex; align-items: center; min-width: 0; position: relative; }
+  .step-box .share-wrap .btn { flex: 1 1 auto; }
+  /* "Copied" goes under the button, not beside it, where it squeezed it. */
+  .step-box .share-wrap .copied {
+    position: absolute; top: 100%; right: 0; margin: 4px 0 0; white-space: nowrap;
+  }
+}
+
+/* The feedback pill floats bottom-right. On a phone that is on top of the
+   list and the detail you are reading, so there it waits on You, where it
+   sits under a short page instead of over a long one. Where :has() is not
+   supported nothing is hidden, which is the old behaviour. */
+@media (max-width: 720px) {
+  body:has(#view-find:not([hidden])) .fb-tab,
+  body:has(#view-plan:not([hidden])) .fb-tab { display: none; }
+}
+/* And wherever it does float, the end of the page scrolls clear of it. Not
+   on main itself: Find's two panes are sized to main's padding exactly. */
+#view-plan > .wrap, #view-you > .wrap { padding-bottom: var(--s4); }
+@media (min-width: 900px) { .browse-detail { padding-bottom: var(--s8); } }
+
+/* What a saved place involves, inside its card: a fold within a card, so
+   lighter than one standing on the page. */
+.plan-item .fold.involves { margin: 0 0 var(--s3); background: var(--bg); }
+.plan-item .fold.involves .blurb { margin: 0 0 var(--s3); color: var(--ink-soft); font-size: var(--t-body); }
+.plan-item .fold.involves .expect { margin: 0; }
+
+/* Show / Hide inside the password field. */
+.field > .pw-wrap {
+  position: relative; display: block; margin: 0;
+  font-size: inherit; font-weight: 400; color: inherit;
+}
+.pw-wrap input { padding-right: 64px !important; }
+.pw-peek {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  color: var(--ink-soft); font-weight: 600;
+}
+.pw-peek:hover { color: var(--accent-ink); }
+
+/* Deleting the account, asked for on the page rather than in two dialogs. */
+.fold > .delete-box {
+  margin: 0 var(--s4) var(--s4); padding: var(--s4);
+  background: var(--bg-sunk); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+}
+.delete-box p { margin: 0 0 var(--s3); font-size: var(--t-meta); color: var(--ink-soft); }
+.fold > .delete-box[hidden] { display: none; }
 
 @media print {
   /* Dark mode must not follow the page onto paper. */
