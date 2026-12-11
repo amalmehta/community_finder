@@ -3126,6 +3126,76 @@ group('friendly: warmth, motion and something on the first screen', function () 
   ok(/#intake \.question \{[^}]*justify-content: flex-start/.test(bare), 'no blank third above the question');
 });
 
+group('the fifteen: what a first visit tripped on (2026-12-10)', function () {
+  var fs = require('fs');
+  var css = fs.readFileSync(path.join(root, 'assets/styles.css'), 'utf8');
+  var bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  var app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  var social = fs.readFileSync(path.join(root, 'src/social.js'), 'utf8');
+
+  // 1. "Open the page →" was the one underlined thing on a filled button.
+  ok(/\.btn \{ text-decoration: none; \}/.test(bare), 'a link dressed as a button is not underlined');
+  // 2. A disabled button looked exactly like a slow one.
+  ok(/\.btn:disabled \{[^}]*opacity/.test(bare), 'a disabled button looks disabled');
+  // 3. The frame jumped sideways whenever the page scrollbar came or went.
+  ok(/html \{ scrollbar-gutter: stable; \}/.test(bare), 'the scrollbar keeps its gutter between tabs');
+  // 4. Find scrolled the whole page 64px (then 1px) past its two panes.
+  ok(/@media \(min-width: 900px\) \{ \.results \{ padding-bottom: 0; \} \}/.test(bare),
+     'the panes are not followed by a leftover padding');
+  ok(/\.appbar \{[^}]*box-shadow: 0 1px 0 var\(--line\);/.test(bare) && !/\.appbar \{[^}]*border-bottom/.test(bare),
+     'and the bar\'s hairline takes no height from them');
+  // 5. "Twenty short questions" above a bar that counts sixteen.
+  ok(app.indexOf("'Twenty short questions.") === -1, 'the guide does not promise a fixed twenty');
+  ok(app.indexOf('Up to twenty short questions') !== -1, 'it says the most it will ask');
+  // 6. Skip on the city only ever produced "A city is needed".
+  ok(/q\.id === 'city' \? null : el\('button', \{\s*class: 'btn ghost q-skip'/.test(app),
+     'there is no Skip on the one question that cannot be skipped');
+  // 7. Nothing said which cities have a hand-picked list.
+  ok(/list: isCity \? 'city-list' : null/.test(app), 'the city field has suggestions');
+  ok(/el\('datalist', \{ id: 'city-list' \}, FYC\.cities\.map/.test(app), 'drawn from the curated cities');
+  ok(/input\[list\]::-webkit-calendar-picker-indicator \{ display: none/.test(bare),
+     'without a ▼ that makes it look like a menu');
+  // 8. The fourth pick of three was ignored without a word.
+  ok(/pills\.classList\.toggle\('full', full\)/.test(app), 'a full pick-three says so');
+  ok(/setAttribute\('aria-disabled', 'true'\)/.test(app), 'the rest step back but stay reachable');
+  ok(/\.pills\.full \.pill\[aria-disabled="true"\] \{ opacity/.test(bare), 'and look it');
+  // 9. A terracotta box round every heading on a keyboard run.
+  ok(/\.q-prompt:focus, \.q-prompt:focus-visible \{ outline: none; \}/.test(bare),
+     'the question heading never draws a focus ring');
+  ok(!/\.q-prompt:focus-visible \{ outline: 2/.test(bare), 'including the keyboard one');
+  // 10. Start over threw twenty answers away with nothing to take it back.
+  ok(app.indexOf('function undoStartOver()') !== -1, 'Start over can be undone');
+  ok(/undoSession = null;\s+\/\/ a new answer is a new start/.test(app), 'until the next answer');
+  // 11. Saved said "Read what it involves" and had nothing to read.
+  ok(app.indexOf('function involvesFold(item)') !== -1, 'a saved place shows what it involves');
+  ok(/involvesOpen\[item\.id\] = e\.currentTarget\.open/.test(app),
+     'and stays open when a tick redraws the list');
+  // 12. Remove was one tap and final.
+  ok(app.indexOf('function removeFromPlan(idx)') !== -1 && app.indexOf('function removedLine()') !== -1,
+     'Remove can be undone');
+  ok(/if \(which === 'plan'\) lastRemoved = null;/.test(app), 'for the visit it happened in');
+  // 13. Saved ✓ differed from Save by its label alone.
+  ok(/\.btn\.ghost\[aria-pressed="true"\] \{[^}]*var\(--moss-soft\)/.test(bare), 'saved wears moss');
+  // 14. On a phone the pill sat on the list, and Share sat alone on a line.
+  ok(/body:has\(#view-find:not\(\[hidden\]\)\) \.fb-tab/.test(bare), 'the pill stays off Find on a phone');
+  ok(/\.step-box \.actions \{ display: grid; grid-template-columns: 1fr 1fr; \}/.test(bare),
+     'and the step actions lay out as one and two');
+  // 15. The feedback panel thanked you for saving nothing.
+  ok(/send\.disabled = empty;/.test(app), 'feedback waits for a star or a word');
+  ok(/clearStars\(\);/.test(app), 'and the next note starts unrated');
+  // 16. Deleting an account typed the password into window.prompt(), in clear.
+  ok(social.indexOf("prompt('Type your password to confirm.')") === -1, 'no password in a prompt()');
+  ok(social.indexOf("alert('Your account is gone.'") === -1, 'and no alert() after');
+  ok(/var delPw = el\('input', \{ type: 'password'/.test(social), 'the password is asked for in a masked field');
+  ok(/class: 'linkish pw-peek'/.test(social), 'and the sign-up password can be shown to check it');
+  ok(/if \(pass\.type !== 'password'\) peek\.click\(\);/.test(social), 'going back to dots on submit');
+  // 17. A reload on You came up with no sign-in card and no profile.
+  ok(social.indexOf('window.FYC_SOCIAL = {') !== -1
+     && social.indexOf('window.FYC_SOCIAL = {') < social.indexOf('\n    closeGate();\n    if (S.user)'),
+     'the profile card is published before anything is shown');
+  ok(/\} else \{\s*\/\/ Signed out, nothing above redraws You/.test(social), 'and You is redrawn signed out');
+});
+
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
 if (fail) {
   failures.slice(0, 25).forEach(function (f) { console.log('   ✗ ' + f); });

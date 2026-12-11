@@ -106,3 +106,38 @@ moved up from mid-screen. Tests updated to pin the new decisions, a
 `friendly` group added, the README screenshots retaken, and "The look" in
 docs/SYSTEM-DESIGN.md rewritten with a manual review checklist. Both suites
 green at 9,556 and 458.
+
+## 2026-12-10 — fifteen things to improve, mostly UI/UX
+
+> community_finder: update this existing project. It's already built, so change
+> what's here rather than starting it again.
+>
+> What I want changed, in my words:
+> find 15 things to improve. esp ui.ux
+>
+> Bring it up to standard too, where it isn't already:
+> - Commit 1 changed file: Review the uncommitted changes, group them into
+>   sensible commits with clear messages, and commit them.
+>
+> How to go about it:
+> - Read community_finder.md and follow its META-INSTRUCTIONS, then the README
+>   and docs, and work the way the project already does.
+> - Edit what's here in place. Before rewriting a file wholesale or deleting
+>   anything, show me what would change and wait for my yes.
+> - Keep the README and docs in step with what changes, and add a CHANGELOG line
+>   if the project keeps one.
+
+Led to: the one uncommitted file (Shortcuts.md, in the main checkout on
+`get-requests-carry-no-body`) committed on its own. Then a walk through the
+app as a new visitor — desktop, phone and dark mode — checked against the
+decisions the suite already pins (no reasons list on a result, no printed
+question count), and fifteen fixes: honest intake copy, no Skip on the city,
+city suggestions, a visible pick-three limit, no focus ring on question
+headings, Undo for Start over and for Remove, "What it involves" on saved
+places, link-buttons without underlines, a moss Saved state, the phone step
+actions, no sideways jump or stray page scroll, the feedback pill off the
+phone list, no empty feedback, and the account-deletion password asked in a
+masked field rather than `window.prompt()`. Found on the way: a reload on You
+showed no sign-in card. A `the fifteen` test group pins them; both suites green
+at 9,590 and 458. Listed in docs/SYSTEM-DESIGN.md under "Small things a first
+visit trips on", with a manual checklist.

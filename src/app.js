@@ -125,9 +125,20 @@
     lastPct = pct;
     // Once, at the top of the form. On question two it would be furniture.
     if (prog.asked === 0 && art()) {
+      // "Twenty" was a promise the bar beside it broke on the next screen:
+      // the form adapts, a run is sixteen to twenty, and the bar counts the
+      // run you are on. Twenty is the most it will ever ask, so say that.
       box.appendChild(el('div', { class: 'intake-guide' }, [
         art().guide('wave'),
-        el('p', { text: 'Twenty short questions. Skip any of them.' })
+        el('p', { text: 'Up to twenty short questions. Skip any after this one.' })
+      ]));
+    }
+    // Start over throws twenty answers away in one tap, so for a moment it
+    // can be taken back. The line goes as soon as anything is answered.
+    if (undoSession && prog.asked === 0) {
+      box.appendChild(el('p', { class: 'undo-line', role: 'status' }, [
+        'Your answers are cleared. ',
+        el('button', { class: 'linkish', type: 'button', onclick: undoStartOver }, ['Undo'])
       ]));
     }
     box.appendChild(el('div', { class: 'q-head' }, [
@@ -162,8 +173,19 @@
         autocapitalize: isCity ? 'words' : null,
         autocorrect: isCity ? 'off' : null,
         spellcheck: isCity ? 'false' : null,
-        enterkeyhint: 'go'
+        enterkeyhint: 'go',
+        list: isCity ? 'city-list' : null
       });
+      // The thirteen hand-picked cities, offered as you type. Nothing on the
+      // screen said which places get a curated list and which get national
+      // directories, so typing "SF" or "Twin Cities" was a guess about
+      // whether the app would know what you meant. Any other place still
+      // works; these are suggestions, not a menu.
+      if (isCity) {
+        box.appendChild(el('datalist', { id: 'city-list' }, FYC.cities.map(function (c) {
+          return el('option', { value: c.name });
+        })));
+      }
       if (typeof previous === 'string') input.value = previous;
       else if (q.id === 'city' && session.city) input.value = session.city;
       input.addEventListener('keydown', function (e) {
@@ -191,6 +213,23 @@
     } else {
       var picked = Array.isArray(previous) ? previous.slice() : [];
       var pills = el('div', { class: 'pills' });
+      // "Up to three" used to be enforced by ignoring the fourth tap, which
+      // looks exactly like a tap that did not register. At the limit the
+      // rest dim and a line says what to do; they stay focusable, so the
+      // line is reachable and a press on one is still answered.
+      var limitLine = q.max ? el('p', { class: 'limit-line', role: 'status' }) : null;
+      function paintLimit() {
+        if (!q.max) return;
+        var full = picked.length >= q.max;
+        pills.classList.toggle('full', full);
+        Array.prototype.forEach.call(pills.children, function (b) {
+          if (full && b.getAttribute('aria-pressed') !== 'true') b.setAttribute('aria-disabled', 'true');
+          else b.removeAttribute('aria-disabled');
+        });
+        limitLine.textContent = full
+          ? 'That is ' + (q.max === 3 ? 'three' : q.max) + '. Unpick one to choose a different one.'
+          : '';
+      }
       q.options.forEach(function (o, idx) {
         // A chip for an interest group, or for an interest in one, wears that
         // group's colour and a drawing; anything else (when, why) stays plain.
@@ -206,11 +245,14 @@
             if (at !== -1) picked.splice(at, 1);
             else if (picked.length < (q.max || 99)) picked.push(o.id);
             btn.setAttribute('aria-pressed', picked.indexOf(o.id) !== -1 ? 'true' : 'false');
+            paintLimit();
           }
         }, [el('span', { class: 'key', 'aria-hidden': 'true', text: String(idx + 1) }), pic, el('span', { text: o.label })]);
         pills.appendChild(btn);
       });
       box.appendChild(pills);
+      if (limitLine) box.appendChild(limitLine);
+      paintLimit();
       answer = function () { return picked; };
     }
 
@@ -226,7 +268,10 @@
         class: 'btn', type: 'button', 'data-continue': true,
         onclick: function () { submit(q, answer()); }
       }, ['Continue']) : null,
-      el('button', {
+      // Except on the city. Everything else depends on it, and pressing Skip
+      // there only ever produced "A city is needed" — a button whose one
+      // job is to be refused. The docs had said it was absent since spring.
+      q.id === 'city' ? null : el('button', {
         class: 'btn ghost q-skip', type: 'button',
         onclick: function () { submit(q, q.kind === 'many' ? [] : null); }
       }, ['Skip'])
@@ -255,11 +300,28 @@
     paintIntake();
   }
 
-  /** Throw the answers away and begin the form again. */
+  /**
+   * Throw the answers away and begin the form again — undoably. "Start over"
+   * sits beside the city on a finished results list, one tap from twenty
+   * answers gone with no question asked. The old session is held in memory
+   * (not storage: a reload is a fresh start) until anything is answered.
+   */
+  var undoSession = null;
   function startOver() {
+    undoSession = JSON.parse(JSON.stringify(session));
     newSession();
     $('#results').hidden = true;
     paintIntake();
+  }
+
+  function undoStartOver() {
+    if (!undoSession) return;
+    session = undoSession;
+    undoSession = null;
+    save(KEY.intake, session);
+    // Back to where Start over was pressed: a results list, early or not.
+    if (session.early && session.city) finish(false);
+    else paintIntake();
   }
 
   /**
@@ -340,6 +402,7 @@
     }
     if (value !== null) I.answer(session, q, value);
     else session.asked.push(q.id);           // skipped: counts, contributes nothing
+    undoSession = null;                      // a new answer is a new start
 
     save(KEY.intake, session);
     paintIntake();
@@ -915,6 +978,62 @@
     }
   }
 
+  /**
+   * Remove was one tap and final, on a card holding someone's ticked steps —
+   * and the button sits right beside "Open the page", where a thumb aims. The
+   * removed item and its place are kept until the next removal or until
+   * Saved is opened afresh, so the line below can put it back as it was.
+   */
+  var lastRemoved = null;
+  function removeFromPlan(idx) {
+    var item = plan[idx];
+    if (!item) return;
+    if (item.attrs) track('unplan', item.attrs);
+    plan.splice(idx, 1);
+    lastRemoved = { item: item, at: idx };
+    save(KEY.plan, plan);
+    paintPlanCount();
+    renderPlan();
+  }
+
+  function removedLine() {
+    return el('p', { class: 'undo-line', role: 'status' }, [
+      'Removed ' + lastRemoved.item.name + '. ',
+      el('button', { class: 'linkish', type: 'button', onclick: function () {
+        var r = lastRemoved;
+        lastRemoved = null;
+        if (!r || inPlan(r.item.id)) return renderPlan();
+        plan.splice(Math.min(r.at, plan.length), 0, r.item);
+        if (r.item.attrs) track('plan', r.item.attrs);
+        save(KEY.plan, plan);
+        paintPlanCount();
+        renderPlan();
+      } }, ['Undo'])
+    ]);
+  }
+
+  /**
+   * The first step on every saved item is "Read what it involves", and the
+   * Saved tab had nothing to read: the blurb and what to expect lived only in
+   * the Find pane, which by then may be showing another city. Folded, so the
+   * list stays a list. A national route has no listing behind it to show.
+   */
+  var involvesOpen = Object.create(null);
+  function involvesFold(item) {
+    var live = liveOrg(item.id);
+    if (!live || (!live.blurb && !(live.expect || []).length)) return null;
+    // Ticking a step redraws the list, and the fold you were reading closed
+    // under you as you ticked "Read what it involves". Its state outlives that.
+    return el('details', { class: 'fold involves', open: !!involvesOpen[item.id],
+      ontoggle: function (e) { involvesOpen[item.id] = e.currentTarget.open; } }, [
+      el('summary', { text: 'What it involves' }),
+      live.blurb ? el('p', { class: 'blurb', text: live.blurb }) : null,
+      (live.expect || []).length
+        ? el('div', { class: 'expect' }, live.expect.map(function (t) { return el('p', { text: t }); }))
+        : null
+    ]);
+  }
+
   function renderPlan() {
     var host = $('#plan-body');
     if (!host) return;
@@ -922,6 +1041,7 @@
     host.innerHTML = '';
     if (!plan.length) {
       host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
+      if (lastRemoved) host.appendChild(removedLine());
       host.appendChild(el('div', { class: 'empty' }, [
         sceneFor('saved'),
         el('h2', { text: 'Nothing saved yet.' }),
@@ -934,6 +1054,7 @@
     }
 
     host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
+    if (lastRemoved) host.appendChild(removedLine());
 
     plan.forEach(function (item, idx) {
       var steps = PLAN_STEPS.map(function (s, i) { return i === 1 ? item.stepLabel : s; });
@@ -970,19 +1091,14 @@
             art() ? art().guide('cheer') : null
           ]) : null
         ]),
+        involvesFold(item),
         el('div', { class: 'progress' }, [bar]),
         list,
         el('div', { class: 'actions' }, [
           el('a', { class: 'btn ghost sm', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page →']),
           el('button', {
             class: 'btn ghost sm', type: 'button',
-            onclick: function () {
-              if (item.attrs) track('unplan', item.attrs);
-              plan.splice(idx, 1);
-              save(KEY.plan, plan);
-              paintPlanCount();
-              renderPlan();
-            }
+            onclick: function () { removeFromPlan(idx); }
           }, ['Remove'])
         ])
       ]));
@@ -1257,6 +1373,7 @@
     // With a backend there are more tabs than these three; social.js owns the
     // switching in that case so every view is hidden correctly.
     noteTab(which);
+    if (which === 'plan') lastRemoved = null;   // the undo is for the visit it happened in
     keepTabInView(which);
     if (window.FYC_SHOW) return window.FYC_SHOW(which);
     ['find', 'plan', 'you'].forEach(function (name) {
@@ -1347,6 +1464,17 @@
   function wireFeedback() {
     var panel = $('#fb-panel'), tab = $('#fb-tab'), thanks = $('#fb-thanks');
     var rating = 0;
+    // Save on an untouched panel stored an empty entry and said "Thank you."
+    // — thanks for nothing, and a blank row in the only record there is. The
+    // two buttons wait for a star or a word.
+    var send = $('#fb-send'), copy = $('#fb-copy'), text = $('#fb-text');
+    function paintSend() {
+      var empty = !rating && !text.value.trim();
+      send.disabled = empty;
+      copy.disabled = empty;
+    }
+    text.addEventListener('input', paintSend);
+    paintSend();
 
     tab.addEventListener('click', function () {
       panel.hidden = !panel.hidden;
@@ -1372,8 +1500,16 @@
           x.setAttribute('aria-pressed', on ? 'true' : 'false');
           x.classList.toggle('lit', on);
         });
+        paintSend();
       });
     });
+    function clearStars() {
+      rating = 0;
+      $$('#fb-stars button').forEach(function (x) {
+        x.setAttribute('aria-pressed', 'false');
+        x.classList.remove('lit');
+      });
+    }
     function payload() {
       return {
         rating: rating,
@@ -1382,7 +1518,8 @@
         page: location.pathname
       };
     }
-    $('#fb-send').addEventListener('click', function () {
+    send.addEventListener('click', function () {
+      if (!rating && !text.value.trim()) return;
       var all = load(KEY.feedback, []);
       all.push(payload());
       save(KEY.feedback, all);
@@ -1391,7 +1528,9 @@
         thanks.hidden = true;
         panel.hidden = true;
         tab.setAttribute('aria-expanded', 'false');
-        $('#fb-text').value = '';
+        text.value = '';
+        clearStars();       // the next note starts unrated, not at the last one's stars
+        paintSend();
       }, 1200);
     });
     $('#fb-copy').addEventListener('click', function () {

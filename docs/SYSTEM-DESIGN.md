@@ -382,6 +382,52 @@ What the tests can't see:
 - [ ] On a phone: the bottom bar's selected tab isn't a filled block, and the
       question isn't hidden under the bar.
 
+### Small things a first visit trips on (Dec 10)
+
+A walk through the app as someone new to it — a city, three interests, a few
+saves, then the You tab on a phone — turned up fifteen places where it either
+said something untrue or let work go without a way back. None is a redesign;
+each is the smallest change that stops the stumble, and each is pinned in the
+suite's `the fifteen` group.
+
+| Where | What it did | What it does now |
+|---|---|---|
+| First question | Said "Twenty short questions" above a bar counting sixteen | "Up to twenty", the most it will ever ask |
+| First question | Offered Skip on the one question that refuses it | No Skip on the city |
+| First question | Gave no hint which cities have a hand-picked list | Suggests the thirteen as you type (a `<datalist>`; any place still works) |
+| Pick up to three | Ignored the fourth tap without a word | The rest dim, still focusable, and a line says to unpick one |
+| Every question | Drew a focus ring round the heading on a keyboard run | No ring on the heading, which is focused for screen readers, not as a control |
+| Results | Start over wiped twenty answers in one tap | An Undo line until the next answer |
+| Results | Underlined "Open the page →" inside a filled button | Buttons are never underlined |
+| Results | Saved ✓ looked like Save | Moss, which is what *confirmed* wears |
+| Results, phone | Wrapped the step actions two-and-one | The step gets the row; Save and Share split the next |
+| Every tab | Jumped sideways as the page scrollbar came and went; Find scrolled the page 64px past its panes | `scrollbar-gutter: stable`; the leftover padding and the bar's 1px border are gone |
+| Saved | Said "Read what it involves" with nothing to read | A fold with the blurb and what to expect, which stays open as you tick |
+| Saved | Remove was final | An Undo line, for that visit |
+| Phone | The feedback pill sat on the list and the detail | It waits on You there (`:has()`; where unsupported, nothing changes) |
+| Feedback | Thanked you for saving an empty note | Save and Copy wait for a star or a word |
+| You | Asked for the password to delete the account in `window.prompt()`, in clear | A masked field on the page; the sign-up password has Show / Hide |
+
+Found on the way: a reload on You showed no sign-in card (and, signed in, no
+profile), because social.js published its profile card only after the first
+draw. It is published first now, and You is redrawn when signed out.
+
+What would prove these wrong: the dimmed pills read as broken rather than full;
+or the Undo lines read as clutter. Both are one quiet line, and both go with
+the next thing you do.
+
+#### Manual review: the fifteen
+
+- [ ] Type "min" or "twin" in the city field in Safari and Chrome: the
+      suggestions appear, and there is no ▼ on the field.
+- [ ] Pick three interests, then try a fourth by tap and by number key: the
+      line appears and the screen reader reads it.
+- [ ] On a phone: no feedback pill on Find or Saved, and it is there on You.
+- [ ] Switch between Find, Saved and You on a wide screen: nothing in the bar
+      moves.
+- [ ] Delete a throwaway account: a wrong password says so on the page, a
+      right one says the account is gone on the page.
+
 ### The back button
 
 Five tabs and a detail pane, and Back used to leave the app from all of them.
