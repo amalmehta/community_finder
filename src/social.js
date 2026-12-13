@@ -66,6 +66,16 @@
       autocomplete: signup ? 'new-password' : 'current-password',
       placeholder: signup ? 'at least 8 characters' : '' });
     var age = el('input', { type: 'checkbox', id: 'au-age', required: true });
+    // There is no password reset, so a typo in a new password is an account
+    // you cannot get back into. Show lets you check it; it is a choice, made
+    // each time, and the field goes back to dots when the form is sent.
+    var peek = el('button', { class: 'linkish pw-peek', type: 'button', 'aria-pressed': 'false',
+      'aria-label': 'Show password', onclick: function () {
+        var on = pass.type === 'password';
+        pass.type = on ? 'text' : 'password';
+        peek.setAttribute('aria-pressed', on ? 'true' : 'false');
+        peek.textContent = on ? 'Hide' : 'Show';
+      } }, ['Show']);
 
     var swap = el('button', { class: 'linkish', type: 'button', onclick: function () {
       var next = authCard({ mode: signup ? 'login' : 'signup', lead: opts.lead, onDone: opts.onDone });
@@ -75,6 +85,7 @@
     var form = el('form', { class: 'card auth-card', onsubmit: async function (e) {
       e.preventDefault();
       err.hidden = true;
+      if (pass.type !== 'password') peek.click();
       var payload = { username: user.value.trim().toLowerCase(), password: pass.value };
       if (signup) {
         payload.ageOk = age.checked;
@@ -99,7 +110,8 @@
       opts.lead ? el('p', { class: 'auth-lead', text: opts.lead }) : null,
       el('h2', { class: 'gate-head', text: signup ? 'Make an account' : 'Welcome back' }),
       el('label', { class: 'field' }, [el('span', { text: 'Username' }), user]),
-      el('label', { class: 'field' }, [el('span', { text: 'Password' }), pass]),
+      el('label', { class: 'field' }, [el('span', { text: 'Password' }),
+        el('span', { class: 'pw-wrap' }, [pass, peek])]),
       signup ? el('label', { class: 'check' }, [age, el('span', { text: 'I am 18 or over' })]) : null,
       // Why there are only three fields, said next to them rather than under
       // the button, where it read as small print about something else.
@@ -803,6 +815,45 @@
     // a page rather than something the app does. Folded away, because these
     // are not things anybody needs in front of them every visit.
     var dangerErr = errLine();
+    // The password, not just a yes: this is the one thing in the app that
+    // cannot be undone, and a session cookie is a thing a borrowed laptop has.
+    var delPw = el('input', { type: 'password', autocomplete: 'current-password',
+      'aria-label': 'Your password' });
+    var delErr = errLine();
+    var delBox = el('div', { class: 'delete-box', id: 'delete-box', hidden: true }, [
+      el('p', { text: 'Your profile, your messages and your conversations go with it, and it '
+        + 'cannot be undone. A circle you host is handed to whoever has been in it longest.' }),
+      el('label', { class: 'field' }, [el('span', { text: 'Type your password to confirm' }), delPw]),
+      delErr,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm danger', type: 'button', onclick: guard(delErr, async function () {
+          if (!delPw.value) { delPw.focus(); return; }
+          var out = await api('DELETE', '/api/me', { password: delPw.value });
+          delPw.value = '';
+          S.user = null;
+          stopPolling();
+          stopCounts();
+          if (window.FYC_CIRCLES) {
+            window.FYC_CIRCLES.stop();
+            window.FYC_CIRCLES.clearBadge();
+          }
+          paintAccountTabs();
+          if (window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
+          // Said on the page it happened on, rather than in an alert().
+          var body = document.getElementById('you-body');
+          if (body) body.insertBefore(el('p', { class: 'notice', role: 'status', text: 'Your account is gone.'
+            + (out.handedOver ? ' ' + out.handedOver + (out.handedOver === 1 ? ' circle' : ' circles')
+                + ' you hosted ' + (out.handedOver === 1 ? 'has' : 'have') + ' a new host.' : '') }),
+            body.firstChild ? body.firstChild.nextSibling : null);
+        }) }, ['Delete it for good']),
+        el('button', { class: 'linkish', type: 'button', onclick: function () {
+          delPw.value = '';
+          delBox.hidden = true;
+          var opener = delBox.parentNode && delBox.parentNode.querySelector('[aria-controls="delete-box"]');
+          if (opener) { opener.setAttribute('aria-expanded', 'false'); opener.focus(); }
+        } }, ['Keep it'])
+      ])
+    ]);
     var account2 = el('details', { class: 'fold' }, [
       el('summary', { text: 'Your data on this server' }),
       el('p', { class: 'hint', text:
@@ -823,30 +874,18 @@
           document.body.removeChild(a);
           setTimeout(function () { URL.revokeObjectURL(a.href); }, 10000);
         }) }, ['Download everything']),
-        el('button', { class: 'btn ghost sm danger', type: 'button', onclick: guard(dangerErr, async function () {
-          if (!confirm('Delete your account? Your profile, your messages and your conversations '
-            + 'go with it, and it cannot be undone. A circle you host is handed to whoever has '
-            + 'been in it longest.')) return;
-          // The password, not just the confirm: this is the one thing in the
-          // app that cannot be undone, and a session cookie is a thing a
-          // borrowed laptop has.
-          var pw = prompt('Type your password to confirm.');
-          if (!pw) return;
-          var out = await api('DELETE', '/api/me', { password: pw });
-          S.user = null;
-          stopPolling();
-          stopCounts();
-          if (window.FYC_CIRCLES) {
-            window.FYC_CIRCLES.stop();
-            window.FYC_CIRCLES.clearBadge();
-          }
-          paintAccountTabs();
-          if (window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
-          alert('Your account is gone.'
-            + (out.handedOver ? ' ' + out.handedOver + (out.handedOver === 1 ? ' circle' : ' circles')
-                + ' you hosted ' + (out.handedOver === 1 ? 'has' : 'have') + ' a new host.' : ''));
-        }) }, ['Delete my account'])
-      ])
+        el('button', { class: 'btn ghost sm danger', type: 'button', 'aria-expanded': 'false',
+          'aria-controls': 'delete-box', onclick: function (e) {
+            // The confirm and the password used to be two browser dialogs,
+            // and window.prompt() has no password mode: the one thing typed
+            // to end an account was shown in clear, in a box the page cannot
+            // style or dismiss, to anyone looking at the screen.
+            delBox.hidden = !delBox.hidden;
+            e.currentTarget.setAttribute('aria-expanded', delBox.hidden ? 'false' : 'true');
+            if (!delBox.hidden) delPw.focus();
+          } }, ['Delete my account'])
+      ]),
+      delBox
     ]);
 
     var wrap = document.createDocumentFragment();
@@ -898,12 +937,23 @@
     // The app opens on the app. This used to raise a full-page sign-up over
     // it, which hid a finder that runs entirely in the browser and has never
     // needed an account for anything.
+    //
+    // Published before anything is shown, not after: app.js had already drawn
+    // You by the time /api/me answered, and reopening You (signed in) went
+    // through show() before this existed. Either way a reload on You came up
+    // with no sign-in card and no profile — the tab's whole reason — until
+    // you left it and came back.
+    window.FYC_SOCIAL = { authCard: authCard, profileCard: profileCard, state: S };
     closeGate();
     if (S.user) {
       // The tab you were last on is worth reopening. app.js remembers it;
       // show() is this file's, the one that knows about accounts.
       var last = window.FYC_LAST_TAB ? window.FYC_LAST_TAB() : 'find';
       if (last !== 'find' && document.getElementById('tab-' + last)) show(last);
+    } else {
+      // Signed out, nothing above redraws You, and it was drawn without us.
+      var youView = document.getElementById('view-you');
+      if (youView && !youView.hidden && window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
     }
 
     if (verifyNote) {
@@ -915,8 +965,6 @@
       if (find) find.insertBefore(banner, find.firstChild);
     }
 
-    // Let the You tab render the profile editor underneath its charts.
-    window.FYC_SOCIAL = { authCard: authCard, profileCard: profileCard, state: S };
     // Held so it can be stopped — and now it is. S.counts was assigned here
     // and never read anywhere, so the comment that used to sit on this line
     // described the problem rather than fixing it: the loop ran every thirty
