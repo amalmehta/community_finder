@@ -1570,6 +1570,56 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .delete-box p { margin: 0 0 var(--s3); font-size: var(--t-meta); color: var(--ink-soft); }
 .fold > .delete-box[hidden] { display: none; }
 
+/* ---------- buddies ----------
+   One other person, one first step. The pact lives in a fold on its saved
+   card, so the list stays a list; open by default only when it is live. */
+.tab .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  display: inline-block; margin-left: -2px; align-self: flex-start; margin-top: 2px;
+}
+.tab .dot[hidden] { display: none; }
+.plan-item .fold.buddy { margin: var(--s4) 0 var(--s3); background: var(--bg); }
+.fold.buddy > summary { color: var(--ink); font-weight: 600; }
+.fold.buddy > summary .badge { font-weight: 600; }
+.buddy-form { margin-top: var(--s2); }
+.buddy-who { display: grid; gap: var(--s1); margin-bottom: var(--s2); }
+.buddy-who .check { margin: 0; }
+.buddy-form .hint, .buddy-ask .hint { color: var(--ink-soft); font-size: var(--t-small); margin: var(--s1) 0 var(--s2); }
+.field input[type="date"], .buddy-form .field input[type="text"],
+.planbox .field input[type="text"], .buddy-link input {
+  width: 100%; box-sizing: border-box; padding: 9px 11px;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
+  background: var(--bg-raised); color: var(--ink); font: inherit; font-size: var(--t-meta);
+}
+.field input[type="date"] { color-scheme: light dark; }
+.buddy-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); margin: var(--s2) 0 var(--s3); }
+@media (max-width: 560px) { .buddy-pair { grid-template-columns: 1fr; } }
+.buddy-side {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  padding: var(--s3); background: var(--bg-raised);
+}
+.buddy-side.went { background: var(--moss-soft); border-color: transparent; }
+.buddy-side p { margin: 0 0 var(--s1); }
+.buddy-side .buddy-who-line { font-size: var(--t-meta); color: var(--ink); }
+.buddy-side .hint { margin: 0 0 var(--s1); color: var(--ink-soft); font-size: var(--t-small); }
+.buddy-note {
+  font-size: var(--t-meta); color: var(--ink);
+  border-left: 3px solid var(--line-strong); padding-left: var(--s2); margin-top: var(--s2) !important;
+}
+.buddy-done { color: var(--moss); font-weight: 600; font-size: var(--t-meta); margin: 0 0 var(--s3); }
+.buddy-link { display: flex; gap: var(--s2); align-items: center; flex-wrap: wrap; margin: var(--s2) 0; }
+.buddy-link input { flex: 1 1 16em; min-width: 0; }
+.buddy-confirm .actions { margin-top: var(--s2); }
+/* "Are you sure" is a line of its own under the actions, not wedged in. */
+.actions > .buddy-confirm { flex-basis: 100%; order: 2; }
+.buddy-confirm .hint { margin: var(--s2) 0 0; color: var(--ink-soft); font-size: var(--t-small); }
+/* Your turn says something needs you, in the quiet accent: no filled red. */
+.badge.turn { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.card.buddy-ask { border-left: 3px solid var(--accent); }
+.card.buddy-ask h3 { margin: 0 0 var(--s1); font-size: var(--t-h3); }
+.card.buddy-ask .where { font-size: var(--t-meta); color: var(--ink-soft); margin: 0 0 var(--s2); }
+.buddy-orphan .where { margin-bottom: var(--s2); }
+
 @media print {
   /* Dark mode must not follow the page onto paper. */
   :root, :root[data-theme="dark"] {
@@ -1617,4 +1667,5 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
     content: " — " attr(href); font-size: var(--t-small); color: #333; word-break: break-all;
   }
   .plan-item .actions button { display: none !important; }
+  .fold.buddy, .buddy-ask { display: none !important; }
 }

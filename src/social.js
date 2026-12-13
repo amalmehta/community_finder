@@ -147,6 +147,7 @@
     var t = document.getElementById('tab-messages');
     if (t) t.hidden = !S.user;
     if (window.FYC_CIRCLES) window.FYC_CIRCLES.enable(S);
+    if (window.FYC_BUDDIES) window.FYC_BUDDIES.enable(S);
   }
 
   async function refreshCounts() {
@@ -166,6 +167,7 @@
         else tab.removeAttribute('aria-label');
       }
       if (window.FYC_CIRCLES) window.FYC_CIRCLES.refreshBadge();
+      if (window.FYC_BUDDIES) window.FYC_BUDDIES.refresh();
     } catch (e) { /* offline */ }
   }
 

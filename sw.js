@@ -29,7 +29,7 @@ var VERSION = 'v2';
 // A worker cannot hash files at run time and this project has no build step,
 // so the digest is stamped in by `npm run stamp` and checked by the suite:
 // change a shell file and the tests say so, and one command fixes it.
-var SHELL_HASH = '1w3582k';
+var SHELL_HASH = '5xsw1b';
 
 // Where the app lives, read off this file rather than assumed: it is served
 // from a subdirectory on GitHub Pages and from the root by the Node server,
@@ -71,7 +71,8 @@ var SHELL = [
   'src/art.js',
   'src/app.js',
   'src/social.js',
-  'src/circles.js'
+  'src/circles.js',
+  'src/buddies.js'
 ];
 
 // The cache is named after the list above as well as the version, so a file

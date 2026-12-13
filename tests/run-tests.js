@@ -580,7 +580,7 @@ group('front-end wiring', function () {
    'src/data/city-sandiego.js', 'src/data/city-denver.js', 'src/data/city-portland.js',
    'src/data/city-minneapolis.js', 'src/data/universal.js',
    'src/preferences.js', 'src/intake.js', 'src/match.js', 'src/art.js', 'src/app.js',
-   'src/social.js', 'src/circles.js', 'assets/styles.css'].forEach(function (f) {
+   'src/social.js', 'src/circles.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
     ok(html.indexOf(f) !== -1, 'index.html loads ' + f);
     ok(fs.existsSync(path.join(root, f)), f + ' exists on disk');
   });
@@ -1953,7 +1953,8 @@ group('one copy of each helper, and a back button', function () {
      'the one city field left in the account screens says what it is');
   // A bare number inside a button that says 'Saved' was announced as
   // 'Saved 3', a count of nothing stated.
-  ok(/aria-label', 'Saved, ' \+ n/.test(app), 'the saved count says what it counts');
+  ok(/'Saved, ' \+ n/.test(app) && /setAttribute\('aria-label', said\)/.test(app),
+     'the saved count says what it counts');
 
   // --- 10. the new file is part of the app --------------------------------
   ok(html.indexOf('src="src/dom.js"') !== -1, 'the page loads dom.js');
@@ -2348,7 +2349,7 @@ group('seven smaller things, each in its own place', function () {
   // throw every device's cache away, bumping the version by hand, fail CI.
   ok(/^fyc-shell-v\d+-[0-9a-z]+-[0-9a-z]+$/.test(name),
      'the cache name carries a version, the shell list and a digest of its contents (' + name + ')');
-  var moved = cacheName(swSrc.replace("  'src/circles.js'\n];", "  'src/circles.js',\n  'src/something-new.js'\n];"));
+  var moved = cacheName(swSrc.replace("  'src/buddies.js'\n];", "  'src/buddies.js',\n  'src/something-new.js'\n];"));
   ok(moved !== name, 'and it changes when a file is added to the shell');
   eq(cacheName(swSrc), name, 'while the same list always gives the same name');
   ok(swSrc.indexOf('src/dom.js') !== -1, 'the file that was forgotten is in the shell');
@@ -3194,6 +3195,46 @@ group('the fifteen: what a first visit tripped on (2026-12-10)', function () {
      && social.indexOf('window.FYC_SOCIAL = {') < social.indexOf('\n    closeGate();\n    if (S.user)'),
      'the profile card is published before anything is shown');
   ok(/\} else \{\s*\/\/ Signed out, nothing above redraws You/.test(social), 'and You is redrawn signed out');
+});
+
+group('accountability buddies (2026-12-13)', function () {
+  var fs = require('fs');
+  var rd = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var buddies = rd('src/buddies.js'), app = rd('src/app.js'), social = rd('src/social.js');
+  var html = rd('index.html'), sw = rd('sw.js'), css = rd('assets/styles.css');
+  var server = rd('server/app.js');
+
+  // Where it lives: on the saved card it is about, drawn only with a server.
+  ok(html.indexOf('<script src="src/buddies.js"></script>') > html.indexOf('<script src="src/circles.js"></script>'),
+     'buddies.js loads after circles.js');
+  ok(sw.indexOf("'src/buddies.js'") !== -1, 'and is in the offline copy');
+  ok(/buddies\(\) \? buddies\(\)\.slot\(item\) : null/.test(app), 'each saved card asks for its buddy slot');
+  ok(/if \(buddies\(\)\) buddies\(\)\.head\(host\)/.test(app), 'and the list for anything waiting on you');
+  ok(/if \(!B\.on\) return null;/.test(buddies), 'with no server, a card has no buddy slot at all');
+  ok(/window\.FYC_BUDDIES\.enable\(S\)/.test(social), 'social.js turns it on with the account tabs');
+
+  // The invite token travels in the #fragment and is taken off the address bar.
+  ok(/'#buddy=' \+ token/.test(buddies), 'an invite link carries its token after a #');
+  ok(/history\.replaceState\(history\.state, '', location\.pathname \+ location\.search\)/.test(buddies),
+     'and the token is taken off the address bar as soon as it is read');
+  ok(/token: sha\(token\)/.test(server), 'the server keeps only a hash of it');
+
+  // One sign-in form, never one per card.
+  eq((buddies.match(/social\.authCard\(/g) || []).length, 1, 'the sign-in form is drawn in one place only');
+
+  // Calm: no streaks, scores or counts of days in a row.
+  ok(!/streak|in a row|points|score/i.test(buddies.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')),
+     'no streaks, points or scores in anything it says');
+  ok(/class="dot" id="buddy-dot"/.test(html) && /\.tab \.dot \{/.test(css),
+     'what waits on you is a dot on Saved, not a second number');
+
+  // The rules the UI describes are the server's.
+  ok(/maxLive: 3/.test(server) && /inviteDays: 7/.test(server) && /maxAheadDays: 90/.test(server),
+     'three at once, a week for a link, three months ahead at most');
+  ok(/plan\.length < INTENTION\.minChars\) return \{ error: PLAN_ASK \}/.test(server),
+     'a side needs the same if-then plan a meetup yes does');
+  ok(/Harkin et al\. \(2016\)/.test(server) && /Wing & Jeffery \(1999\)/.test(server),
+     'and the reasons are cited where the rules are');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

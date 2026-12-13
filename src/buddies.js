@@ -1,0 +1,721 @@
+/* community_finder — accountability buddies.
+ *
+ * A saved place is an intention, and most intentions stay saved. A buddy is
+ * one other person who holds you to its first step: you each name a place, a
+ * day and an if-then plan, and once the day has gone each of you says, once,
+ * whether you went. Harkin et al. (2016) found monitoring progress promotes
+ * reaching a goal, more so when the progress is reported to someone; Wing &
+ * Jeffery (1999) found people who joined a programme with friends far more
+ * likely to finish it. The rules themselves are in server/app.js (BUDDY).
+ *
+ * Three ways to find one: matched with someone in the same city who wants a
+ * place with an interest in common, a link sent to a friend, or someone you
+ * have both spoken with in a circle.
+ *
+ * Lives on the Saved tab. Only active with a backend: app.js asks for a head
+ * and a slot per card, and both come back empty without one.
+ */
+(function () {
+  'use strict';
+  var FYC = window.FYC;
+  var D = window.FYC_DOM;
+  var el = D.el, api = D.api, label = D.label;
+  var errLine = D.errLine, showErr = D.showErr, guard = D.guard;
+
+  var B = {
+    on: false,            // a server answered /api/me
+    user: null,
+    data: null,           // the last GET /api/buddies
+    sig: '',              // what it said, to tell whether anything changed
+    loadedAt: 0,
+    loading: null,
+    cands: null,          // people from circles you could ask
+    links: Object.create(null),   // buddy id → a link made in this visit
+    drafts: Object.create(null),  // form key → what has been typed so far
+    open: Object.create(null),    // which folds are open
+    confirm: Object.create(null), // pact id → asked "are you sure?"
+    invite: null          // { token, info?, error? } from a #buddy= link
+  };
+
+  var INVITE_KEY = 'fyc.buddyInvite.v1';
+  var DAY = 86400000;
+
+  function plan() { return window.FYC_PLAN || null; }
+
+  // ---------- dates ----------
+  function dayText(ms) {
+    try {
+      return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    } catch (e) { return new Date(ms).toDateString(); }
+  }
+  function isoDay(ms) {
+    var d = new Date(ms);
+    var p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+  }
+  /** A date input's value, as the last moment of that day where you are. */
+  function endOfDay(value) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value || '');
+    if (!m) return NaN;
+    return new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 59).getTime();
+  }
+
+  // ---------- loading ----------
+  // The signature is recorded only when the change is actually drawn, so an
+  // update that arrives while someone is typing is drawn on the next poll
+  // rather than being remembered as seen.
+  function changed(data) { return JSON.stringify(data) !== B.sig; }
+
+  /** Is someone typing on the Saved tab right now? A redraw would take the
+   *  caret out from under them, so it waits for the next quiet moment. */
+  function typing() {
+    var a = document.activeElement;
+    var host = document.getElementById('plan-body');
+    return !!(a && host && host.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  }
+
+  function redraw() {
+    var view = document.getElementById('view-plan');
+    if (view && !view.hidden && window.FYC_VIEWS && window.FYC_VIEWS.plan) window.FYC_VIEWS.plan();
+    if (plan()) plan().paintCount();
+  }
+
+  function load(force) {
+    if (!B.on || !B.user) return Promise.resolve(null);
+    if (B.loading) return B.loading;
+    if (!force && Date.now() - B.loadedAt < 5000) return Promise.resolve(B.data);
+    B.loading = api('GET', '/api/buddies').then(function (data) {
+      B.loading = null;
+      B.loadedAt = Date.now();
+      B.failed = null;
+      B.data = data;
+      if (changed(data) && !typing()) { B.sig = JSON.stringify(data); redraw(); }
+      else if (plan()) plan().paintCount();
+      return data;
+    }, function (e) {
+      B.loading = null;
+      // Said once, on the card, rather than mistaken for "not verified".
+      if (!B.data && !B.failed) { B.failed = e.message; redraw(); }
+      return B.data;
+    });
+    return B.loading;
+  }
+
+  /** After something this person did: fetch, then draw, typing or not. A
+   *  poll already in flight may have left before the change, so it is
+   *  waited out and a fresh one sent. */
+  function reload() {
+    B.cands = null;
+    return Promise.resolve(B.loading).then(function () {
+      B.loadedAt = 0;
+      return load(true);
+    }).then(function () { B.sig = JSON.stringify(B.data); redraw(); });
+  }
+
+  // ---------- the invite link ----------
+  // The token arrives in the #fragment, which browsers never send to a
+  // server. It is moved to sessionStorage straight away and taken off the
+  // address bar, so it is not left in history or in a screenshot, and it
+  // survives the detour through making an account.
+  function readInviteLink() {
+    var m = /(?:^#|&)buddy=([A-Za-z0-9_-]{20,})/.exec(location.hash || '');
+    if (m) {
+      try { sessionStorage.setItem(INVITE_KEY, m[1]); } catch (e) { /* private mode */ }
+      try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* file:// */ }
+      B.invite = { token: m[1] };
+      return true;
+    }
+    var kept = null;
+    try { kept = sessionStorage.getItem(INVITE_KEY); } catch (e) { kept = null; }
+    if (kept) B.invite = { token: kept };
+    return false;
+  }
+  function dropInvite() {
+    try { sessionStorage.removeItem(INVITE_KEY); } catch (e) { /* nothing kept */ }
+    B.invite = null;
+  }
+  function peekInvite() {
+    if (!B.invite || B.invite.info || B.invite.error || B.invite.peeking) return;
+    B.invite.peeking = true;
+    api('POST', '/api/buddies/invite', { token: B.invite.token }).then(function (info) {
+      if (!B.invite) return;
+      B.invite.info = info;
+      B.invite.peeking = false;
+      redraw();
+    }, function (e) {
+      if (!B.invite) return;
+      B.invite.error = e.message;
+      B.invite.peeking = false;
+      redraw();
+    });
+  }
+
+  // ---------- the pieces of a form ----------
+  function draft(key, name, fallback) {
+    var d = B.drafts[key] || (B.drafts[key] = {});
+    return d[name] === undefined ? fallback : d[name];
+  }
+  function keep(key, name, node) {
+    var d = B.drafts[key] || (B.drafts[key] = {});
+    node.addEventListener('input', function () { d[name] = node.value; });
+    node.addEventListener('change', function () { d[name] = node.value; });
+    return node;
+  }
+
+  function dayField(key, initial) {
+    var input = keep(key, 'day', el('input', {
+      type: 'date', min: isoDay(Date.now()), max: isoDay(Date.now() + 90 * DAY),
+      value: draft(key, 'day', isoDay(initial || Date.now() + 7 * DAY))
+    }));
+    return { node: el('label', { class: 'field' }, [el('span', { text: 'By when' }), input]), input: input };
+  }
+
+  function planField(key, initial) {
+    var input = keep(key, 'plan', el('input', {
+      type: 'text', maxlength: '280', value: draft(key, 'plan', initial || ''),
+      placeholder: 'e.g. Saturday 10am, the 14 bus from home, straight after breakfast'
+    }));
+    return {
+      node: el('label', { class: 'field' }, [el('span', { text: 'How you will get there' }), input]),
+      input: input
+    };
+  }
+
+  /** The place, the day and the plan a side is made of. */
+  function sideFrom(org, day, planText) {
+    return {
+      orgId: org.id, orgName: org.name, cityName: org.cityName || '',
+      interests: (org.attrs && org.attrs.interests) || org.interests || [],
+      due: endOfDay(day), plan: (planText || '').trim()
+    };
+  }
+
+  /** Signed out: say so. The sign-in form itself is drawn once, on the
+   *  invitation card or the You tab — never once per saved card, where every
+   *  copy would carry the same field ids. */
+  function needAccount(box, why, inline) {
+    var social = window.FYC_SOCIAL;
+    if (B.user) return false;
+    box.appendChild(el('p', { class: 'hint', text: why + ' A buddy is a real person, so this needs an account.' }));
+    if (inline && social && social.authCard) {
+      box.appendChild(social.authCard({ lead: 'An account for answering a buddy.', onDone: function () { reload(); } }));
+    } else {
+      box.appendChild(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+          if (plan()) plan().showTab('you');
+        } }, ['Sign in on You'])
+      ]));
+    }
+    return true;
+  }
+  function needVerified(box) {
+    if (B.data && B.data.verified) return false;
+    if (!B.data) {
+      box.appendChild(el('p', { class: B.failed ? 'err' : 'hint',
+        text: B.failed || 'Checking your buddies\u2026' }));
+      return true;
+    }
+    box.appendChild(el('p', { class: 'hint', text: 'Add and confirm an email address on the You tab first. ' +
+      'Nobody sees it; it is what keeps a buddy from being a throwaway account.' }));
+    box.appendChild(el('div', { class: 'actions' }, [
+      el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+        if (plan()) plan().showTab('you');
+      } }, ['Go to You'])
+    ]));
+    return true;
+  }
+
+  // ---------- starting one ----------
+  var WAYS = [
+    { id: 'match', label: function (item) { return 'Match me with someone in ' + (item.cityName || 'my city'); },
+      hint: 'Someone in the same city, after a place with an interest in common with this one. You are paired with whoever has waited longest.',
+      go: 'Find me a buddy' },
+    { id: 'invite', label: function () { return 'Invite a friend'; },
+      hint: 'You get a link to send however you like. It works once, for a week.',
+      go: 'Make the link' },
+    { id: 'circle', label: function () { return 'Ask someone from a circle'; },
+      hint: 'Anyone you have both spoken with in one of your circles. They can say no.',
+      go: 'Ask them' }
+  ];
+
+  function startForm(item) {
+    var key = 'start:' + item.id;
+    var box = el('div', { class: 'buddy-form' });
+    if (needAccount(box, 'Someone to hold you to this.')) return box;
+    if (needVerified(box)) return box;
+    if (B.data && B.data.live >= B.data.maxLive) {
+      box.appendChild(el('p', { class: 'hint', text: 'You have ' + B.data.maxLive +
+        ' on the go. Finish or end one first: a few you keep beat many you do not.' }));
+      return box;
+    }
+
+    var err = errLine();
+    var way = draft(key, 'way', 'match');
+    var who = el('div', { class: 'buddy-who' });
+    var pickSlot = el('div');
+    var go = el('button', { class: 'btn sm', type: 'button' }, ['']);
+
+    function paintWay() {
+      var w = WAYS.filter(function (x) { return x.id === way; })[0];
+      go.textContent = w.go;
+      pickSlot.innerHTML = '';
+      pickSlot.appendChild(el('p', { class: 'hint', text: w.hint }));
+      if (way === 'circle') pickSlot.appendChild(circlePicker(key));
+    }
+
+    WAYS.forEach(function (w) {
+      var id = 'bw-' + item.id + '-' + w.id;
+      var radio = el('input', { type: 'radio', name: 'bw-' + item.id, id: id, value: w.id });
+      radio.checked = way === w.id;
+      radio.addEventListener('change', function () {
+        way = w.id;
+        (B.drafts[key] = B.drafts[key] || {}).way = way;
+        paintWay();
+      });
+      who.appendChild(el('label', { class: 'check', for: id }, [radio, el('span', { text: w.label(item) })]));
+    });
+
+    var day = dayField(key), pf = planField(key);
+    go.addEventListener('click', guard(err, async function () {
+      var body = sideFrom(item, day.input.value, pf.input.value);
+      body.via = way;
+      if (way === 'circle') {
+        body.userId = Number(draft(key, 'person', ''));
+        if (!body.userId) throw new Error('Pick who to ask.');
+      }
+      var out = await api('POST', '/api/buddies', body);
+      if (out.token) B.links[out.id] = linkFor(out.token);
+      delete B.drafts[key];
+      B.open[item.id] = true;
+      await reload();
+    }));
+    paintWay();
+
+    box.appendChild(who);
+    box.appendChild(pickSlot);
+    box.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
+    box.appendChild(el('p', { class: 'hint', text: (B.data && B.data.planAsk) || '' }));
+    box.appendChild(el('p', { class: 'hint', text: 'Your buddy sees this place, the day and the plan. ' +
+      'Nothing else on your Saved list leaves this browser.' }));
+    box.appendChild(err);
+    box.appendChild(el('div', { class: 'actions' }, [go]));
+    return box;
+  }
+
+  function circlePicker(key) {
+    var wrap = el('div');
+    if (!B.cands) {
+      wrap.appendChild(el('p', { class: 'hint', text: 'Looking through your circles…' }));
+      api('GET', '/api/buddies/candidates').then(function (r) {
+        B.cands = r.people;
+        B.sig = '';
+        redraw();
+      }, function (e) { wrap.innerHTML = ''; wrap.appendChild(el('p', { class: 'err', text: e.message })); });
+      return wrap;
+    }
+    if (!B.cands.length) {
+      wrap.appendChild(el('p', { class: 'hint', text: 'Nobody yet. Once you and someone else have both ' +
+        'said something in a circle, they show up here.' }));
+      return wrap;
+    }
+    var sel = keep(key, 'person', el('select', { 'aria-label': 'Who to ask' }, [
+      el('option', { value: '', text: 'Pick someone' })
+    ].concat(B.cands.map(function (p) {
+      return el('option', { value: String(p.userId), text: p.display + ' (' + p.circleName + ')' });
+    }))));
+    sel.value = draft(key, 'person', '');
+    wrap.appendChild(el('label', { class: 'field' }, [el('span', { text: 'Who' }), sel]));
+    return wrap;
+  }
+
+  function linkFor(token) {
+    return location.origin + location.pathname + '#buddy=' + token;
+  }
+
+  // ---------- one pact ----------
+  function stageText(side, mine) {
+    var when = dayText(side.due);
+    if (side.stage === 'went') return mine ? 'You went.' : 'Went.';
+    if (side.stage === 'missed') return mine ? 'You did not make it this time.' : 'Did not make it this time.';
+    if (side.stage === 'due') return mine ? 'Your day was ' + when + '.' : 'Their day was ' + when + '; no word yet.';
+    return 'By ' + when + '.';
+  }
+
+  function sideBlock(side, who, mine) {
+    return el('div', { class: 'buddy-side' + (side.outcome === 'went' ? ' went' : '') }, [
+      el('p', { class: 'buddy-who-line' }, [el('b', { text: who }), ' ', side.orgName]),
+      el('p', { class: 'hint', text: stageText(side, mine) }),
+      side.plan ? el('p', { class: 'hint plan', text: '“' + side.plan + '”' }) : null,
+      side.note ? el('p', { class: 'buddy-note', text: side.note }) : null
+    ]);
+  }
+
+  function checkInBox(b) {
+    var key = 'check:' + b.id;
+    var err = errLine();
+    var note = keep(key, 'note', el('input', { type: 'text', maxlength: '280',
+      value: draft(key, 'note', ''), placeholder: 'A line for ' + b.them.display + ' (optional)' }));
+    function send(went) {
+      return guard(err, async function () {
+        await api('POST', '/api/buddies/' + b.id + '/checkin', { went: went, note: note.value });
+        delete B.drafts[key];
+        await reload();
+      });
+    }
+    var due = b.mine.stage === 'due';
+    return el('div', { class: 'planbox' }, [
+      el('p', { class: 'hint', text: due
+        ? 'Did you go? Either answer is a whole answer, and only ' + b.them.display + ' sees it.'
+        : 'Been already? Say so whenever it happens.' }),
+      el('label', { class: 'field' }, [el('span', { text: 'A line, if you like' }), note]),
+      err,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: send(true) }, ['I went']),
+        due ? el('button', { class: 'btn ghost sm', type: 'button', onclick: send(false) }, ['I did not go']) : null
+      ])
+    ]);
+  }
+
+  function againBox(b) {
+    var key = 'again:' + b.id;
+    var err = errLine();
+    var day = dayField(key), pf = planField(key, b.mine.plan);
+    return el('div', { class: 'planbox' }, [
+      el('p', { class: 'hint', text: 'Pick another day. The plan from last time is here to change: ' +
+        'what got in the way is usually the part to plan around.' }),
+      el('div', { class: 'row2' }, [day.node, pf.node]),
+      err,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+          await api('POST', '/api/buddies/' + b.id + '/again', {
+            due: endOfDay(day.input.value), plan: pf.input.value.trim()
+          });
+          delete B.drafts[key];
+          await reload();
+        }) }, ['Try again on that day'])
+      ])
+    ]);
+  }
+
+  /** Stepping back is two taps, because the other person will see it. */
+  function endButton(b, text, warn) {
+    var err = errLine();
+    if (!B.confirm[b.id]) {
+      return el('span', { class: 'buddy-end' }, [
+        el('button', { class: 'linkish', type: 'button', onclick: function (ev) {
+          if (!warn) return doEnd(b, err)(ev);
+          B.confirm[b.id] = true; B.sig = ''; redraw();
+        } }, [text]),
+        err
+      ]);
+    }
+    return el('div', { class: 'buddy-confirm' }, [
+      el('p', { class: 'hint', text: warn }),
+      err,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: doEnd(b, err) }, [text]),
+        el('button', { class: 'linkish', type: 'button', onclick: function () {
+          delete B.confirm[b.id]; B.sig = ''; redraw();
+        } }, ['Keep it'])
+      ])
+    ]);
+  }
+  function doEnd(b, err) {
+    return guard(err, async function () {
+      await api('POST', '/api/buddies/' + b.id + '/end');
+      delete B.confirm[b.id];
+      delete B.links[b.id];
+      await reload();
+    });
+  }
+
+  function linkBox(b) {
+    var err = errLine();
+    var link = B.links[b.id];
+    if (!link) {
+      return el('div', { class: 'planbox' }, [
+        el('p', { class: 'hint', text: 'The link is shown once, when it is made, and nobody has used it yet. ' +
+          'It works until ' + dayText(b.expiresAt) + '.' }),
+        err,
+        el('div', { class: 'actions' }, [
+          el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+            var out = await api('POST', '/api/buddies/' + b.id + '/link');
+            B.links[b.id] = linkFor(out.token);
+            B.sig = ''; redraw();
+          }) }, ['Make a new link']),
+          endButton(b, 'Call it off')
+        ])
+      ]);
+    }
+    var field = el('input', { type: 'text', readonly: true, value: link, 'aria-label': 'Invite link' });
+    var said = el('span', { class: 'copied', role: 'status' });
+    return el('div', { class: 'planbox' }, [
+      el('p', { class: 'hint', text: 'Send this to the friend you have in mind. It works once, until ' +
+        dayText(b.expiresAt) + ', and this is the only time it is shown.' }),
+      el('div', { class: 'buddy-link' }, [field,
+        el('button', { class: 'btn sm', type: 'button', onclick: function () {
+          field.select();
+          var done = function () { said.textContent = 'Copied'; };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(link).then(done, function () {
+              said.textContent = document.execCommand && document.execCommand('copy') ? 'Copied' : 'Select it and copy';
+            });
+          } else {
+            said.textContent = document.execCommand && document.execCommand('copy') ? 'Copied' : 'Select it and copy';
+          }
+        } }, ['Copy']), said]),
+      el('div', { class: 'actions' }, [endButton(b, 'Call it off')])
+    ]);
+  }
+
+  function interestText(ids) {
+    return (ids || []).slice(0, 2).map(function (id) { return label(id).toLowerCase(); }).join(' or ');
+  }
+
+  /** What a saved card shows about its pact, if it has one. */
+  function pactBody(b, item) {
+    var kids = [];
+    if (b.status === 'waiting') {
+      kids.push(el('p', { class: 'hint', text: 'Looking for someone in ' + (b.mine.cityName || 'your city') +
+        ' who wants ' + (interestText(item && item.attrs && item.attrs.interests) || 'something similar') +
+        '. If nobody turns up by ' + dayText(b.expiresAt) + ', this lapses and you can invite a friend instead.' }));
+      kids.push(el('div', { class: 'actions' }, [endButton(b, 'Stop looking')]));
+    } else if (b.status === 'invited') {
+      kids.push(linkBox(b));
+    } else if (b.status === 'asked') {
+      kids.push(el('p', { class: 'hint', text: 'Asked ' + b.them.display +
+        (b.circleName ? ' from ' + b.circleName : '') + '. It is theirs to answer.' }));
+      kids.push(el('div', { class: 'actions' }, [endButton(b, 'Call it off')]));
+    } else if (b.status === 'active') {
+      kids.push(el('div', { class: 'buddy-pair' }, [
+        sideBlock(b.mine, 'You:', true),
+        b.theirs ? sideBlock(b.theirs, b.them.display + ':', false) : null
+      ]));
+      if (b.bothWent) {
+        kids.push(el('p', { class: 'buddy-done', text: 'You both went. That is what this was for. ' +
+          'End it when you are ready, or keep it here.' }));
+      } else if (b.mine.stage === 'missed') {
+        kids.push(againBox(b));
+      } else if (b.mine.stage !== 'went') {
+        kids.push(checkInBox(b));
+      }
+      kids.push(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+          if (window.FYC_SHOW) window.FYC_SHOW('messages');
+        } }, ['Message ' + b.them.display]),
+        endButton(b, b.bothWent ? 'End it' : 'Step back',
+          b.bothWent ? null : b.them.display + ' will see that you stepped back. Nothing else is said.')
+      ]));
+    } else {
+      var why = b.status === 'declined' ? (b.them ? b.them.display : 'They') + ' said not this time.'
+        : b.status === 'lapsed' ? (b.via === 'invite' ? 'Nobody used the link before it ran out.'
+          : b.via === 'circle' ? (b.them ? b.them.display : 'They') + ' did not answer within a week.'
+          : 'Nobody nearby was looking before your day.')
+        : (b.them ? b.them.display : 'Your buddy') + ' stepped back from this.';
+      kids.push(el('p', { class: 'hint', text: why + ' You can start again below.' }));
+    }
+    return kids;
+  }
+
+  function headline(b) {
+    if (b.status === 'active') return 'Buddy: ' + b.them.display;
+    if (b.status === 'waiting') return 'Finding a buddy';
+    if (b.status === 'invited') return 'Buddy invite sent';
+    if (b.status === 'asked') return 'Asked ' + b.them.display;
+    return 'Buddy';
+  }
+
+  var LIVE = { waiting: 1, invited: 1, asked: 1, active: 1 };
+
+  /** The newest pact of mine on this place, live ones first. */
+  function pactFor(orgId) {
+    var list = (B.data && B.data.buddies) || [];
+    var mine = list.filter(function (b) { return !b.asksMe && b.mine && b.mine.orgId === orgId; });
+    return mine.filter(function (b) { return LIVE[b.status]; })[0] || mine[0] || null;
+  }
+
+  // ---------- what app.js asks for ----------
+
+  /** The part of a saved card that is about a buddy. */
+  function slot(item) {
+    if (!B.on) return null;
+    var b = B.user ? pactFor(item.id) : null;
+    var live = b && LIVE[b.status];
+    var needs = b && b.needsMe;
+    var open = B.open[item.id] !== undefined ? B.open[item.id] : !!(live || needs);
+    var kids = [el('summary', {}, [
+      el('span', { text: live ? headline(b) : 'Find a buddy for this' }),
+      needs ? el('span', { class: 'badge turn', text: 'Your turn' })
+        : b && b.bothWent ? el('span', { class: 'badge hit', text: 'Both went' }) : null
+    ])];
+    if (b) kids = kids.concat(pactBody(b, item));
+    if (!live) kids.push(startForm(item));
+    return el('details', { class: 'fold buddy', open: open, ontoggle: function (e) {
+      B.open[item.id] = e.currentTarget.open;
+    } }, kids);
+  }
+
+  /** An answer to somebody: which of your places, which day, what plan. */
+  function answerForm(key, offered, onGo, goText) {
+    var err = errLine();
+    var items = plan() ? plan().items() : [];
+    var options = items.map(function (it) { return { value: it.id, text: it.name, item: it }; });
+    var same = offered && !items.some(function (it) { return it.id === offered.orgId; });
+    var live = same && plan() ? plan().live(offered.orgId) : null;
+    if (same && live) options.unshift({ value: offered.orgId, text: 'The same place: ' + offered.orgName, live: live });
+    else if (offered && !same) {
+      // Already saved: lead with it.
+      options.sort(function (a, b) { return (b.value === offered.orgId) - (a.value === offered.orgId); });
+    }
+    var box = el('div', { class: 'buddy-form' });
+    if (!options.length) {
+      box.appendChild(el('p', { class: 'hint', text: 'Your Saved list is empty, so there is nothing to hold you to yet. ' +
+        'Save a place from Find, then come back here: this will wait.' }));
+      box.appendChild(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+          if (plan()) plan().showTab('find');
+        } }, ['Find something'])
+      ]));
+      return box;
+    }
+    var sel = keep(key, 'place', el('select', { 'aria-label': 'Your place' }, options.map(function (o) {
+      return el('option', { value: o.value, text: o.text });
+    })));
+    sel.value = draft(key, 'place', options[0].value);
+    var day = dayField(key, offered && offered.due), pf = planField(key);
+    var go = el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+      var o = options.filter(function (x) { return x.value === sel.value; })[0] || options[0];
+      var org = o.item;
+      if (!org && o.live) {
+        // Saving it is part of saying yes: the place gets its checklist too.
+        plan().add(o.live);
+        org = plan().items().filter(function (it) { return it.id === o.value; })[0];
+      }
+      await onGo(sideFrom(org, day.input.value, pf.input.value));
+      delete B.drafts[key];
+    }) }, [goText]);
+    box.appendChild(el('label', { class: 'field' }, [el('span', { text: 'Your place' }), sel]));
+    box.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
+    box.appendChild(el('p', { class: 'hint', text: (B.data && B.data.planAsk) || '' }));
+    box.appendChild(err);
+    box.appendChild(el('div', { class: 'actions' }, [go]));
+    return box;
+  }
+
+  function inviteCard() {
+    var inv = B.invite;
+    peekInvite();
+    if (inv.error) {
+      return el('div', { class: 'notice bad buddy-ask', role: 'status' }, [
+        el('b', { text: 'That buddy invitation did not open. ' }), inv.error, ' ',
+        el('button', { class: 'linkish', type: 'button', onclick: function () { dropInvite(); redraw(); } }, ['Dismiss'])
+      ]);
+    }
+    if (!inv.info) return el('p', { class: 'hint', text: 'Opening the invitation…' });
+    var i = inv.info;
+    var card = el('article', { class: 'card buddy-ask' }, [
+      el('h3', { text: i.from + ' asked you to be their accountability buddy' }),
+      el('p', { class: 'where', text: 'They are doing the first step at ' + i.place.orgName +
+        (i.place.cityName ? ', ' + i.place.cityName : '') + ', by ' + dayText(i.place.due) + '.' }),
+      el('p', { class: 'hint', text: 'You each pick one place, a day and how you will get there. ' +
+        'Once your days have gone, you each say whether you went. That is all it is.' })
+    ]);
+    if (needAccount(card, 'To answer ' + i.from + '.', true)) return card;
+    card.appendChild(answerForm('invite', i.place, async function (side) {
+      side.token = inv.token;
+      await api('POST', '/api/buddies/join', side);
+      dropInvite();
+      await reload();
+    }, 'Be ' + i.from + '’s buddy'));
+    card.appendChild(el('div', { class: 'actions' }, [
+      el('button', { class: 'linkish', type: 'button', onclick: function () { dropInvite(); redraw(); } }, ['Not now'])
+    ]));
+    return card;
+  }
+
+  function askCard(b) {
+    var err = errLine();
+    return el('article', { class: 'card buddy-ask' }, [
+      el('h3', { text: b.them.display + ' asked you to be their buddy' }),
+      el('p', { class: 'where', text: (b.circleName ? 'From ' + b.circleName + '. ' : '') +
+        'They are going to ' + b.theirs.orgName + ' by ' + dayText(b.theirs.due) + '.' }),
+      b.theirs.plan ? el('p', { class: 'hint plan', text: '“' + b.theirs.plan + '”' }) : null,
+      answerForm('ask:' + b.id, b.theirs, async function (side) {
+        await api('POST', '/api/buddies/' + b.id + '/accept', side);
+        await reload();
+      }, 'Yes, and that is mine'),
+      err,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
+          await api('POST', '/api/buddies/' + b.id + '/decline');
+          await reload();
+        }) }, ['Not this time'])
+      ])
+    ]);
+  }
+
+  /** Above the list: what is waiting on you, and pacts with no card. */
+  function head(host) {
+    if (!B.on) return;
+    if (B.invite) host.appendChild(inviteCard());
+    if (!B.user) return;
+    load(false);
+    var list = (B.data && B.data.buddies) || [];
+    list.filter(function (b) { return b.asksMe; }).forEach(function (b) { host.appendChild(askCard(b)); });
+
+    // A pact on a place that is not on this list — removed since, or joined
+    // from a link with a place this browser never saved — still needs a card.
+    var saved = plan() ? plan().items().map(function (it) { return it.id; }) : [];
+    // Every live status, not only active: an ask or a link on a removed
+    // place still holds one of your three, and has to be reachable to end.
+    list.filter(function (b) {
+      return LIVE[b.status] && !b.asksMe && b.mine && saved.indexOf(b.mine.orgId) === -1;
+    }).forEach(function (b) {
+      host.appendChild(el('article', { class: 'card plan-item buddy-orphan' }, [
+        el('h3', { text: b.mine.orgName }),
+        el('p', { class: 'where', text: b.status === 'active'
+          ? 'Not on your Saved list, but you have a buddy on it.'
+          : 'Not on your Saved list any more. ' + headline(b) + '.' })
+      ].concat(pactBody(b, null))));
+    });
+  }
+
+  function needsMe() {
+    return (B.data && B.user && B.data.needsMe) || 0;
+  }
+
+  // ---------- wiring ----------
+  /** Called by social.js once it knows there is a backend, and on every
+   *  sign-in and sign-out. */
+  function enable(state) {
+    B.on = true;
+    var was = B.user && B.user.id;
+    B.user = state.user;
+    if (!B.user || (B.user.id !== was)) {
+      B.data = null; B.sig = ''; B.cands = null; B.links = Object.create(null); B.failed = null;
+      B.drafts = Object.create(null); B.loadedAt = 0;
+    }
+    if (B.user) load(true);
+    else redraw();
+  }
+
+  readInviteLink();
+  // A link opened while the app is already showing is a hash change, not a
+  // load, and an invitation is for the Saved tab.
+  window.addEventListener('hashchange', function () {
+    if (readInviteLink() && plan()) plan().showTab('plan');
+  });
+  if (B.invite) {
+    var goSaved = function () { if (plan()) plan().showTab('plan'); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', goSaved);
+    else setTimeout(goSaved, 0);
+  }
+
+  window.FYC_BUDDIES = {
+    enable: enable,
+    refresh: function () { return load(false); },
+    head: head,
+    slot: slot,
+    needsMe: needsMe
+  };
+})();

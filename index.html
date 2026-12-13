@@ -85,7 +85,7 @@
       </button>
       <button class="tab" id="tab-plan" role="tab" aria-selected="false" aria-controls="view-plan">
         <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16l-5.5-3.6L6.5 20z"/></svg>
-        <span>Saved</span><i class="count" id="plan-count" hidden>0</i>
+        <span>Saved</span><i class="count" id="plan-count" hidden>0</i><i class="dot" id="buddy-dot" hidden></i>
       </button>
       <button class="tab" id="tab-circles" role="tab" aria-selected="false" aria-controls="view-circles" hidden>
         <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="9.5" r="5"/><circle cx="15" cy="15" r="5"/></svg>
@@ -188,6 +188,7 @@
 <script src="src/app.js"></script>
 <script src="src/social.js"></script>
 <script src="src/circles.js"></script>
+<script src="src/buddies.js"></script>
 
 <script>
   // Caches the app so it opens with the network off — see sw.js for what it

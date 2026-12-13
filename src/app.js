@@ -15,6 +15,7 @@
   /* The drawn half. Guarded: every caller treats a missing drawing as null,
      and el() drops null children, so the app still runs if art.js does not. */
   function art() { return window.FYC_ART || null; }
+  function buddies() { return window.FYC_BUDDIES || null; }
 
   /** A listing's first interest is the one it is mostly about. */
   function orgPic(org, cls) {
@@ -972,8 +973,15 @@
     // visible word stays the start of the name, so saying 'Saved' still
     // reaches it by voice.
     var tab = $('#tab-plan');
+    // A buddy waiting on you is a dot, not a second number beside the first:
+    // it says "something here needs you", which is all it has to say.
+    var waits = buddies() ? buddies().needsMe() : 0;
+    var dot = $('#buddy-dot');
+    if (dot) dot.hidden = !waits;
     if (tab) {
-      if (n) tab.setAttribute('aria-label', 'Saved, ' + n + (n === 1 ? ' place' : ' places'));
+      var said = n ? 'Saved, ' + n + (n === 1 ? ' place' : ' places') : '';
+      if (waits) said = (said || 'Saved') + ', a buddy waiting on you';
+      if (said) tab.setAttribute('aria-label', said);
       else tab.removeAttribute('aria-label');
     }
   }
@@ -1042,6 +1050,7 @@
     if (!plan.length) {
       host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
       if (lastRemoved) host.appendChild(removedLine());
+      if (buddies()) buddies().head(host);
       host.appendChild(el('div', { class: 'empty' }, [
         sceneFor('saved'),
         el('h2', { text: 'Nothing saved yet.' }),
@@ -1055,6 +1064,9 @@
 
     host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
     if (lastRemoved) host.appendChild(removedLine());
+    // Anything a buddy is waiting on you for, and pacts on places that are
+    // no longer on this list. buddies.js draws nothing without a server.
+    if (buddies()) buddies().head(host);
 
     plan.forEach(function (item, idx) {
       var steps = PLAN_STEPS.map(function (s, i) { return i === 1 ? item.stepLabel : s; });
@@ -1094,6 +1106,7 @@
         involvesFold(item),
         el('div', { class: 'progress' }, [bar]),
         list,
+        buddies() ? buddies().slot(item) : null,
         el('div', { class: 'actions' }, [
           el('a', { class: 'btn ghost sm', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page →']),
           el('button', {
@@ -1611,6 +1624,15 @@
     $('#tab-you').addEventListener('click', function () { showTab('you'); });
 
     window.FYC_VIEWS = { plan: renderPlan, you: renderYou };
+    // What buddies.js needs of the Saved list, and nothing more: read it,
+    // add a place to it, find a place in the dataset, repaint the tab.
+    window.FYC_PLAN = {
+      items: function () { return plan.slice(); },
+      add: addToPlan,
+      live: liveOrg,
+      paintCount: paintPlanCount,
+      showTab: showTab
+    };
 
     document.addEventListener('keydown', intakeKeys);
     window.addEventListener('popstate', onPop);
