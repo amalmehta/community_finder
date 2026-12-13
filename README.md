@@ -1,6 +1,6 @@
 # Community Finder
 
-For the problem of *"I live here and I don't know anyone."* It asks twenty
+For the problem of *"I live here and I don't know anyone."* It asks up to twenty
 short questions and returns real local groups — each with the one thing you
 cannot get without ringing round: **the concrete first step, what it costs,
 what the commitment is, and what actually happens when you turn up.**

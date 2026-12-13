@@ -116,7 +116,11 @@ questions depending on what you say, and the bar tells you where you are in
 *your* run rather than in a fixed twenty.
 
 - **1–9** picks an option, **Enter** continues, **Backspace** goes back.
+- The city field suggests the thirteen hand-picked cities as you type. Any
+  other place works too; it gets the national directories instead.
 - **Skip** is always there, on every question but the city.
+- On a pick-up-to-three question the rest dim once three are chosen; unpick
+  one to swap.
 - **See results now** appears once there is enough to go on. It is remembered:
   reload and you land back on the results, not in the form.
 - **Back** replays your earlier answers from scratch, so a changed answer
@@ -129,7 +133,9 @@ costs, what the commitment is, and what actually happens when you turn up.
 
 **Save** puts something on the Saved tab with a four-step checklist. A saved
 place follows the dataset, so a link fixed by the weekly checker reaches the
-list you kept.
+list you kept. **What it involves** on each saved place folds out the same
+description and what-to-expect lines the Find pane shows. **Remove** and
+**Start over** both leave an **Undo** line until you do something else.
 
 ### Circles
 
@@ -150,8 +156,8 @@ anyone propose doing something.
 Everything the finder knows is in your browser: the **You** tab shows what it
 has learned from what you click, with buttons to pause or erase it. With an
 account, the same tab has **Download everything** — a JSON file of everything
-the server holds about you — and **Delete my account**, which asks for your
-password and cannot be undone.
+the server holds about you — and **Delete my account**, which opens a box on
+the page asking for your password (masked) and cannot be undone.
 
 ## Checking it works
 
