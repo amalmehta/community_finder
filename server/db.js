@@ -283,7 +283,57 @@ CREATE INDEX IF NOT EXISTS idx_actions_at ON actions(at);
 CREATE INDEX IF NOT EXISTS idx_sess_exp ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_verif_exp ON verifications(expires_at);
 CREATE INDEX IF NOT EXISTS idx_verif_used ON verifications(used_at);
+
+-- ---------------------------------------------------------------- buddies
+-- Two people who each hold the other to one first step: a place from their
+-- own Saved list, a day, and an if-then plan. The pair is the row; what each
+-- of them promised is a row in buddy_sides.
+--
+-- status: waiting  (asked to be matched; nobody yet)
+--         invited  (a link is out; nobody has used it yet)
+--         asked    (put to someone from a circle; their answer is due)
+--         active   (two people, each with a side)
+--         declined | lapsed | ended
+CREATE TABLE IF NOT EXISTS buddies (
+  id          INTEGER PRIMARY KEY,
+  via         TEXT NOT NULL,                       -- match | invite | circle
+  status      TEXT NOT NULL,
+  a_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- who started it
+  b_id        INTEGER REFERENCES users(id) ON DELETE CASCADE,            -- NULL until there is one
+  city        TEXT NOT NULL DEFAULT '',            -- lowercased, what a match is found on
+  interests   TEXT NOT NULL DEFAULT '',            -- comma-separated ids of the starter's place
+  circle_id   INTEGER REFERENCES circles(id) ON DELETE SET NULL,
+  token       TEXT,                                -- sha256 of an invite link's token, never the token
+  expires_at  INTEGER,                             -- for waiting and invited
+  created_at  INTEGER NOT NULL,
+  paired_at   INTEGER,
+  ended_at    INTEGER,
+  ended_by    INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS buddy_sides (
+  buddy_id   INTEGER NOT NULL REFERENCES buddies(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_id     TEXT NOT NULL,
+  org_name   TEXT NOT NULL,
+  city_name  TEXT NOT NULL DEFAULT '',
+  due        INTEGER NOT NULL,                     -- the end of the day you said you would go by
+  plan       TEXT NOT NULL,                        -- shown to your buddy: that is the point of it
+  outcome    TEXT,                                 -- NULL | went | missed
+  note       TEXT NOT NULL DEFAULT '',
+  checked_at INTEGER,
+  PRIMARY KEY (buddy_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_buddy_a ON buddies(a_id, status);
+CREATE INDEX IF NOT EXISTS idx_buddy_b ON buddies(b_id, status);
+CREATE INDEX IF NOT EXISTS idx_buddy_wait ON buddies(status, city);
+CREATE INDEX IF NOT EXISTS idx_buddy_token ON buddies(token);
 `;
+
+// A pact where both sides went is finished, whether or not anyone ended it.
+const BOTH_WENT_NOT = `NOT (b.status = 'active' AND
+  (SELECT COUNT(*) FROM buddy_sides x WHERE x.buddy_id = b.id AND x.outcome = 'went') = 2)`;
 
 // Columns added after the first release. Existing databases are migrated in
 // place rather than rebuilt, so nobody loses their messages to an upgrade.
@@ -553,6 +603,11 @@ function createStore(db) {
       q(`UPDATE connections SET status = 'declined', decided_at = ?
          WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)`)
         .run(now(), blockerId, blockedId, blockedId, blockerId);
+      // And any buddy pact between them, or one still waiting on an answer.
+      q(`UPDATE buddies SET status = 'ended', ended_at = ?, ended_by = ?
+         WHERE status IN ('asked', 'active')
+           AND ((a_id = ? AND b_id = ?) OR (a_id = ? AND b_id = ?))`)
+        .run(now(), blockerId, blockerId, blockedId, blockedId, blockerId);
     },
     unblock(blockerId, blockedId) {
       q('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').run(blockerId, blockedId);
@@ -1154,6 +1209,113 @@ function createStore(db) {
                 ORDER BY c.created_at ASC`).all();
     },
 
+    // ---------------------------------------------------------- buddies
+    createBuddy({ via, status, aId, bId = null, city = '', interests = [], circleId = null,
+                  token = null, expiresAt = null }) {
+      const info = q(`INSERT INTO buddies (via, status, a_id, b_id, city, interests, circle_id,
+                                           token, expires_at, created_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(via, status, aId, bId, String(city).toLowerCase(), interests.join(','),
+             circleId, token, expiresAt, now());
+      return Number(info.lastInsertRowid);
+    },
+    addBuddySide(buddyId, userId, s) {
+      q(`INSERT INTO buddy_sides (buddy_id, user_id, org_id, org_name, city_name, due, plan)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(buddyId, userId, s.orgId, s.orgName, s.cityName || '', s.due, s.plan);
+    },
+    buddyById(id) {
+      return q('SELECT * FROM buddies WHERE id = ?').get(id);
+    },
+    buddyByToken(hash) {
+      return q(`SELECT * FROM buddies WHERE token = ? AND status = 'invited'`).get(String(hash || ''));
+    },
+    buddySides(buddyId) {
+      return q('SELECT * FROM buddy_sides WHERE buddy_id = ?').all(buddyId);
+    },
+    /** A waiting, invited or asked pact past its date has lapsed. Done
+     *  lazily, on read, the way circles roll their meetups: nothing runs on
+     *  a timer. An ask nobody answers must not hold a slot for ever. */
+    lapseBuddies() {
+      q(`UPDATE buddies SET status = 'lapsed', token = NULL
+         WHERE status IN ('waiting', 'invited', 'asked') AND expires_at < ?`).run(now());
+    },
+    /**
+     * Every pact this person is in that is still going, plus the ones that
+     * ended, lapsed or were declined in the last fortnight — so a card can
+     * say what happened rather than quietly going blank.
+     */
+    buddiesFor(userId, recentMs = 14 * 86400000) {
+      S.lapseBuddies();
+      const since = now() - recentMs;
+      return q(`SELECT * FROM buddies
+                WHERE (a_id = ? OR b_id = ?)
+                  AND (status IN ('waiting', 'invited', 'asked', 'active')
+                       OR COALESCE(ended_at, expires_at, paired_at, created_at) >= ?)
+                ORDER BY created_at DESC LIMIT 40`).all(userId, userId, since);
+    },
+    /** How many this person has going at once: started, asked, or paired.
+     *  A pact where both of you went is finished, kept or not, and does not
+     *  hold a slot — "end it when you are ready" has to be true. */
+    liveBuddies(userId) {
+      S.lapseBuddies();
+      return q(`SELECT COUNT(*) AS n FROM buddies b
+                WHERE b.status IN ('waiting', 'invited', 'asked', 'active')
+                  AND (b.a_id = ? OR (b.b_id = ? AND b.status = 'active'))
+                  AND ${BOTH_WENT_NOT}`).get(userId, userId).n;
+    },
+    /** A live pact of mine already on this place. */
+    liveBuddyOn(userId, orgId) {
+      return q(`SELECT b.* FROM buddies b JOIN buddy_sides s ON s.buddy_id = b.id
+                WHERE s.user_id = ? AND s.org_id = ?
+                  AND b.status IN ('waiting', 'invited', 'asked', 'active')
+                  AND ${BOTH_WENT_NOT}`).get(userId, orgId);
+    },
+    /** Two people already holding each other to something. */
+    livePairBetween(a, b) {
+      return q(`SELECT id FROM buddies b
+                WHERE b.status IN ('asked', 'active')
+                  AND ((b.a_id = ? AND b.b_id = ?) OR (b.a_id = ? AND b.b_id = ?))
+                  AND ${BOTH_WENT_NOT}`).get(a, b, b, a);
+    },
+    /** Did one of these two turn the other down lately? A no is not asked
+     *  again the same afternoon. */
+    declinedBetween(a, b, sinceMs) {
+      return !!q(`SELECT 1 FROM buddies
+                  WHERE status = 'declined' AND ended_at >= ?
+                    AND ((a_id = ? AND b_id = ?) OR (a_id = ? AND b_id = ?))`)
+        .get(sinceMs, a, b, b, a);
+    },
+    /** Everyone waiting to be matched in a city, oldest first. */
+    waitingIn(city, exceptUserId) {
+      S.lapseBuddies();
+      return q(`SELECT * FROM buddies
+                WHERE status = 'waiting' AND city = ? AND a_id != ?
+                ORDER BY created_at ASC LIMIT 200`).all(String(city).toLowerCase(), exceptUserId);
+    },
+    pairBuddy(id, bId) {
+      q(`UPDATE buddies SET b_id = ?, status = 'active', paired_at = ?, token = NULL, expires_at = NULL
+         WHERE id = ?`).run(bId, now(), id);
+    },
+    setBuddyStatus(id, status, byUserId = null) {
+      const ending = status === 'ended' || status === 'declined';
+      q(`UPDATE buddies SET status = ?, ended_at = ?, ended_by = ?, token = NULL WHERE id = ?`)
+        .run(status, ending ? now() : null, ending ? byUserId : null, id);
+    },
+    setBuddyToken(id, hash, expiresAt) {
+      q('UPDATE buddies SET token = ?, expires_at = ? WHERE id = ?').run(hash, expiresAt, id);
+    },
+    checkIn(buddyId, userId, outcome, note) {
+      q(`UPDATE buddy_sides SET outcome = ?, note = ?, checked_at = ?
+         WHERE buddy_id = ? AND user_id = ?`)
+        .run(outcome, String(note || '').slice(0, 280), now(), buddyId, userId);
+    },
+    /** Another go: a new day and a new plan, and the last outcome cleared. */
+    recommit(buddyId, userId, due, plan) {
+      q(`UPDATE buddy_sides SET due = ?, plan = ?, outcome = NULL, note = '', checked_at = NULL
+         WHERE buddy_id = ? AND user_id = ?`).run(due, plan, buddyId, userId);
+    },
+
     // ---- sessions ----
     createSession(token, userId, ttlMs) {
       const t = now();
@@ -1231,6 +1393,14 @@ function createStore(db) {
         vouchesReceived: all('SELECT circle_id, from_id, created_at FROM vouches WHERE to_id = ?', userId),
         rsvps: all('SELECT meetup_id, answer, plan, at FROM meetup_rsvps WHERE user_id = ?', userId),
         attendance: all('SELECT occurrence_id, attended, at FROM attendance WHERE user_id = ?', userId),
+        buddies: all(`SELECT b.id, b.via, b.status, b.created_at, b.paired_at, b.ended_at,
+                             b.a_id = ? AS startedByMe,
+                             u.username AS other
+                      FROM buddies b
+                      LEFT JOIN users u ON u.id = CASE WHEN b.a_id = ? THEN b.b_id ELSE b.a_id END
+                      WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId),
+        buddyPromises: all(`SELECT buddy_id, org_id, org_name, city_name, due, plan, outcome, note, checked_at
+                            FROM buddy_sides WHERE user_id = ?`, userId),
         blocks: all('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = ?', userId),
         reportsMade: all('SELECT reported_id, reason, detail, created_at FROM reports WHERE reporter_id = ?', userId)
       };
@@ -1287,6 +1457,11 @@ function createStore(db) {
       // use either index, and this is the shape that lets both be used.
       q('DELETE FROM verifications WHERE used_at IS NOT NULL').run();
       q('DELETE FROM verifications WHERE expires_at < ?').run(t);
+      // A pact that ended, lapsed or was turned down stays visible for a
+      // fortnight so its card can say what happened. A year on, nobody needs
+      // a record of who once meant to go to a farm with whom.
+      q(`DELETE FROM buddies WHERE status IN ('ended', 'declined', 'lapsed')
+           AND COALESCE(ended_at, expires_at, created_at) < ?`).run(t - 365 * 86400000);
     }
   };
   return S;

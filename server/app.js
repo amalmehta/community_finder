@@ -226,6 +226,31 @@ const QUIET = {
 // one line each, and the lines together are the answer.
 const WANTS = { maxChars: 140, minChars: 8 };
 
+// ---------------------------------------------------------------- buddies
+// A saved place is a goal intention, and most of them stay saved. Two
+// findings say what turns one into going. Harkin et al. (2016), meta-analysing
+// 138 experiments, found that monitoring progress toward a goal promotes
+// reaching it, and that the effect is larger when the progress is reported to
+// someone else rather than kept to yourself. Wing & Jeffery (1999) recruited
+// people to the same programme alone or with friends: 95% of those who came
+// with friends finished it, against 76% of those who came alone.
+//
+// So a buddy is one other person, a day, and an if-then plan (INTENTION, the
+// same rule a meetup yes follows) — and after the day, a single honest
+// "went" or "didn't", seen by that one person. No streaks, no scores, no
+// daily check-ins: the brief rules them out, and a pact about one first step
+// has a natural end.
+const BUDDY = {
+  maxLive: 3,          // pacts on the go at once: depth over a collection
+  inviteDays: 7,       // how long an invite link works, and an ask waits
+  declineDays: 30,     // after a no, the same two are not paired again for this long
+  graceDays: 1,        // a match request waits until a day past its own date
+  maxAheadDays: 90,    // further out than this is a wish, not a first step
+  noteMax: 280,
+  planMax: 280
+};
+const BUDDY_VIA = ['match', 'invite', 'circle'];
+
 /** How deep this circle has earned the right to ask, and what is left. */
 function disclosureOf(runs, rule) {
   const answered = PROMPT_SETS.map(() => 0);
@@ -451,7 +476,8 @@ const DEFAULT_LIMITS = {
   circleMessagesPerHour: 120,
   applicationsPerDay: 5,
   circlesPerWeek: 2,
-  meetupsPerDay: 3
+  meetupsPerDay: 3,
+  buddiesPerDay: 5
 };
 
 const VERSION = require('../package.json').version;
@@ -1649,6 +1675,358 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     });
   });
 
+  // ------------------------------------------------------------------ buddies
+  const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+
+  /** One side of a pact, read from a request body: the place, the day, the
+   *  plan. Returns { side } or { error }. Nothing here becomes a link: the
+   *  client finds the place's page from its own dataset by id. */
+  function readSide(body) {
+    const orgId = String(body.orgId || '').trim().slice(0, 80);
+    const orgName = String(body.orgName || '').trim().slice(0, 120);
+    const cityName = String(body.cityName || '').trim().slice(0, 60);
+    const due = Math.floor(Number(body.due));
+    const plan = String(body.plan || '').trim();
+    const interests = (Array.isArray(body.interests) ? body.interests : [])
+      .filter((id) => typeof id === 'string' && INTERESTS[id]).slice(0, 8);
+    if (!orgId || orgName.length < 2) return { error: 'Pick a place from your Saved list.' };
+    if (!Number.isFinite(due) || due <= 0) return { error: 'Pick the day you will have done the first step by.' };
+    if (due < Date.now()) return { error: 'Pick a day that has not gone yet.' };
+    if (due > Date.now() + BUDDY.maxAheadDays * DAY) {
+      return { error: 'Pick a day in the next three months. Further out than that is a wish, not a first step.' };
+    }
+    if (plan.length < INTENTION.minChars) return { error: PLAN_ASK };
+    if (plan.length > BUDDY.planMax) return { error: 'Keep the plan to a sentence or two.' };
+    return { side: { orgId, orgName, cityName, due, plan, interests } };
+  }
+
+  /** The things every new pact has to clear, whoever it is with. */
+  function canStartBuddy(u, orgId) {
+    if (!u.email_verified) {
+      return [403, 'Verify your email address first, on the You tab. It is what stands between a buddy and a throwaway account.'];
+    }
+    if (store.liveBuddyOn(u.id, orgId)) return [409, 'You already have a buddy on this one.'];
+    if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
+      return [409, `You have ${BUDDY.maxLive} on the go. Finish or end one before starting another.`];
+    }
+    if (store.countSince('u:' + u.id, 'buddy', DAY) >= L.buddiesPerDay) {
+      return [429, 'That is enough new buddies for one day.'];
+    }
+    return null;
+  }
+
+  /** May these two be put together at all? The same answers the circle side
+   *  door gives: a block or an answered introduction is not overturned here. */
+  function pairable(a, b) {
+    if (!a || !b || a.id === b.id || a.suspended || b.suspended) return false;
+    if (store.isBlocked(a.id, b.id)) return false;
+    const conn = store.connectionBetween(a.id, b.id);
+    if (conn && conn.status === 'declined') return false;
+    if (store.declinedBetween(a.id, b.id, Date.now() - BUDDY.declineDays * DAY)) return false;
+    return !store.livePairBetween(a.id, b.id);
+  }
+
+  /** Two buddies need a way to say more than one line. This is the circle
+   *  side thread's answer: an ordinary accepted conversation in the inbox,
+   *  under the same blocking, reporting and rate limits as every other. A
+   *  pending introduction between them is left for its recipient to answer. */
+  function openLine(a, b) {
+    const conn = store.connectionBetween(a, b);
+    if (conn) return conn.status === 'accepted' ? conn.id : null;
+    return store.createAccepted(a, b);
+  }
+
+  /** People from my circles I could ask: both of us have spoken there. */
+  function circleOptions(me) {
+    const out = [], seen = new Set();
+    store.circleIdsOf(me.id).forEach((cid) => {
+      if (!store.saidIn(cid, me.id)) return;
+      const c = store.circleById(cid);
+      store.circleMembers(cid).forEach((p) => {
+        if (p.id === me.id || !p.said || seen.has(p.id) || !p.email_verified) return;
+        if (!pairable(me, store.userById(p.id))) return;
+        seen.add(p.id);
+        out.push({ userId: p.id, display: p.display, circleId: cid, circleName: c.name });
+      });
+    });
+    return out;
+  }
+
+  function sideView(s) {
+    if (!s) return null;
+    const stage = s.outcome || (s.due < Date.now() ? 'due' : 'before');
+    return {
+      orgId: s.org_id, orgName: s.org_name, cityName: s.city_name, due: s.due,
+      plan: s.plan, outcome: s.outcome || null, note: s.note || '',
+      checkedAt: s.checked_at || null, stage
+    };
+  }
+
+  /** A pact from one person's side. Their buddy's plan is shown to them —
+   *  a plan only one person can see is a plan, not a promise. */
+  function buddyView(b, me) {
+    const sides = store.buddySides(b.id);
+    const mine = sides.filter((s) => s.user_id === me.id)[0];
+    const theirs = sides.filter((s) => s.user_id !== me.id)[0];
+    const otherId = b.a_id === me.id ? b.b_id : b.a_id;
+    const other = otherId ? store.userById(otherId) : null;
+    const circle = b.circle_id ? store.circleById(b.circle_id) : null;
+    const asksMe = b.status === 'asked' && b.b_id === me.id;
+    const m = sideView(mine), t = sideView(theirs);
+    return {
+      id: b.id, via: b.via, status: b.status,
+      startedByMe: b.a_id === me.id,
+      asksMe,
+      them: other ? { id: other.id, display: other.display } : null,
+      circleName: circle ? circle.name : null,
+      mine: m, theirs: b.status === 'active' || asksMe ? t : null,
+      expiresAt: b.expires_at || null,
+      endedByMe: b.ended_by === me.id,
+      bothWent: !!(m && t && m.outcome === 'went' && t.outcome === 'went'),
+      needsMe: asksMe || (b.status === 'active' && !!m && m.stage === 'due')
+    };
+  }
+
+  /** The pact, if this person is in it. Anyone else gets a 404, not a 403:
+   *  whether pact 41 exists is not theirs to learn. */
+  function requireBuddy(req, res, id) {
+    const u = currentUser(req);
+    if (!u) { fail(res, 401, 'Sign in first.'); return null; }
+    const b = store.buddyById(id);
+    if (!b || (b.a_id !== u.id && b.b_id !== u.id)) { fail(res, 404, 'No such buddy.'); return null; }
+    return { u, b };
+  }
+
+  route('GET', /^\/api\/buddies$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const list = store.buddiesFor(u.id)
+      // Something you ended yourself needs no telling about.
+      .filter((b) => !(b.ended_by === u.id && (b.status === 'ended' || b.status === 'declined')))
+      // A link nobody used, or an ask nobody answered, is the starter's
+      // business only. So is one somebody else turned down.
+      .filter((b) => b.a_id === u.id || b.status === 'active' || b.status === 'asked' || b.status === 'ended')
+      .map((b) => buddyView(b, u));
+    send(res, 200, {
+      buddies: list,
+      needsMe: list.filter((b) => b.needsMe).length,
+      verified: !!u.email_verified,
+      live: store.liveBuddies(u.id), maxLive: BUDDY.maxLive,
+      planAsk: PLAN_ASK, planMin: INTENTION.minChars
+    });
+  });
+
+  route('GET', /^\/api\/buddies\/candidates$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    send(res, 200, { people: circleOptions(u) });
+  });
+
+  route('POST', /^\/api\/buddies$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const body = await readJson(req);
+    const via = BUDDY_VIA.indexOf(body.via) === -1 ? null : body.via;
+    if (!via) return fail(res, 400, 'Say how you want to find a buddy.');
+    const r = readSide(body);
+    if (r.error) return fail(res, 400, r.error);
+    const side = r.side;
+    const no = canStartBuddy(u, side.orgId);
+    if (no) return fail(res, no[0], no[1]);
+
+    if (via === 'match') {
+      const city = norm(side.cityName);
+      if (!city) return fail(res, 400, 'This place has no city to match on. Invite a friend instead.');
+      if (!side.interests.length) return fail(res, 400, 'This place has no interest to match on. Invite a friend instead.');
+      // Same city, and the two places share an interest. Not the same place:
+      // in a new install two people wanting a buddy for one particular farm
+      // in the same week is rare, and two wanting to get growing is not.
+      // Oldest first, so whoever has waited longest is paired first.
+      const want = new Set(side.interests);
+      const found = store.waitingIn(city, u.id).filter((w) =>
+        w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)))[0];
+      store.note('u:' + u.id, 'buddy');
+      // No await between these writes, so no other request can land between
+      // finding a waiting pact and taking it.
+      if (found) {
+        store.pairBuddy(found.id, u.id);
+        store.addBuddySide(found.id, u.id, side);
+        openLine(found.a_id, u.id);
+        return send(res, 201, { id: found.id, status: 'active' });
+      }
+      const id = store.createBuddy({
+        via, status: 'waiting', aId: u.id, city, interests: side.interests,
+        expiresAt: side.due + BUDDY.graceDays * DAY
+      });
+      store.addBuddySide(id, u.id, side);
+      return send(res, 201, { id, status: 'waiting' });
+    }
+
+    if (via === 'invite') {
+      // The token is shown once, to the person who made it, and only its
+      // hash is kept — the same reason a password is not stored. It travels
+      // in the link's #fragment, which a browser never sends to a server, so
+      // it is in no access log and no Referer header either.
+      const token = crypto.randomBytes(24).toString('base64url');
+      const id = store.createBuddy({
+        via, status: 'invited', aId: u.id, city: norm(side.cityName), interests: side.interests,
+        token: sha(token), expiresAt: Date.now() + BUDDY.inviteDays * DAY
+      });
+      store.addBuddySide(id, u.id, side);
+      store.note('u:' + u.id, 'buddy');
+      return send(res, 201, { id, status: 'invited', token });
+    }
+
+    // via === 'circle'
+    const them = store.userById(Number(body.userId));
+    const option = circleOptions(u).filter((p) => them && p.userId === them.id)[0];
+    if (!option) {
+      return fail(res, 403, 'You can ask someone you have both spoken with in one of your circles.');
+    }
+    if (store.countSince('u:' + u.id, 'request', DAY) >= L.requestsPerDay) {
+      return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
+    }
+    const id = store.createBuddy({
+      via, status: 'asked', aId: u.id, bId: them.id, city: norm(side.cityName),
+      interests: side.interests, circleId: option.circleId,
+      expiresAt: Date.now() + BUDDY.inviteDays * DAY
+    });
+    store.addBuddySide(id, u.id, side);
+    store.note('u:' + u.id, 'buddy');
+    store.note('u:' + u.id, 'request');
+    send(res, 201, { id, status: 'asked' });
+  });
+
+  /** What an invite link is for, before anyone signs in to answer it. */
+  route('POST', /^\/api\/buddies\/invite$/, async (req, res) => {
+    const body = await readJson(req);
+    const b = store.buddyByToken(sha(body.token || ''));
+    if (!b || (b.expires_at && b.expires_at < Date.now())) {
+      return fail(res, 404, 'That invitation has been used, has run out, or was never sent.');
+    }
+    const from = store.userById(b.a_id);
+    const s = store.buddySides(b.id)[0];
+    send(res, 200, {
+      from: from.display,
+      place: { orgId: s.org_id, orgName: s.org_name, cityName: s.city_name, due: s.due },
+      expiresAt: b.expires_at
+    });
+  });
+
+  route('POST', /^\/api\/buddies\/join$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const body = await readJson(req);
+    const b = store.buddyByToken(sha(body.token || ''));
+    if (!b || (b.expires_at && b.expires_at < Date.now())) {
+      return fail(res, 404, 'That invitation has been used, has run out, or was never sent.');
+    }
+    if (b.a_id === u.id) return fail(res, 400, 'That is your own invitation. Send it to someone.');
+    const from = store.userById(b.a_id);
+    if (!pairable(from, u)) return fail(res, 403, 'This invitation cannot be accepted.');
+    const r = readSide(body);
+    if (r.error) return fail(res, 400, r.error);
+    // Somebody you know sent you this link, so an account is enough: the
+    // verified email is asked of the person who sends it, and of anyone
+    // matched or asked, where nobody vouches for the other side.
+    if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
+      return fail(res, 409, `You have ${BUDDY.maxLive} on the go. Finish or end one before starting another.`);
+    }
+    store.pairBuddy(b.id, u.id);
+    store.addBuddySide(b.id, u.id, r.side);
+    openLine(b.a_id, u.id);
+    send(res, 200, { id: b.id, status: 'active' });
+  });
+
+  route('POST', /^\/api\/buddies\/(\d+)\/accept$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    const { u, b } = got;
+    if (b.status !== 'asked' || b.b_id !== u.id) return fail(res, 409, 'There is nothing here to accept.');
+    if (!u.email_verified) return fail(res, 403, 'Verify your email address first, on the You tab.');
+    // Checked again here, not only when asked: a week is long enough for one
+    // of them to have been suspended or for a block to have gone the other way.
+    const asker = store.userById(b.a_id);
+    if (!asker || asker.suspended || store.isBlocked(asker.id, u.id)) {
+      return fail(res, 409, 'This can no longer be accepted.');
+    }
+    if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
+      return fail(res, 409, `You have ${BUDDY.maxLive} on the go. Finish or end one before starting another.`);
+    }
+    const r = readSide(await readJson(req));
+    if (r.error) return fail(res, 400, r.error);
+    store.pairBuddy(b.id, u.id);
+    store.addBuddySide(b.id, u.id, r.side);
+    openLine(b.a_id, u.id);
+    send(res, 200, { id: b.id, status: 'active' });
+  });
+
+  route('POST', /^\/api\/buddies\/(\d+)\/decline$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    if (got.b.status !== 'asked' || got.b.b_id !== got.u.id) return fail(res, 409, 'There is nothing here to answer.');
+    store.setBuddyStatus(got.b.id, 'declined', got.u.id);
+    send(res, 200, { ok: true });
+  });
+
+  /** Went, or did not. Either is a complete answer and neither is scored. */
+  route('POST', /^\/api\/buddies\/(\d+)\/checkin$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    if (got.b.status !== 'active') return fail(res, 409, 'This is not a pact any more.');
+    const body = await readJson(req);
+    if (typeof body.went !== 'boolean') return fail(res, 400, 'Say whether you went.');
+    // Once. A miss is answered with a new day (/again), not by rewriting it.
+    const mineNow = store.buddySides(got.b.id).filter((s) => s.user_id === got.u.id)[0];
+    if (mineNow && mineNow.outcome) return fail(res, 409, 'You have already said. Pick a new day instead.');
+    const note = String(body.note || '').trim();
+    if (note.length > BUDDY.noteMax) return fail(res, 400, 'Keep it to a line or two.');
+    store.checkIn(got.b.id, got.u.id, body.went ? 'went' : 'missed', note);
+    send(res, 200, { buddy: buddyView(store.buddyById(got.b.id), got.u) });
+  });
+
+  /** A new day and a new plan, once the last one has come and gone. */
+  route('POST', /^\/api\/buddies\/(\d+)\/again$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    if (got.b.status !== 'active') return fail(res, 409, 'This is not a pact any more.');
+    const mine = store.buddySides(got.b.id).filter((s) => s.user_id === got.u.id)[0];
+    const stage = sideView(mine).stage;
+    if (stage !== 'missed' && stage !== 'due') return fail(res, 409, 'Your day has not come yet.');
+    const body = await readJson(req);
+    const r = readSide(Object.assign({}, body, { orgId: mine.org_id, orgName: mine.org_name }));
+    if (r.error) return fail(res, 400, r.error);
+    store.recommit(got.b.id, got.u.id, r.side.due, r.side.plan);
+    send(res, 200, { buddy: buddyView(store.buddyById(got.b.id), got.u) });
+  });
+
+  /** A fresh invite link: the old one stops working. */
+  route('POST', /^\/api\/buddies\/(\d+)\/link$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    if (got.b.status !== 'invited' || got.b.a_id !== got.u.id) return fail(res, 409, 'There is no invitation out on this.');
+    const token = crypto.randomBytes(24).toString('base64url');
+    store.setBuddyToken(got.b.id, sha(token), Date.now() + BUDDY.inviteDays * DAY);
+    send(res, 200, { token });
+  });
+
+  /** Either side can stop, at any point, with nothing to explain. */
+  route('POST', /^\/api\/buddies\/(\d+)\/end$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    // Only something still going can be ended, so a second call cannot
+    // rewrite who stepped back, or turn a no into an "ended".
+    if (['waiting', 'invited', 'asked', 'active'].indexOf(got.b.status) === -1) {
+      return fail(res, 409, 'This has already finished.');
+    }
+    if (got.b.status === 'asked' && got.b.b_id === got.u.id) {
+      store.setBuddyStatus(got.b.id, 'declined', got.u.id);
+    } else {
+      store.setBuddyStatus(got.b.id, 'ended', got.u.id);
+    }
+    send(res, 200, { ok: true });
+  });
+
   // One call for every badge in the header.
   route('GET', /^\/api\/unread$/, async (req, res) => {
     const u = currentUser(req);
@@ -1660,9 +2038,16 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       const mem = store.memberOf(c.id, u.id);
       if (mem && mem.role === 'host') pending += c.pending || 0;
     });
+    // Only what needs this person: an ask waiting on their answer, or their
+    // own day come and gone with no word on it. A buddy checking in is not
+    // counted — nothing about it needs doing.
+    const buddies = store.buddiesFor(u.id).filter((b) =>
+      (b.status === 'asked' && b.b_id === u.id) ||
+      (b.status === 'active' && store.buddySides(b.id).some((s) =>
+        s.user_id === u.id && !s.outcome && s.due < Date.now()))).length;
     send(res, 200, {
       circles: rows.reduce((n, r) => n + r.unread, 0),
-      byCircle: rows, intros, pending
+      byCircle: rows, intros, pending, buddies
     });
   });
 

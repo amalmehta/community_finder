@@ -1867,6 +1867,264 @@ async function verifyEmail(call, email) {
     eq(r.status, 201, 'and the message is allowed on the strength of the pair');
   });
 
+  await group('accountability buddies', async () => {
+    // Four people in Portland and one in Denver. Each saves a place and asks
+    // for somebody to hold them to its first step.
+    const mk = async (name, city) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city });
+      return c;
+    };
+    const pia = await mk('pia', 'Portland'), raf = await mk('raf', 'Portland');
+    const sol = await mk('sol', 'Portland'), tam = await mk('tam', 'Portland');
+    const den = await mk('den', 'Denver');
+    const soon = Date.now() + 5 * 86400000;
+    const place = (orgId, orgName, interests, cityName) => ({
+      orgId, orgName, cityName: cityName || 'Portland', interests, due: soon,
+      plan: 'Saturday morning, the 14 bus from home, straight after breakfast.'
+    });
+    const farm = place('pdx-farm', 'Zenger Farm', ['gardening', 'food']);
+    const garden = place('pdx-garden', 'Learning Gardens', ['gardening', 'environment']);
+
+    // Nobody signed out, and nobody unverified, gets one.
+    eq((await client()('GET', '/api/buddies')).status, 401, 'the list needs a session');
+    let r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 403, 'a buddy needs a verified email first');
+    for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
+      await verifyEmail(c, n + '@example.com');
+    }
+
+    // The ask has to be a real first step.
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { plan: 'soon' }));
+    eq(r.status, 400, 'a plan has to say when, where and how');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { due: Date.now() - 86400000 }));
+    eq(r.status, 400, 'a day that has gone is refused');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { due: Date.now() + 200 * 86400000 }));
+    eq(r.status, 400, 'and so is one too far out to be a first step');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'teleport' }, farm));
+    eq(r.status, 400, 'an unknown way of finding one is refused');
+
+    // Matching: same city, a shared interest, the longest waiter first.
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 201, 'asking to be matched works');
+    eq(r.data.status, 'waiting', 'and with nobody else looking, it waits');
+    const piaPact = r.data.id;
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 409, 'one pact per place');
+
+    r = await den('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('den-farm', 'Denver Urban Gardens', ['gardening'], 'Denver')));
+    eq(r.data.status, 'waiting', 'somebody in another city is not a match');
+
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('pdx-choir', 'Portland Gay Men’s Chorus', ['music'])));
+    eq(r.data.status, 'waiting', 'nor is someone in the same city with nothing in common');
+
+    r = await sol('POST', '/api/buddies', Object.assign({ via: 'match' }, garden));
+    eq(r.status, 201, 'a second gardener in Portland');
+    eq(r.data.status, 'active', 'is paired at once');
+    eq(r.data.id, piaPact, 'with the person who had been waiting');
+
+    let list = (await pia('GET', '/api/buddies')).data;
+    const pact = list.buddies.filter((b) => b.id === piaPact)[0];
+    eq(pact.status, 'active', 'the waiter sees the pact go live');
+    eq(pact.them.display, 'sol', 'with who it is');
+    eq(pact.theirs.orgName, 'Learning Gardens', 'their place');
+    ok(/14 bus/.test(pact.theirs.plan), 'and their plan: a promise one person can see is the point');
+    eq(pact.mine.stage, 'before', 'nothing is due yet');
+    const piaId = store.userByName('pia').id, solId = store.userByName('sol').id;
+    eq((store.connectionBetween(piaId, solId) || {}).status, 'accepted',
+       'and the two can talk in the inbox');
+
+    // Outsiders see nothing, and cannot act on it.
+    eq((await tam('POST', '/api/buddies/' + piaPact + '/checkin', { went: true })).status, 404,
+       'someone outside the pact cannot check in on it');
+    ok(!(await tam('GET', '/api/buddies')).data.buddies.some((b) => b.id === piaPact),
+       'or see it in their list');
+
+    // Checking in: went, or did not, with one line.
+    r = await pia('POST', '/api/buddies/' + piaPact + '/again', { due: soon, plan: 'Sunday instead, by bike from home.' });
+    eq(r.status, 409, 'a new date before the old one is due is refused');
+    r = await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: 'yes' });
+    eq(r.status, 400, 'a check-in says yes or no, not something else');
+    // Wind sol's day back so it has come and gone.
+    store.db.prepare('UPDATE buddy_sides SET due = ? WHERE buddy_id = ? AND user_id = ?')
+      .run(Date.now() - 3600000, piaPact, solId);
+    const unread = (await sol('GET', '/api/unread')).data;
+    eq(unread.buddies, 1, 'a day gone with no word on it is the one thing counted');
+    r = await sol('POST', '/api/buddies/' + piaPact + '/checkin', { went: false, note: 'Rained off. Trying again.' });
+    eq(r.status, 200, 'saying you did not go is allowed, and is an answer');
+    eq(r.data.buddy.mine.stage, 'missed', 'and it is recorded as such');
+    eq((await sol('GET', '/api/unread')).data.buddies, 0, 'and nothing is owed any more');
+    r = await sol('POST', '/api/buddies/' + piaPact + '/again', { due: soon, plan: 'Next Saturday, 14 bus, umbrella this time.' });
+    eq(r.status, 200, 'a missed day can be given a new one');
+    eq(r.data.buddy.mine.stage, 'before', 'which clears the last answer');
+    eq(r.data.buddy.mine.orgName, 'Learning Gardens', 'and keeps the place');
+    r = await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: true, note: 'x'.repeat(400) });
+    eq(r.status, 400, 'a note is a line, not a letter');
+    await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: true, note: 'Planted garlic.' });
+    await sol('POST', '/api/buddies/' + piaPact + '/checkin', { went: true });
+    list = (await sol('GET', '/api/buddies')).data;
+    eq(list.buddies.filter((b) => b.id === piaPact)[0].theirs.note, 'Planted garlic.', 'a buddy sees the line');
+    ok(list.buddies.filter((b) => b.id === piaPact)[0].bothWent, 'and that you both went');
+
+    // An invite link, for a friend you already know.
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('pdx-run', 'Portland Running Co', ['running'])));
+    eq(r.status, 201, 'an invite link can be made');
+    ok(typeof r.data.token === 'string' && r.data.token.length >= 30, 'with a long random token');
+    const token = r.data.token, invitePact = r.data.id;
+    ok(!store.db.prepare('SELECT 1 FROM buddies WHERE token = ?').get(token),
+       'which is never stored as itself');
+    const peek = await client()('POST', '/api/buddies/invite', { token });
+    eq(peek.status, 200, 'the link says what it is before anyone signs in');
+    eq(peek.data.from, 'tam', 'who sent it');
+    eq(peek.data.place.orgName, 'Portland Running Co', 'and for what');
+    ok(!('plan' in peek.data.place), 'but not the sender’s plan, which is for their buddy');
+    eq((await client()('POST', '/api/buddies/invite', { token: 'not-a-token' })).status, 404,
+       'a made-up token finds nothing');
+    eq((await tam('POST', '/api/buddies/join', Object.assign({ token }, farm))).status, 400,
+       'you cannot accept your own invitation');
+    const friend = await mk('friend', 'Portland');
+    r = await friend('POST', '/api/buddies/join', Object.assign({ token }, place('pdx-run', 'Portland Running Co', ['running'])));
+    eq(r.status, 200, 'a friend with an account can accept it without verifying first');
+    eq(r.data.id, invitePact, 'joining the pact it was made for');
+    eq((await raf('POST', '/api/buddies/join', Object.assign({ token }, farm))).status, 404,
+       'and the link is single-use');
+
+    // Asking someone from a circle.
+    const tamId = store.userByName('tam').id, rafId = store.userByName('raf').id;
+    const cid = store.createCircle({ name: 'Portland growers', city: 'Portland',
+      blurb: 'People who grow things in Portland and like to talk about it.',
+      question: 'What are you growing?', hostId: tamId, cap: 6, minTrust: 0, interests: ['gardening'] });
+    store.addMember(cid, rafId);
+    store.addMember(cid, piaId);
+    store.addCircleMessage(cid, tamId, 'Tomatoes, badly. Anyone else?', 'chat');
+    let cands = (await tam('GET', '/api/buddies/candidates')).data.people;
+    eq(cands.length, 0, 'nobody to ask until they have spoken too');
+    store.addCircleMessage(cid, rafId, 'Beans, which are forgiving.', 'chat');
+    cands = (await tam('GET', '/api/buddies/candidates')).data.people;
+    eq(cands.map((p) => p.userId).join(), String(rafId), 'someone who has spoken can be asked');
+    eq(cands[0].circleName, 'Portland growers', 'and the list says where you know them from');
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'circle', userId: piaId }, garden));
+    eq(r.status, 403, 'someone in the circle who has never spoken cannot be asked');
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'circle', userId: rafId }, garden));
+    eq(r.status, 201, 'someone who has can');
+    eq(r.data.status, 'asked', 'and it waits on their answer');
+    const askPact = r.data.id;
+    const rafView = (await raf('GET', '/api/buddies')).data;
+    const ask = rafView.buddies.filter((b) => b.id === askPact)[0];
+    ok(ask && ask.asksMe, 'the person asked sees it');
+    eq(ask.theirs.orgName, 'Learning Gardens', 'with what they are being asked to hold the asker to');
+    eq(rafView.needsMe, 1, 'and it is counted as waiting on them');
+    eq((await tam('POST', '/api/buddies/' + askPact + '/accept', garden)).status, 409,
+       'the asker cannot accept on their behalf');
+    r = await raf('POST', '/api/buddies/' + askPact + '/decline');
+    eq(r.status, 200, 'saying no is one tap');
+    const tamView = (await tam('GET', '/api/buddies')).data.buddies.filter((b) => b.id === askPact)[0];
+    eq(tamView.status, 'declined', 'and the asker is told, plainly');
+    ok(!(await raf('GET', '/api/buddies')).data.buddies.some((b) => b.id === askPact),
+       'while the person who said no is not reminded of it');
+
+    // Ending, blocking, and the ceiling on how many at once.
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'circle', userId: tamId },
+      place('pdx-beans', 'Growing Gardens', ['gardening'])));
+    eq(r.status, 403, 'a no holds for a while in both directions');
+    store.db.prepare("UPDATE buddies SET ended_at = ? WHERE id = ?").run(Date.now() - 31 * 86400000, askPact);
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'circle', userId: tamId },
+      place('pdx-beans', 'Growing Gardens', ['gardening'])));
+    eq(r.status, 201, 'a second ask the other way, a month on');
+    await tam('POST', '/api/blocks', { userId: rafId });
+    eq(store.buddyById(r.data.id).status, 'ended', 'a block ends any pact between the two');
+    ok(!(await tam('GET', '/api/buddies/candidates')).data.people.some((p) => p.userId === rafId),
+       'and takes them off the list of people to ask');
+
+    const den2 = await mk('den2', 'Denver');
+    await verifyEmail(den2, 'den2@example.com');
+    for (let i = 0; i < 3; i++) {
+      r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' },
+        place('den-' + i, 'Denver place ' + i, ['books'], 'Denver')));
+    }
+    eq(r.status, 201, 'three on the go is fine');
+    r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('den-x', 'One more', ['books'], 'Denver')));
+    eq(r.status, 409, 'a fourth is refused: finish or end one first');
+    const first = (await den2('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'invited')[0];
+    r = await den2('POST', '/api/buddies/' + first.id + '/link');
+    eq(r.status, 200, 'an invite link can be remade');
+    eq((await client()('POST', '/api/buddies/invite', { token: r.data.token })).status, 200, 'and the new one works');
+    await den2('POST', '/api/buddies/' + first.id + '/end');
+    ok(!(await den2('GET', '/api/buddies')).data.buddies.some((b) => b.id === first.id),
+       'ending your own leaves nothing to tell you about');
+    r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('den-x', 'One more', ['books'], 'Denver')));
+    eq(r.status, 201, 'and frees a place for another');
+
+    // Ending a live pact: the other person is told, once, quietly.
+    await sol('POST', '/api/buddies/' + piaPact + '/end');
+    const told = (await pia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === piaPact)[0];
+    eq(told.status, 'ended', 'when your buddy steps back you see it');
+    ok(!told.endedByMe, 'and that it was them');
+    ok(!(await sol('GET', '/api/buddies')).data.buddies.some((b) => b.id === piaPact),
+       'while it is simply gone for the one who ended it');
+
+    // A match request past its day lapses rather than waiting forever.
+    store.db.prepare('UPDATE buddies SET expires_at = ? WHERE status = ? AND a_id = ?')
+      .run(Date.now() - 1000, 'waiting', store.userByName('den').id);
+    const lapsed = (await den('GET', '/api/buddies')).data.buddies.filter((b) => b.via === 'match')[0];
+    eq(lapsed.status, 'lapsed', 'a match nobody answered before the day lapses');
+    const den3 = await mk('den3', 'Denver');
+    await verifyEmail(den3, 'den3@example.com');
+    r = await den3('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('den-farm2', 'Another garden', ['gardening'], 'Denver')));
+    eq(r.status, 201, 'a new gardener in Denver can ask');
+    eq(r.data.status, 'waiting', 'and a lapsed request is never paired with anyone');
+
+    // From the review, each reproduced before it was fixed.
+    const xa = await mk('xan', 'Austin'), xb = await mk('xbo', 'Austin');
+    await verifyEmail(xa, 'xan@example.com'); await verifyEmail(xb, 'xbo@example.com');
+    const xaId = store.userByName('xan').id, xbId = store.userByName('xbo').id;
+    const aus = (id) => place(id, 'Austin place ' + id, ['books'], 'Austin');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'invite' }, aus('a1')));
+    await xb('POST', '/api/buddies/join', Object.assign({ token: r.data.token }, aus('b1')));
+    const doneId = r.data.id;
+    await xa('POST', '/api/buddies/' + doneId + '/checkin', { went: true });
+    r = await xa('POST', '/api/buddies/' + doneId + '/checkin', { went: false });
+    eq(r.status, 409, 'a check-in is said once; a miss gets a new day, not a rewrite');
+    await xb('POST', '/api/buddies/' + doneId + '/checkin', { went: true });
+    eq(store.liveBuddies(xaId), 0, 'a pact where both went no longer holds one of your three');
+
+    r = await xa('POST', '/api/buddies/' + doneId + '/end');
+    eq(r.status, 200, 'ending a finished pact works');
+    r = await xb('POST', '/api/buddies/' + doneId + '/end');
+    eq(r.status, 409, 'and a second end cannot rewrite who stepped back');
+    eq(store.buddyById(doneId).ended_by, xaId, 'so it still says who did');
+
+    const cid2 = store.createCircle({ name: 'Austin readers', city: 'Austin',
+      blurb: 'People in Austin who read and want to talk about it.',
+      question: 'What are you reading?', hostId: xaId, cap: 6, minTrust: 0, interests: ['books'] });
+    store.addMember(cid2, xbId);
+    store.addCircleMessage(cid2, xaId, 'Middlemarch, slowly.', 'chat');
+    store.addCircleMessage(cid2, xbId, 'Something with dragons.', 'chat');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a2')));
+    eq(r.status, 201, 'an ask');
+    ok(store.buddyById(r.data.id).expires_at > Date.now(), 'has a date it lapses on');
+    await xb('POST', '/api/buddies/' + r.data.id + '/decline');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a3')));
+    eq(r.status, 403, 'and after a no, the same person cannot be asked again straight away');
+    ok(!(await xa('GET', '/api/buddies/candidates')).data.people.some((p) => p.userId === xbId),
+       'or offered as someone to ask');
+    store.db.prepare("UPDATE buddies SET ended_at = ? WHERE status = 'declined' AND a_id = ?")
+      .run(Date.now() - 31 * 86400000, xaId);
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a3')));
+    eq(r.status, 201, 'a month later they can');
+    store.db.prepare('UPDATE buddies SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, r.data.id);
+    eq(store.liveBuddies(xaId), 0, 'an ask nobody answers lapses rather than holding a slot');
+    eq(store.buddyById(r.data.id).status, 'lapsed', 'and says so');
+
+    // What is held about you goes with you.
+    const dump = (await pia('GET', '/api/me/export')).data;
+    ok(Array.isArray(dump.buddies) && dump.buddies.length >= 1, 'pacts are in the export');
+    ok(dump.buddyPromises.some((p) => p.org_name === 'Zenger Farm'), 'and what you promised');
+  });
+
   await group('taking your account with you, and ending it', async () => {
     // privacy.html has always listed what this server holds and then told
     // people to ask whoever runs it to delete the account. That was the one
@@ -1887,7 +2145,7 @@ async function verifyEmail(call, email) {
     ok(Array.isArray(dump.data.interests) && dump.data.interests.length === 1,
        'and the interests you picked');
     ['connections', 'messages', 'circles', 'circleMessages', 'applications',
-     'vouchesGiven', 'rsvps', 'blocks', 'reportsMade'].forEach((k) => {
+     'vouchesGiven', 'rsvps', 'buddies', 'buddyPromises', 'blocks', 'reportsMade'].forEach((k) => {
       ok(Array.isArray(dump.data[k]), 'the export has a ' + k + ' section');
     });
     const out = await fetch(base + '/api/me/export');
