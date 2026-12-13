@@ -265,6 +265,49 @@ POST   /api/occurrences/:id/attended     were you there? the only thing that ban
 GET    /api/unread                       every badge in the header, in one call
 ```
 
+## Buddies
+
+An accountability buddy is one other person holding you to one first step: a
+place from your Saved list, a day, and an if-then plan (the same `INTENTION`
+rule a meetup yes follows). After the day, each side says once whether they
+went, with an optional line, and the other sees it. Harkin et al. (2016) and
+Wing & Jeffery (1999) are the reasons; `BUDDY` in `server/app.js` holds the
+numbers.
+
+- **Match**: same city (the place's), places sharing an interest, oldest
+  waiter first. Both sides verified. Lapses a day past its own date.
+- **Invite**: a link with a 24-byte token in the `#fragment`, stored only as
+  SHA-256, single-use, a week. The sender must be verified; the friend needs
+  only an account.
+- **Circle**: someone you have both spoken with in a circle you share. Both
+  verified, and it counts against the day's new conversations.
+
+Three on the go per person (a pact where both went no longer counts), five
+started a day, a day at most 90 days out. An ask lapses after a week, and
+after a no the same two are not paired again for 30 days. A check-in is said
+once; a miss gets a new day through `/again`. `/end` works only on something
+still going.
+Pairing opens (or reuses) an accepted inbox conversation; a block or a
+declined introduction means two people are never paired, and a block ends any
+pact between them. Every pact route answers 404 to anyone not in the pact.
+
+```
+GET    /api/buddies                    your pacts, from your side; needsMe for the dot
+GET    /api/buddies/candidates         circle members you could ask
+POST   /api/buddies                    via match | invite | circle, with a place, a day, a plan
+POST   /api/buddies/invite             what a link is for, before anyone signs in (no plan)
+POST   /api/buddies/join               accept a link with your own place, day and plan
+POST   /api/buddies/:id/accept         accept a circle ask, likewise
+POST   /api/buddies/:id/decline
+POST   /api/buddies/:id/checkin        { went: true|false, note }
+POST   /api/buddies/:id/again          a new day and plan after a miss
+POST   /api/buddies/:id/link           a fresh invite link; the old one stops working
+POST   /api/buddies/:id/end            step back, call it off, or dismiss
+```
+
+`GET /api/unread` carries `buddies`: asks waiting on you, and your own days gone
+with no answer. A buddy checking in is not counted.
+
 ## Mail
 
 `server/mail.js` has one interface and a default transport that writes to the
@@ -288,7 +331,7 @@ auth decision in the main README.
 node tests/run-server-tests.js
 ```
 
-405 assertions covering signup and sign-in, session isolation, interest
+Around 550 assertions covering signup and sign-in, session isolation, interest
 visibility, the request/accept/message flow, outsiders being kept out of other
 people's threads, blocking, reporting, rate limits, the full circle lifecycle
 (trust tiers, written applications, member seconding, the readiness gate,
@@ -305,7 +348,11 @@ coming down to eight without removing anyone, an unread badge that counts only
 circles the list will show and a read marker clamped to a message that exists,
 a request body cut at any byte
 offset arriving intact, the signup and login limits counting against the
-visitor's address rather than the reverse proxy's, and that the server will not
+visitor's address rather than the reverse proxy's, a buddy pact by all three
+routes (matching only across a shared interest in one city, a hashed
+single-use invite link, a circle ask only between people who have both spoken,
+check-ins, a new day after a miss, lapsing, blocks ending a pact, the ceiling
+of three, and the export), and that the server will not
 serve its own source or escape the project directory.
 
 Two things are relaxed, both because a circle's whole life happens in

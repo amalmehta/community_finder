@@ -151,6 +151,31 @@ anyone propose doing something.
 - **A meetup is a proposal** until `max(2, ceil(members / 3))` people say yes,
   and a yes asks how you will get there. Only you ever see that plan.
 
+### Accountability buddies
+
+Someone to hold you to one saved place. Needs an account and, for everything
+but answering a friend's link, a confirmed email address.
+
+- On a saved place, open **Find a buddy for this**. Pick how: **match me**
+  with someone in the place's city after something with an interest in common,
+  **invite a friend** with a link, or **ask someone from a circle** you have
+  both spoken in. Then a day (within three months) and how you will get there.
+- Your buddy sees the place, the day and the plan. Nothing else on your Saved
+  list leaves the browser.
+- **I went** is there whenever you have been; **I did not go** appears once
+  your day has gone. Either is said once, with an optional line. A miss
+  offers a new day. An ask from a circle waits a week for an answer. A small dot on Saved means
+  something there is waiting on you.
+- An invite link works once, for a week, and is shown only when it is made;
+  **Make a new link** replaces it. Opening one lands on Saved, with a sign-up
+  right there if you need one.
+- Three pacts at most at once. **Step back** ends one; your buddy sees only
+  that you did.
+
+To try the match by hand, make two accounts in different browsers (or one in a
+private window), verify both through `server/data/outbox/`, save places in the
+same city that share an interest, and ask for a match from each.
+
 ### Your data
 
 Everything the finder knows is in your browser: the **You** tab shows what it
@@ -165,7 +190,7 @@ the page asking for your password (masked) and cannot be undone.
 npm test
 ```
 
-Around 9,500 assertions over the data and the pure engines, then 460 against a
+Around 9,600 assertions over the data and the pure engines, then 550 against a
 real HTTP server on a throwaway database. Expect `0 failed` from both. They
 take a few seconds and need no network.
 

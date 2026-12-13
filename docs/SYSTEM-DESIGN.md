@@ -9,6 +9,7 @@ lives, what was decided and why, and what it does not do.
 - [Where data lives](#where-data-lives)
 - [Key decisions](#key-decisions)
 - [Why circles work the way they do](#why-circles-work-the-way-they-do)
+- [Accountability buddies](#accountability-buddies)
 - [Security and privacy](#security-and-privacy)
 - [Scale](#scale)
 - [How it is tested](#how-it-is-tested)
@@ -19,7 +20,7 @@ lives, what was decided and why, and what it does not do.
 ## The shape of it
 
 One codebase, two builds. The finder runs entirely in the browser and needs
-nothing behind it. Everything other people are in — circles, messages — needs
+nothing behind it. Everything other people are in — circles, buddies, messages — needs
 the server, and the front end finds out which build it is in by asking
 `GET /api/me` once on load and falling back to solo mode if that fails.
 
@@ -41,6 +42,7 @@ flowchart TB
         direction TB
         social["social.js<br/><i>accounts, people, messages</i>"]
         circles["circles.js<br/><i>vetting, chat, quorum, meetups</i>"]
+        buddies["buddies.js<br/><i>one person, one first step</i>"]
         api["server/app.js<br/><i>HTTP, auth, rate limits, CSP</i>"]
         db["server/db.js<br/><i>schema and queries</i>"]
         sqlite[("SQLite<br/><i>node:sqlite, one file</i>")]
@@ -59,6 +61,8 @@ flowchart TB
     app -. "offers circles beside<br/>the places to go alone" .-> circles
     social --> api
     circles --> api
+    app -. "a saved card asks<br/>for its buddy slot" .-> buddies
+    buddies --> api
     api --> db --> sqlite
     api --> mail
 
@@ -88,6 +92,7 @@ them existing.
 | `src/art.js` | Every drawing in the app, built as inline SVG at run time. Avatars, one pictogram per interest, five spot illustrations, a guide figure. |
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
+| `src/buddies.js` | Accountability buddies, drawn into the Saved tab: starting one, answering one, the invite link, check-ins. Draws nothing without a backend. |
 | `sw.js` | The service worker. Caches the shell so the app opens with no signal. |
 
 ### The server half
@@ -161,6 +166,27 @@ The five conditions of the gate, enforced on the server (409, not a nudge):
 three people, twenty messages, from three different people, across two separate
 days, with nobody accounting for more than half of it.
 
+### A buddy, from asking to going
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: match me in my city
+    [*] --> Invited: make a link for a friend
+    [*] --> Asked: ask someone from a circle
+    Waiting --> Active: someone in the same city wants a place with an interest in common
+    Invited --> Active: the friend opens the link and picks their place, day and plan
+    Asked --> Active: they say yes, with their own place, day and plan
+    Asked --> Declined: not this time
+    Waiting --> Lapsed: nobody by a day past your date
+    Invited --> Lapsed: a week, unused
+    Asked --> Lapsed: a week, unanswered
+    Active --> Active: went (any time) or did not (after the day), said once; a miss gets a new day
+    Active --> Ended: either of you steps back, or one blocks the other
+```
+
+Each side of an active pact is its own row: the place, the day, the plan, and
+after the day one outcome and an optional line. Both people see both sides.
+
 ## Where data lives
 
 | What | Where | Who can read it |
@@ -170,6 +196,7 @@ days, with nobody accounting for more than half of it.
 | Account, profile, interests and their visibility | `users`, `user_interests` | You, and — for the interests you marked visible — people discovery shows you to. |
 | Connections and messages | `connections`, `messages` | The two people, and whoever runs the server. Plain text, not end-to-end encrypted. |
 | Circles, applications, chat, vouches, meetups, RSVPs, attendance | `circles` and friends | The circle's members. An RSVP's if-then plan is shown to its author only. |
+| Buddy pacts: who with, how found, the place's id and name, the day, the plan, went or not, a line | `buddies`, `buddy_sides` | The two people in the pact. Only what you send when you start or answer one leaves the browser — never the rest of your Saved list. An invite link's token is stored as a SHA-256 hash. Ended, lapsed and declined pacts are deleted after a year. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 
@@ -237,6 +264,73 @@ numbers are pinned by tests so they cannot drift away from what they cite.
 instruction, never justification: a circle says "4 of 5" and "all five before
 anyone can propose a meetup", and says nothing about collective intelligence.
 
+## Accountability buddies
+
+Added 2026-12-13, for "Community Finder should help create accountability
+buddies". A saved place is an intention, and most intentions stay saved. A
+buddy is one other person who holds you to one first step.
+
+**The one idea.** The buddy is held to a *place and a day*, not a habit. You
+each pick a place from your own Saved list, a day, and an if-then plan; when
+you have been, or once the day has gone, each of you says once whether you
+went, and the other sees it. The
+obvious version — a partner app with daily check-ins and a streak — was turned
+down: the brief rules out streaks and guilt, and a first step has a natural end
+where a habit does not. When you have both been, the card says so and stops
+asking.
+
+| Mechanic | Where it comes from |
+|---|---|
+| Your progress is reported to one other person, not kept to yourself | Harkin et al. (2016), 138 experiments — monitoring progress promotes reaching a goal, more so when it is reported to someone |
+| Someone to go with, or alongside | Wing & Jeffery (1999) — 95% of people recruited with friends finished the programme, against 76% recruited alone |
+| Every side carries an if-then plan of 12+ characters | Gollwitzer & Sheeran (2006), the same `INTENTION` rule a meetup yes follows |
+| Your buddy sees your plan | The opposite of an RSVP's plan, which only its author sees: a promise nobody else can see is not one |
+
+**Three ways to find one, three levels of trust.**
+
+| Way | Who | What it asks of each side |
+|---|---|---|
+| Match | Someone waiting in the same city (the place's city, lowercased) whose place shares an interest with yours. Oldest waiter first. Not the same place: two people wanting one particular farm in one week is rare in a new install, two wanting to get growing is not. | Both verified email. |
+| Invite | Whoever opens a link you send. | The sender verified; the friend needs only an account, because the sender knows them. |
+| Circle | Someone you have *both* spoken with in a circle you share — the circle side thread's gate. | Both verified; they can say no. |
+
+Pairing opens an ordinary accepted conversation in the inbox (or reuses one),
+under the same blocks, reports and caps as every other. A declined
+introduction or a block between two people means they are never paired, and a
+block ends any pact between them.
+
+**Limits** (`BUDDY` in `server/app.js`): three on the go at once (a pact
+where both went no longer counts), five started a day, a day no more than 90
+days out, an invite link good for a week and once, a circle ask answered
+within a week, a match request good until a day past its own date. After a
+no, the same two people are not paired again for 30 days, either way round. A
+circle ask also counts against the day's new conversations. A check-in is said
+once; a miss is followed by a new day, never rewritten.
+
+**The invite token** is 24 random bytes, shown once to its maker, stored only
+as a SHA-256 hash, and carried in the link's `#fragment`, which browsers never
+send to a server — so it is in no access log and no `Referer`. The client
+moves it to `sessionStorage` and takes it off the address bar the moment it
+reads it, so it survives the detour through making an account and nothing
+else. A lost link is remade, which kills the old one.
+
+**Calm.** No streaks, scores or counts of days. What needs you — a buddy ask,
+or your own day gone with no answer — is a small dot on Saved and a quiet
+"Your turn" on the card, never a number and never because your buddy did
+something. Stepping back takes two taps and tells your buddy only that you
+stepped back.
+
+**What would prove it wrong.** The weakest assumption is supply: matching
+needs two people in one city wanting the same kind of thing in the same
+fortnight, which a small install will rarely have. That is why the lapse says
+so plainly and points at a friend, and why invite and circle exist. The check:
+of pacts that go active, what share end with both sides "went", against how
+many saved places are ticked "Go" with no buddy. Nothing records that yet.
+
+**Scale.** Matching reads up to 200 waiting rows for a city and filters on
+interests in JavaScript. Fine to thousands of users per city; past that, the
+interests want a child table with an index and the match becomes one query.
+
 ## Security and privacy
 
 ### The threat model
@@ -254,6 +348,9 @@ Who we are defending against, and what stops them.
 | SQL injection | Every statement binds with `?`. The only interpolations are a placeholder count and a `PRAGMA table_info` over a hardcoded list. |
 | XSS | `el()` sets `textContent` and has no way to pass markup. The one attribute that dispatches on its content — a meetup's anchor link — is checked for `http(s):` on the way in *and* on the way out. |
 | A hidden interest being used to find you | Discovery and pairwise overlap both filter on `visible = 1` on both sides. |
+| Reading or acting on someone else's buddy pact | Every pact route goes through `requireBuddy`, which answers 404 to anyone not in it — whether pact 41 exists is not theirs to learn. |
+| A buddy link reaching the wrong person | Single-use, a week long, hashed at rest, in the URL fragment so it never reaches a log; anyone who has it sees the sender's name, place and day, never their plan. |
+| Matching used to reach strangers | Both sides verified, blocks and declined introductions honoured, three pacts at most and five started a day. |
 | Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. |
 
 ### What is deliberately not defended
@@ -512,7 +609,7 @@ Two suites, no framework, no dependencies.
 npm test
 ```
 
-**`tests/run-tests.js`** — around 9,500 assertions over the data, the pure
+**`tests/run-tests.js`** — around 9,600 assertions over the data, the pure
 engines and the source itself. Every listing has a valid first step, an https
 URL, interests that exist and ratings in range — including all 27 fallback
 recipes, which go through the same card. City lookup and its regressions
@@ -523,10 +620,10 @@ and its progress bar reaches the end of every run. The service worker is run
 for real in a VM under a subpath. And every text token is checked against every
 surface it sits on, in both palettes, for a contrast ratio of 4.5:1.
 
-**`tests/run-server-tests.js`** — around 460 assertions against a real HTTP
+**`tests/run-server-tests.js`** — around 550 assertions against a real HTTP
 server on a throwaway database: signup, sessions, the request/accept/message
 flow, outsiders locked out, blocking, reporting, rate limits, the whole life of
-a circle, and a group of regression tests for defects that were reproduced
+a circle, the whole life of a buddy pact by all three routes, and a group of regression tests for defects that were reproduced
 before they were fixed — an unlimited message flood, a cookie that made every
 route 500, a PATCH that blanked a profile, a declined connection that collided
 with its own unique index.
@@ -551,6 +648,11 @@ world moves on.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.
+- **Buddy matching needs people.** In a small install most match requests
+  will lapse; the card says so and offers a friend instead.
+- **A buddy link points at the address the app was opened from.** From the
+  Mac app on loopback, or `localhost`, that is a link nobody else can open.
+  Invite links are for a deployed instance.
 
 ### And the limits of the circles argument
 

@@ -141,3 +141,50 @@ masked field rather than `window.prompt()`. Found on the way: a reload on You
 showed no sign-in card. A `the fifteen` test group pins them; both suites green
 at 9,590 and 458. Listed in docs/SYSTEM-DESIGN.md under "Small things a first
 visit trips on", with a manual checklist.
+
+## 2026-12-13 — accountability buddies
+
+> community_finder: update this existing project. It's already built, so change
+> what's here rather than starting it again.
+>
+> What I want changed, in my words:
+> Community finder should help create accountability buddies
+>
+> How to go about it:
+> - Read community_finder.md and follow its META-INSTRUCTIONS, then the README
+>   and docs, and work the way the project already does.
+> - Edit what's here in place. Before rewriting a file wholesale or deleting
+>   anything, show me what would change and wait for my yes.
+> - Keep the README and docs in step with what changes, and add a CHANGELOG line
+>   if the project keeps one.
+
+Led to: a read of the brief, the docs and the server, Saved tab and circle
+code, and one push-back — the obvious version, two strangers nagging each
+other about habits, fights the brief's calm rule and drifts from what the app
+is for, and matching on one exact place would rarely find anybody. Then four
+questions, answered through the question widget:
+
+> **What should an accountability buddy hold you to in Community Finder?**
+> → A saved place (Recommended)
+
+> **Who should the buddy be?**
+> → Matched in my city (Recommended), A friend I invite, Someone from my circle
+
+> **What does the accountability itself look like?**
+> → One date, one check-in (Recommended)
+
+> **When it's built and tested, how should it land?**
+> → Commit and push, I merge (Recommended)
+
+Led to: buddy pacts on the server (`buddies`, `buddy_sides`, eleven routes,
+`BUDDY` limits, export and the badge count), `src/buddies.js` drawing them into
+each saved card and the head of the Saved tab, an invite link whose token
+rides in the URL fragment and is stored hashed, and a test group in each suite.
+Walked through in the browser as both sides of a match, a friend opening a
+link signed out, and a circle ask, in light, dark and at phone width. Then a
+fresh reviewer read the diff and found eight defects — a finished pact still
+holding a slot, an ask that never lapsed, a no that could be re-asked at once,
+a check-in that could be rewritten, a second end rewriting who stepped back,
+an update lost while typing, a silent error, and "verify your email" shown
+while loading — all fixed and the server ones pinned by tests. Both suites
+green at 9,615 and 549.

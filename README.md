@@ -42,6 +42,14 @@ worth your Saturday.
   and then only if enough people say yes. Every mechanic in it comes from the
   group-dynamics literature, and the numbers are
   [pinned by tests](docs/SYSTEM-DESIGN.md#why-circles-work-the-way-they-do).
+- **And accountability buddies**: one other person who holds you to the first
+  step of a place you saved. You each name a place, a day and how you will get
+  there; after the day, each of you says once whether you went. Matched with
+  someone in your city who wants something similar, a link sent to a friend,
+  or someone you have both spoken with in a circle. No streaks, no scores.
+  [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
+
+![A saved place with a buddy: your side and theirs, each with a place, a day and a plan, and an I went button](docs/images/buddy.png)
 
 Dark mode is checked on every component:
 
@@ -65,7 +73,7 @@ flowchart LR
 All of that runs in your browser. There is no build step, no dependency and no
 network call — the listings are plain `<script>` tags, so `open index.html`
 works off the disk. A service worker keeps a copy so it opens with no signal.
-With a Node server behind it the same app adds accounts, circles and messages;
+With a Node server behind it the same app adds accounts, circles, buddies and messages;
 without one it falls back to the finder alone.
 
 ## Run it
@@ -87,7 +95,7 @@ There is a native Mac wrapper too — `npm run mac`.
 npm test
 ```
 
-Around 9,500 assertions over the data and the engines, then 460 against a real
+Around 9,600 assertions over the data and the engines, then 550 against a real
 HTTP server. Both expect `0 failed`.
 
 ## Where everything is
