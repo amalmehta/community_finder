@@ -308,6 +308,45 @@ POST   /api/buddies/:id/end            step back, call it off, or dismiss
 `GET /api/unread` carries `buddies`: asks waiting on you, and your own days gone
 with no answer. A buddy checking in is not counted.
 
+### Vetting
+
+Every pact asks the same of everyone in it, friends answering a link included:
+a LinkedIn account linked through LinkedIn's sign-in, and a selfie taken live
+in a pose this server picked, under 30 days old. A match also needs the twenty
+Mini-IPIP answers, and goes to the fitting waiter whose Big Five is nearest
+(oldest on a tie). A confirmed email is still asked of everyone but a friend
+answering a link. Refusals are 403 with `needs: [...]`. Once paired, each sees
+the other's selfie, its pose, and their LinkedIn name and photo, through the
+pact. Once both days have gone (or both have said how it went), each is asked once,
+privately, whether anything felt off; a yes is a `buddy-concern` report, and
+two different people with open ones, each from a pact with that person, pause
+that account's buddies. `POST /api/reports` refuses that reason. The other
+side is re-checked when a link is joined or an ask accepted. Photos are served
+only while the pact is on and not both gone. An unlinked LinkedIn (or one
+whose account was deleted) is held for 30 days, a year if its owner was
+paused, before another account can link it (`linkedin_released`). `VET`, `POSES` and `BIG_FIVE` in `server/app.js`
+hold the rules.
+
+```
+GET    /api/vetting                    what is done, what each way still needs, the twenty items
+POST   /api/vetting/pose               a pose for the next selfie (one photo, ten minutes)
+POST   /api/vetting/selfie             { pose, image: data:image/jpeg;base64,... } (200 KB max)
+POST   /api/vetting/selfie/delete
+GET    /api/vetting/photo/selfie|linkedin   your own
+POST   /api/vetting/bigfive            { answers: [20 × 1..5] }
+GET    /api/vetting/linkedin/start     redirect to LinkedIn; sets li_flow
+GET    /api/vetting/linkedin/callback  LinkedIn sends you back here
+POST   /api/vetting/linkedin/unlink
+GET    /api/buddies/:id/photo/selfie|linkedin   the other person's, while the pact is on
+POST   /api/buddies/:id/check          { off: true|false, note }  once, after the day
+```
+
+| Variable | What it does |
+|---|---|
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` | Your LinkedIn app (product: Sign In with LinkedIn using OpenID Connect). The redirect is `https://<host>/api/vetting/linkedin/callback`. All three or none |
+| `LINKEDIN_FAKE=1` | Development only: this server plays LinkedIn. Refused with `SECURE=1` |
+| `DATA_KEY` | 32 bytes, base64: the key photos are encrypted with. Unset, `server/data/data.key` is made on first run |
+
 ## Mail
 
 `server/mail.js` has one interface and a default transport that writes to the
@@ -331,7 +370,7 @@ auth decision in the main README.
 node tests/run-server-tests.js
 ```
 
-Around 550 assertions covering signup and sign-in, session isolation, interest
+Around 680 assertions covering signup and sign-in, session isolation, interest
 visibility, the request/accept/message flow, outsiders being kept out of other
 people's threads, blocking, reporting, rate limits, the full circle lifecycle
 (trust tiers, written applications, member seconding, the readiness gate,

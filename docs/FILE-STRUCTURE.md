@@ -14,7 +14,7 @@ and **nothing is built** — what is in the repository is what runs.
 | Path | Lines | What it is |
 |---|---:|---|
 | `index.html` | 210 | The whole frame: the app bar, five tab panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 1671 | Every style. One typeface, one accent, light and dark palettes, mobile-first breakpoints. The dark values are declared once as `--d-*` and assigned twice. |
+| `assets/styles.css` | 1727 | Every style. One typeface, one accent, light and dark palettes, mobile-first breakpoints. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -52,7 +52,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
 | `src/social.js` | 1044 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card. Inert with no backend. |
 | `src/circles.js` | 1558 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
-| `src/buddies.js` | 721 | Accountability buddies, drawn into the Saved tab: starting one three ways, answering an ask or an invite link, check-ins, a new day after a miss. Inert with no backend. |
+| `src/buddies.js` | 864 | Accountability buddies, drawn into the Saved tab: starting one three ways, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
+| `src/vetting.js` | 366 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions. Drawn once at the top of Saved. |
 
 ### Which file to open
 
@@ -66,6 +67,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | Anything about how it looks | `assets/styles.css` |
 | The circle gate's numbers | `server/app.js` (`READY_RULE`) — the client only draws it |
 | A buddy rule: how many at once, how long a link lasts | `server/app.js` (`BUDDY`) |
+| What vetting asks: the poses, the twenty questions, how long a selfie lasts, what pauses someone | `server/app.js` (`VET`, `POSES`, `BIG_FIVE`) |
 | An API route, auth, or a rate limit | `server/app.js` |
 | A table or a query | `server/db.js` |
 
@@ -73,8 +75,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `server/app.js` | 2214 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
-| `server/db.js` | 1470 | The schema and every query, on `node:sqlite`. Prepared statements, `tx()` for atomic writes, the export and the account deletion. |
+| `server/app.js` | 2774 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
+| `server/db.js` | 1707 | The schema and every query, on `node:sqlite`. Prepared statements, `tx()` for atomic writes, the export and the account deletion. |
 | `server/mail.js` | 60 | Verification mail. The default transport writes to `server/data/outbox/`. |
 | `server/README.md` | — | The API, the safety rules, and how to change the limits. |
 | `server/data/` | — | **Not in git.** The database, its backups, the outbox, the pid file and the log. |
@@ -83,8 +85,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `tests/run-tests.js` | 3245 | ~9,600 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
-| `tests/run-server-tests.js` | 2208 | ~550 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
+| `tests/run-tests.js` | 3296 | ~9,640 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-server-tests.js` | 2692 | ~680 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs
 
@@ -101,7 +103,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | Path | What it is |
 |---|---|
 | `mac/build.sh` | Builds `mac/dist/community_finder.app`. Needs only the Xcode command line tools. |
-| `mac/Sources/main.swift` | A Cocoa app hosting a `WKWebView`, with the menus, the server picker and link handling. |
+| `mac/Sources/main.swift` | A Cocoa app hosting a `WKWebView`, with the menus, the server picker and link handling. Grants the camera to its own pages for the buddy selfie, and keeps LinkedIn's sign-in inside the window. |
 | `mac/Sources/StaticServer.swift` | A read-only HTTP server on loopback, so the page gets a real web origin and `localStorage` works. |
 | `mac/makeicon.swift` | Draws the app icon at every size `iconutil` wants. |
 | `mac/build/`, `mac/dist/` | **Not in git.** Build output. |

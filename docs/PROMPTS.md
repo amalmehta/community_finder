@@ -188,3 +188,51 @@ a check-in that could be rewritten, a second end rewriting who stepped back,
 an update lost while typing, a silent error, and "verify your email" shown
 while loading — all fixed and the server ones pinned by tests. Both suites
 green at 9,615 and 549.
+
+## 2026-12-14 — vetting a buddy
+
+> "can you open this latest version?" then "should be a mac app. open that"
+
+Rebuilt the Mac app from the branch and ran the branch's server on port 4000,
+which the app looks for first.
+
+> "there should also be more verification, like upload a current selfie + social account (like linkedin) so that it is safe."
+
+> **How should the social account be proven?** → Sign in with LinkedIn (Recommended)
+> **Who sees the selfie, and for how long?** → Buddy, once paired (Recommended)
+> **Who has to do it?** → Everyone
+
+> "find 3 more ways to make it more vetted. it should also include personality questions"
+
+Researched: LinkedIn's OpenID Connect docs (it warns the product does not
+verify identity; PKCE is documented only for native apps), Tinder's and
+Bumble's photo verification (Bumble's random pose), Couchsurfing's references
+and private safety feedback, the IPIP's public-domain terms, and the evidence
+on personality similarity and friendship (weak). Offered four ways with the
+evidence for each.
+
+> **Which extra vetting?** → Pose-matched selfie, Private after-meeting check
+> **How should the personality questions be used?** → Big Five, used to match ("big 5, not buddy")
+
+Led to: `src/vetting.js`; LinkedIn sign-in as a confidential client with its
+own `SameSite=Lax` cookie binding the round trip to the browser that started
+it; a live selfie in a pose the server picks; the Mini-IPIP scored on the
+server and used to rank matches; photos encrypted at rest; a private question
+after the day that files a `buddy-concern` report, with two from different
+people pausing an account; the Mac app given the camera and LinkedIn's pages.
+Checked in the browser end to end, with a drawn test pattern standing in for
+the camera because the pane blocks it. Suites green at 9,640 and 649.
+
+
+Then a fresh reviewer read the vetting change and reproduced eight defects
+against it: any two accounts could pause anyone by filing a report with the
+concern's reason; a pact where both went kept showing the other person's
+current photos; a paused person could unlink LinkedIn and link it to a new
+account; the private question opened on one person's own "I went"; an inviter
+or asker who had since dropped their checks could still be paired; a selfie
+retaken mid-pact, or under a pact nobody ended, outlived its rules; a waiter's
+stale selfie still matched; and two accounts linking one LinkedIn at once got
+a 500. Plus smaller ones: a camera stream left running if cancelled during the
+permission prompt, a stale pose, sign-out not dropping a LinkedIn sign-in in
+progress, a key-file race, and a pact's number cut off a long note. All fixed;
+the server ones pinned by a new test group. Suites green at 9,642 and 676.

@@ -154,7 +154,8 @@ anyone propose doing something.
 ### Accountability buddies
 
 Someone to hold you to one saved place. Needs an account and, for everything
-but answering a friend's link, a confirmed email address.
+but answering a friend's link, a confirmed email address. Everyone also does
+the checks below, once.
 
 - On a saved place, open **Find a buddy for this**. Pick how: **match me**
   with someone in the place's city after something with an interest in common,
@@ -172,9 +173,37 @@ but answering a friend's link, a confirmed email address.
 - Three pacts at most at once. **Step back** ends one; your buddy sees only
   that you did.
 
-To try the match by hand, make two accounts in different browsers (or one in a
-private window), verify both through `server/data/outbox/`, save places in the
-same city that share an interest, and ask for a match from each.
+**The checks before a buddy.** **Do the checks** (or **Your buddy checks**)
+opens them at the top of Saved:
+
+- **Link LinkedIn.** You sign in on LinkedIn and come back. It shares your name
+  and profile photo, nothing else. **Unlink** undoes it.
+- **A live selfie.** **Open the camera**, do the pose it asks for, **Take it**,
+  then **Use this**. Photos cannot be uploaded. A selfie lasts 30 days for
+  starting pacts and is deleted when the last pact it was shown in ends.
+- **Twenty personality questions**, only for being matched with someone new.
+  Nobody sees your answers.
+
+Once paired, **Who they are** on the card shows your buddy's selfie, the pose
+they were asked for, and their LinkedIn name and photo. After your day, the
+card asks privately whether anything felt off; **Something felt off** sends
+your note to a moderator, never to them.
+
+**For whoever runs the server.** Register an app at developer.linkedin.com,
+add the product "Sign In with LinkedIn using OpenID Connect", set its redirect
+URL to `https://<your host>/api/vetting/linkedin/callback`, and start the
+server with `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and
+`LINKEDIN_REDIRECT_URI` set. Until then nobody can be vetted. On your own
+machine, `LINKEDIN_FAKE=1 npm start` plays LinkedIn's part (it refuses to run
+with `SECURE=1`). Photos are encrypted with `DATA_KEY`, or with
+`server/data/data.key` if that is unset: back the key up with the database.
+Reports from the private question show up in `npm run moderate -- reports` as
+`buddy-concern`; resolving them lifts a pause.
+
+To try the match by hand, start the server with `LINKEDIN_FAKE=1`, make two
+accounts in different browsers (or one in a private window), verify both
+through `server/data/outbox/`, do the checks in each, save places in the same
+city that share an interest, and ask for a match from each.
 
 ### Your data
 
@@ -190,7 +219,7 @@ the page asking for your password (masked) and cannot be undone.
 npm test
 ```
 
-Around 9,600 assertions over the data and the pure engines, then 550 against a
+Around 9,640 assertions over the data and the pure engines, then 680 against a
 real HTTP server on a throwaway database. Expect `0 failed` from both. They
 take a few seconds and need no network.
 

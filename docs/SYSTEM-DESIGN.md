@@ -92,7 +92,8 @@ them existing.
 | `src/art.js` | Every drawing in the app, built as inline SVG at run time. Avatars, one pictogram per interest, five spot illustrations, a guide figure. |
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
-| `src/buddies.js` | Accountability buddies, drawn into the Saved tab: starting one, answering one, the invite link, check-ins. Draws nothing without a backend. |
+| `src/buddies.js` | Accountability buddies, drawn into the Saved tab: starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
+| `src/vetting.js` | The checks before a buddy: LinkedIn sign-in, a live selfie in a pose the server picks, the twenty Big Five questions. Drawn once, at the top of Saved, by buddies.js. |
 | `sw.js` | The service worker. Caches the shell so the app opens with no signal. |
 
 ### The server half
@@ -197,6 +198,10 @@ after the day one outcome and an optional line. Both people see both sides.
 | Connections and messages | `connections`, `messages` | The two people, and whoever runs the server. Plain text, not end-to-end encrypted. |
 | Circles, applications, chat, vouches, meetups, RSVPs, attendance | `circles` and friends | The circle's members. An RSVP's if-then plan is shown to its author only. |
 | Buddy pacts: who with, how found, the place's id and name, the day, the plan, went or not, a line | `buddies`, `buddy_sides` | The two people in the pact. Only what you send when you start or answer one leaves the browser — never the rest of your Saved list. An invite link's token is stored as a SHA-256 hash. Ended, lapsed and declined pacts are deleted after a year. |
+| A linked LinkedIn account: the name on it, its profile photo, a hash of LinkedIn's id for it | `linkedin_links` | You; your buddy, once paired. The photo is encrypted at rest. Kept until you unlink it or delete the account. |
+| Your selfie and the pose it was asked for | `selfies` | You; your buddy, once paired. Encrypted at rest (AES-256-GCM). Deleted when the last pact it was shown in ends, or when it is over 30 days old and nothing live needs it. |
+| Your twenty Big Five answers and the five scores from them | `big_five` | You. Used to choose who a match goes to; shown to nobody, your buddy included. |
+| Whether you answered the private question after a buddy's day | `buddy_checks` | You. A yes is a report (below), with your note. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 
@@ -331,6 +336,74 @@ many saved places are ticked "Go" with no buddy. Nothing records that yet.
 interests in JavaScript. Fine to thousands of users per city; past that, the
 interests want a child table with an index and the match becomes one query.
 
+### Vetting a buddy (2026-12-14)
+
+Added for "there should also be more verification, like a current selfie and a
+social account (like LinkedIn), so that it is safe", then "find three more ways
+to make it more vetted, and include personality questions". A buddy is someone
+you are about to meet, so before any pact each person shows the other that
+they are a real person. Asked of everyone, friends answering a link included.
+
+| Check | What it is | Where it comes from |
+|---|---|---|
+| LinkedIn | Linked through LinkedIn's own sign-in (OpenID Connect, scope `openid profile`). The buddy sees the name and photo LinkedIn has. | The user's choice of social account. LinkedIn itself says this product does not verify identity and must not be presented as if it did, so the app says what it shows: that a real account carries this name. |
+| A live selfie in a pose | The camera opens in the page; the server picks one of ten poses ("hold up three fingers beside your face"), good for one photo in ten minutes. No upload, no paste. The buddy sees the photo, the pose asked for, and the LinkedIn photo beside it. | Bumble's 2016 photo verification (a random pose to copy). A photo taken earlier, or someone else's, cannot be doing what was just asked. |
+| The Big Five, for a match | The Mini-IPIP's twenty items (Donnellan et al. 2006), answered 1 to 5, scored into five trait means. Among people who already fit on city and interest, a match goes to whoever's five scores are nearest to yours; a tie goes to whoever has waited longest. | The user asked for personality questions used to match. The items are public domain (ipip.ori.org). Similarity predicts friendship only weakly (Selfhout et al. 2010), so it ranks candidates and never excludes anyone. |
+| A private question after the day | Once both days have gone (or both of you have said how it went), for a month: did anything about them feel off? Only moderators see the answer, as a `buddy-concern` report with your note. Two different people saying so pauses buddies on that account until a moderator resolves the reports. | Couchsurfing's private feedback channel to its safety team, never shown to the other member. |
+
+Two more were offered and not chosen: a seven-day wait on new accounts before
+meeting a stranger, and short "showed up" references. Both are easy to add
+later in the same place.
+
+**The LinkedIn round trip.** LinkedIn documents PKCE only for native apps, so
+this is the confidential-client flow: the code comes back to the server and is
+exchanged there with the client secret; the browser never sees a token. The
+session cookie is `SameSite=Strict`, which means it is *not* sent on LinkedIn's
+redirect back. A second cookie, `li_flow` (`HttpOnly; SameSite=Lax`, scoped to
+`/api/vetting/linkedin`, ten minutes), carries a random value whose hash is
+stored beside the state's hash. The callback needs both. Without that binding,
+someone could start a link on their own account, send the LinkedIn page to
+somebody else, and have *that* person's LinkedIn attached to their account. A
+state is spent on first use, right or wrong. Only a hash of LinkedIn's `sub` is
+kept, unique, so one LinkedIn account vets one person here. The photo is
+fetched once, only over https from `*.licdn.com`, with redirects refused and a
+512 KB cap. In the Mac app, LinkedIn's pages open inside the window, because
+only that window has the session and the cookie.
+
+**Photos at rest.** Selfies and LinkedIn photos are encrypted with AES-256-GCM
+before they reach SQLite. The key is `DATA_KEY` if set, otherwise
+`server/data/data.key`, made on first run with mode 600. A copied database or
+a backup alone does not hand over anybody's face, provided the key is backed
+up somewhere else; losing the key loses the photos, which for a selfie that
+lives a few weeks is the acceptable failure.
+
+**How long a selfie lives.** It is good for 30 days to start a pact. It is kept
+while a buddy is looking at it, which is while a pact with someone in it is
+still on and not both gone; then it is deleted. One taken while paired counts
+as seen at once. Nothing is kept past 180 days, even under a pact nobody ends.
+A buddy sees photos only while the pact is on: once both have gone, the card
+stays but the photos and the LinkedIn name do not.
+
+**A LinkedIn account vets one person at a time.** Unlinked, or with the
+account deleted, its hash is held for 30 days before another account here can
+link it, or for a year if the person was paused at the time. Without that, a
+paused person could unlink, sign up again and link the same LinkedIn.
+
+**No face-matching model.** The spec asks for the best model for the job, and
+the best here is none. A face-comparison model (an open one such as ArcFace, or
+a hosted one) would compare the selfie to the LinkedIn photo automatically, but
+it means processing biometric data, which some places regulate (Illinois'
+BIPA), it gives a false sense of certainty on exactly the cases that matter (a
+LinkedIn photo from ten years ago), and its failures land unevenly across skin
+tones. The person about to meet them looks at the two photos and the pose
+instead, and can step back without a reason.
+
+**What would prove it wrong.** The weakest assumption is that people have, and
+will link, a LinkedIn account. Plenty of people the app is for (students,
+retired people, anyone outside office work) do not. If the share of people who
+open the checks and never finish them is high, the LinkedIn step is what to
+look at first. Nothing records that yet.
+
 ## Security and privacy
 
 ### The threat model
@@ -351,6 +424,15 @@ Who we are defending against, and what stops them.
 | Reading or acting on someone else's buddy pact | Every pact route goes through `requireBuddy`, which answers 404 to anyone not in it — whether pact 41 exists is not theirs to learn. |
 | A buddy link reaching the wrong person | Single-use, a week long, hashed at rest, in the URL fragment so it never reaches a log; anyone who has it sees the sender's name, place and day, never their plan. |
 | Matching used to reach strangers | Both sides verified, blocks and declined introductions honoured, three pacts at most and five started a day. |
+| Meeting someone who is not who they say | Everyone in a pact has linked LinkedIn through LinkedIn's sign-in and taken a live selfie in a pose the server picked; the buddy sees both before the day. |
+| Someone else's LinkedIn attached to your account | The sign-in's state is bound to the browser that started it by its own `SameSite=Lax` cookie; a state comes back once; the code is exchanged on the server with the secret. |
+| An old or borrowed photo passed off as a selfie | Camera only in the page, a pose chosen by the server and spent on one photo within ten minutes, a JPEG check on the bytes. |
+| A copied database or backup exposing faces | Selfies and LinkedIn photos are AES-256-GCM encrypted at rest, keyed outside the database. |
+| The LinkedIn photo fetch used to reach other hosts | https only, `*.licdn.com` only, no redirects followed, 512 KB cap, 8-second timeout. |
+| Someone who makes meetings feel unsafe carrying on | The private question after the day; two people saying so pauses their buddies until a moderator has looked. Unlinking or a new account does not shed the pause: the LinkedIn is held. |
+| Pausing somebody on purpose | A concern counts only through the question after a pact both sides were in, which opens only once both days have gone or both have said how it went. The ordinary report route refuses the reason. |
+| A buddy who is no longer vetted by the time of pairing | The other side is checked again when a link is joined or an ask accepted, and a waiter's selfie must still be fresh to be matched. |
+| The development stand-in for LinkedIn left on | `LINKEDIN_FAKE` refuses to start with `SECURE=1`, and `createApp` throws if both are set. |
 | Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. |
 
 ### What is deliberately not defended
@@ -361,6 +443,15 @@ Who we are defending against, and what stops them.
   so the trust tiers are weaker than they look against somebody determined.
 - **The vouch graph can be gamed by one person with three addresses.** Tier 3
   is reachable without an independent party.
+- **A LinkedIn account can itself be fake**, and a determined person can feed a
+  camera a live deepfake. The checks raise the cost of pretending; they do not
+  make it impossible, and the app never says the person is verified.
+- **Two accounts could pause someone.** It takes two separate people with their
+  own LinkedIn and selfies, each in a pact with the target and each waiting for
+  the target's day, and a pause lasts only until a moderator looks; nothing is
+  deleted or shown to anyone. (A fresh review first found a route around this,
+  any two accounts filing the same reason through the report form; that is
+  closed and pinned by a test.)
 - **`script-src 'unsafe-inline'`** is a real weakening, scoped to the theme
   script in the page head. Removing it needs a nonce pipeline and a build step.
 
@@ -609,7 +700,7 @@ Two suites, no framework, no dependencies.
 npm test
 ```
 
-**`tests/run-tests.js`** — around 9,600 assertions over the data, the pure
+**`tests/run-tests.js`** — around 9,640 assertions over the data, the pure
 engines and the source itself. Every listing has a valid first step, an https
 URL, interests that exist and ratings in range — including all 27 fallback
 recipes, which go through the same card. City lookup and its regressions
@@ -620,7 +711,7 @@ and its progress bar reaches the end of every run. The service worker is run
 for real in a VM under a subpath. And every text token is checked against every
 surface it sits on, in both palettes, for a contrast ratio of 4.5:1.
 
-**`tests/run-server-tests.js`** — around 550 assertions against a real HTTP
+**`tests/run-server-tests.js`** — around 680 assertions against a real HTTP
 server on a throwaway database: signup, sessions, the request/accept/message
 flow, outsiders locked out, blocking, reporting, rate limits, the whole life of
 a circle, the whole life of a buddy pact by all three routes, and a group of regression tests for defects that were reproduced
@@ -653,6 +744,12 @@ world moves on.
 - **A buddy link points at the address the app was opened from.** From the
   Mac app on loopback, or `localhost`, that is a link nobody else can open.
   Invite links are for a deployed instance.
+- **Buddies need LinkedIn sign-in set up.** Until whoever runs the server
+  registers a LinkedIn app and sets `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`
+  and `LINKEDIN_REDIRECT_URI`, nobody can be vetted, so nobody can have a buddy.
+  The sign-in has been tested against a stub of LinkedIn's endpoints and the
+  local stand-in, not yet against LinkedIn itself.
+- **No LinkedIn, no buddy.** People without an account there cannot have one.
 
 ### And the limits of the circles argument
 

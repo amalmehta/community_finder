@@ -47,6 +47,12 @@ worth your Saturday.
   there; after the day, each of you says once whether you went. Matched with
   someone in your city who wants something similar, a link sent to a friend,
   or someone you have both spoken with in a circle. No streaks, no scores.
+  Everyone is vetted first, friends included: LinkedIn linked through
+  LinkedIn's own sign-in, and a live selfie in a pose the app picks, which your
+  buddy sees beside the LinkedIn photo once you are paired. Being matched
+  with someone new also takes twenty Big Five questions, which pick who among
+  the people nearby you are matched with. After the day, each of you is asked
+  privately whether anything felt off, and only a moderator sees the answer.
   [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
 
 ![A saved place with a buddy: your side and theirs, each with a place, a day and a plan, and an I went button](docs/images/buddy.png)
@@ -95,7 +101,7 @@ There is a native Mac wrapper too — `npm run mac`.
 npm test
 ```
 
-Around 9,600 assertions over the data and the engines, then 550 against a real
+Around 9,640 assertions over the data and the engines, then 680 against a real
 HTTP server. Both expect `0 failed`.
 
 ## Where everything is
