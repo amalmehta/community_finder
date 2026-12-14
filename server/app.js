@@ -251,6 +251,142 @@ const BUDDY = {
 };
 const BUDDY_VIA = ['match', 'invite', 'circle'];
 
+// Vetting a buddy. Someone you are about to meet should be who they say they
+// are, so every pact asks for two things of everyone in it:
+//   - a LinkedIn account, linked through LinkedIn's own sign-in. LinkedIn says
+//     plainly that this does not verify identity, and nothing here says it
+//     does: it shows a buddy a name and a photo that a real account carries.
+//   - a selfie taken live with the camera, in a pose the server picks. Bumble
+//     introduced this (2016): a photo taken earlier, or someone else's, cannot
+//     be holding up three fingers on request. The buddy is the judge, by
+//     setting it beside the LinkedIn photo; no face is scanned by a model.
+// Being matched with a stranger also takes the Big Five (below).
+//
+// After the day, each side is asked privately whether anything felt off.
+// Only moderators see the answer (the shape of Couchsurfing's private
+// feedback channel); two people saying so pauses buddies for that account
+// until a moderator has looked.
+const VET = {
+  selfieFreshDays: 30,        // how old a selfie may be to start a pact with
+  selfieMinBytes: 2 * 1024,
+  selfieMaxBytes: 200 * 1024, // the client sends a 480px JPEG, about 40 KB
+  poseMinutes: 10,            // a pose is good for one photo, taken soon
+  selfiesPerDay: 10,
+  photoMaxBytes: 512 * 1024,  // LinkedIn's own profile photo
+  oauthMinutes: 10,
+  concernPause: 2,            // different people, no moderator yet
+  checkDays: 30,              // how long after the day the question is asked
+  noteMax: 1000
+};
+
+// Things a person can do with their hands in front of a camera, worded so a
+// mirrored preview does not matter (no left or right).
+const POSES = [
+  { id: 'three', text: 'Hold up three fingers beside your face' },
+  { id: 'thumb', text: 'Give a thumbs up next to your chin' },
+  { id: 'chin', text: 'Rest your chin on your fist' },
+  { id: 'ear', text: 'Touch one ear' },
+  { id: 'peace', text: 'Make a peace sign above your head' },
+  { id: 'point', text: 'Point straight up with one finger' },
+  { id: 'palm', text: 'Hold one open palm beside your face' },
+  { id: 'eye', text: 'Cover one eye with your hand' },
+  { id: 'ok', text: 'Make an OK sign with your fingers' },
+  { id: 'both', text: 'Hold both hands up, palms out' }
+];
+
+// The Mini-IPIP (Donnellan, Oswald, Baird & Lucas, 2006): twenty items, four
+// per Big Five trait, from the International Personality Item Pool, whose
+// items are public domain and free to use for any purpose (ipip.ori.org).
+// Answered 1 (very inaccurate) to 5 (very accurate); r = reverse-keyed.
+// Similarity in personality predicts friendship only weakly (Selfhout et al.
+// 2010), so this decides who a match goes to among people who already fit on
+// city and interest, never whether anyone is matched at all.
+const BIG_FIVE = [
+  ['e', 'Am the life of the party.'],
+  ['a', 'Sympathize with others’ feelings.'],
+  ['c', 'Get chores done right away.'],
+  ['n', 'Have frequent mood swings.'],
+  ['o', 'Have a vivid imagination.'],
+  ['e', 'Don’t talk a lot.', 'r'],
+  ['a', 'Am not interested in other people’s problems.', 'r'],
+  ['c', 'Often forget to put things back in their proper place.', 'r'],
+  ['n', 'Am relaxed most of the time.', 'r'],
+  ['o', 'Am not interested in abstract ideas.', 'r'],
+  ['e', 'Talk to a lot of different people at parties.'],
+  ['a', 'Feel others’ emotions.'],
+  ['c', 'Like order.'],
+  ['n', 'Get upset easily.'],
+  ['o', 'Have difficulty understanding abstract ideas.', 'r'],
+  ['e', 'Keep in the background.', 'r'],
+  ['a', 'Am not really interested in others.', 'r'],
+  ['c', 'Make a mess of things.', 'r'],
+  ['n', 'Seldom feel blue.', 'r'],
+  ['o', 'Do not have a good imagination.', 'r']
+];
+
+/** Five trait means, 1 to 5, from twenty answers. Null if any is missing. */
+function scoreBigFive(answers) {
+  if (!Array.isArray(answers) || answers.length !== BIG_FIVE.length) return null;
+  const sum = { e: 0, a: 0, c: 0, n: 0, o: 0 };
+  for (let i = 0; i < BIG_FIVE.length; i++) {
+    const v = answers[i];
+    if (!Number.isInteger(v) || v < 1 || v > 5) return null;
+    sum[BIG_FIVE[i][0]] += BIG_FIVE[i][2] ? 6 - v : v;
+  }
+  const out = {};
+  Object.keys(sum).forEach((k) => { out[k] = sum[k] / 4; });
+  return out;
+}
+
+/** How far apart two people's five scores are. Infinity if either is missing. */
+function traitDistance(x, y) {
+  if (!x || !y) return Infinity;
+  return Math.sqrt(['e', 'a', 'c', 'n', 'o'].reduce((s, k) => s + (x[k] - y[k]) ** 2, 0));
+}
+
+/**
+ * Images of faces are encrypted at rest (AES-256-GCM), so a copied database
+ * file or a backup does not hand over anybody's face. The key is DATA_KEY
+ * (32 bytes, base64) if set, else a file beside the database made on first
+ * run with owner-only permissions. Lose the key and the images are gone,
+ * which for a selfie that lives a few weeks is an acceptable failure.
+ */
+function makeSealer(file, dataKey) {
+  let key;
+  if (dataKey) key = Buffer.from(String(dataKey), 'base64');
+  else if (file === ':memory:') key = crypto.randomBytes(32);
+  else {
+    const kp = path.join(path.dirname(file), 'data.key');
+    fs.mkdirSync(path.dirname(kp), { recursive: true });
+    // Written whole to a file of its own, then linked into place: a second
+    // process starting at the same moment either wins the link or reads a
+    // complete key, never a half-written one.
+    const tmp = kp + '.' + process.pid + '.' + crypto.randomBytes(4).toString('hex');
+    fs.writeFileSync(tmp, crypto.randomBytes(32).toString('base64'), { mode: 0o600 });
+    try { fs.linkSync(tmp, kp); } catch (e) { if (e.code !== 'EEXIST') throw e; } finally { fs.unlinkSync(tmp); }
+    if (process.platform !== 'win32' && (fs.statSync(kp).mode & 0o077)) fs.chmodSync(kp, 0o600);
+    key = Buffer.from(fs.readFileSync(kp, 'utf8').trim(), 'base64');
+  }
+  if (key.length !== 32) throw new Error('DATA_KEY must be 32 bytes, base64-encoded.');
+  return {
+    seal(buf) {
+      const iv = crypto.randomBytes(12);
+      const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+      const body = Buffer.concat([c.update(buf), c.final()]);
+      return Buffer.concat([iv, c.getAuthTag(), body]);
+    },
+    /** The plain bytes, or null if they cannot be read with this key. */
+    open(blob) {
+      try {
+        const b = Buffer.from(blob);
+        const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12));
+        d.setAuthTag(b.subarray(12, 28));
+        return Buffer.concat([d.update(b.subarray(28)), d.final()]);
+      } catch (e) { return null; }
+    }
+  };
+}
+
 /** How deep this circle has earned the right to ask, and what is left. */
 function disclosureOf(runs, rule) {
   const answered = PROMPT_SETS.map(() => 0);
@@ -313,7 +449,8 @@ function securityHeaders(secure) {
     'Referrer-Policy': 'same-origin',
     'X-Frame-Options': 'DENY',
     'Content-Security-Policy': CSP,
-    'Permissions-Policy': 'geolocation=(), camera=(), microphone=(), payment=()'
+    // The camera is for the buddy selfie, on this origin only.
+    'Permissions-Policy': 'geolocation=(), camera=(self), microphone=(), payment=()'
   };
   // Only meaningful over TLS, and actively harmful to send otherwise.
   if (secure) h['Strict-Transport-Security'] = 'max-age=15552000; includeSubDomains';
@@ -484,7 +621,8 @@ const VERSION = require('../package.json').version;
 
 function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure = false,
                     limits = {}, mailer = null, baseUrl = null, log = null, ready = {},
-                    drift = {}, disclosure = {}, quiet = {}, trustProxy: hops = 0 } = {}) {
+                    drift = {}, disclosure = {}, quiet = {}, trustProxy: hops = 0,
+                    linkedin = null, dataKey = null } = {}) {
   const L = Object.assign({}, DEFAULT_LIMITS, limits);
   // A whole number of proxies, or none. Eight is far more than anyone has,
   // and a nonsense value must not quietly mean "trust the header".
@@ -497,6 +635,18 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   const Q = Object.assign({}, QUIET, quiet);
   SECURE_MODE = !!secure;
   const store = createStore(open(file));
+  const sealer = makeSealer(file, dataKey);
+  // LinkedIn sign-in, if the operator has registered an app for it. `fake`
+  // stands in for LinkedIn on a developer's own machine and is refused over
+  // TLS, so it cannot be left switched on in a deployment.
+  const LI = linkedin ? Object.assign({
+    authorizeUrl: 'https://www.linkedin.com/oauth/v2/authorization',
+    tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
+    userinfoUrl: 'https://api.linkedin.com/v2/userinfo',
+    fetch: (...a) => fetch(...a)
+  }, linkedin) : null;
+  if (LI && LI.fake && secure) throw new Error('LINKEDIN_FAKE is for local development only.');
+  const liReady = !!(LI && (LI.fake || (LI.clientId && LI.clientSecret && LI.redirectUri)));
   // Circles made under the old twelve-person ceiling come down to the new
   // one. Nobody is removed: a circle that already has ten people keeps room
   // for ten, and only loses the empty seats above it.
@@ -619,8 +769,12 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   });
 
   route('POST', /^\/api\/logout$/, async (req, res) => {
+    const was = currentUser(req);
     store.destroySession(cookies(req).sid);
-    res.setHeader('Set-Cookie', 'sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
+    // A LinkedIn sign-in this person started and did not finish goes too, so
+    // whoever signs in next on this browser cannot finish it for them.
+    if (was) store.dropOauthStates(was.id);
+    res.setHeader('Set-Cookie', ['sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0', flowCookie('', 0)]);
     send(res, 200, { ok: true });
   });
 
@@ -674,7 +828,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     // a session cookie is a thing a borrowed laptop has.
     const ok = await verifyPassword(String(body.password || ''), u.salt, u.pass);
     if (!ok) return fail(res, 403, 'That password does not match.');
-    const out = store.deleteUser(u.id);
+    const out = store.deleteUser(u.id, { held: paused(u.id) });
     res.setHeader('Set-Cookie', 'sid=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0');
     send(res, 200, Object.assign({ deleted: true }, out));
   });
@@ -947,7 +1101,11 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const body = await readJson(req);
     const other = store.userById(Number(body.userId));
     if (!other) return fail(res, 400, 'No such person.');
-    store.report(u.id, other.id, String(body.reason || 'unspecified'), String(body.detail || ''));
+    // A buddy concern only comes from the question after a pact's day, which
+    // checks there was a pact. Here it would let anyone pause anyone.
+    const reason = String(body.reason || 'unspecified');
+    if (reason === 'buddy-concern') return fail(res, 400, 'That kind of report comes from a buddy card.');
+    store.report(u.id, other.id, reason, String(body.detail || ''));
     store.note('u:' + u.id, 'report');
     // Reporting also blocks: nobody should have to report and then keep hearing from them.
     store.block(u.id, other.id);
@@ -1678,6 +1836,291 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   // ------------------------------------------------------------------ buddies
   const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
+  // ------------------------------------------------------------------ vetting
+  const poseText = (id) => (POSES.filter((p) => p.id === id)[0] || { text: '' }).text;
+  const redirect = (res, to) => send(res, 302, '', { Location: to });
+  const back = (what) => '/?tab=plan#vetting=' + what;
+  const paused = (userId) => store.openBuddyConcerns(userId) >= VET.concernPause;
+  /** LinkedIn linked and a selfie young enough to start a pact with: asked
+   *  of the person on the other side too, at the moment of pairing. */
+  const vetted = (userId) => {
+    const s = store.selfieOf(userId);
+    return !!(store.linkedinOf(userId) && s && s.taken_at > Date.now() - VET.selfieFreshDays * DAY);
+  };
+
+  /** What this person has done towards having a buddy, and what each way
+   *  of getting one still needs from them. */
+  function vetStatus(u) {
+    const li = store.linkedinOf(u.id);
+    const s = store.selfieOf(u.id);
+    const bf = store.bigFiveOf(u.id);
+    const st = {
+      email: !!u.email_verified,
+      linkedin: li ? { name: li.name, linkedAt: li.linked_at, photo: !!li.photo } : null,
+      linkedinReady: liReady,
+      selfie: s ? {
+        takenAt: s.taken_at, pose: poseText(s.pose),
+        fresh: s.taken_at > Date.now() - VET.selfieFreshDays * DAY
+      } : null,
+      bigFive: bf ? { takenAt: bf.taken_at, scores: { e: bf.e, a: bf.a, c: bf.c, n: bf.n, o: bf.o } } : null,
+      paused: paused(u.id),
+      needs: {}
+    };
+    ['match', 'invite', 'circle', 'join', 'accept'].forEach((via) => {
+      const out = [];
+      // A friend answering your link has never needed a confirmed email:
+      // you vouched for them by sending it. Everything else, everyone does.
+      if (via !== 'join' && !st.email) out.push('email');
+      if (via === 'match' && !st.bigFive) out.push('bigfive');
+      if (!st.selfie || !st.selfie.fresh) out.push('selfie');
+      if (!st.linkedin) out.push('linkedin');
+      st.needs[via] = out;
+    });
+    return st;
+  }
+
+  const NEED_TEXT = {
+    email: 'confirm an email address on the You tab',
+    bigfive: 'answer the twenty personality questions',
+    selfie: 'take a live selfie',
+    linkedin: 'link your LinkedIn account'
+  };
+
+  /** Answers the request and returns true if this person cannot go on. */
+  function vetBlocks(res, u, via) {
+    const st = vetStatus(u);
+    if (st.paused) {
+      send(res, 403, { error: 'Buddies are paused on this account until a moderator has looked at ' +
+        'something raised after a meeting. Who raised it is not shared.', paused: true });
+      return true;
+    }
+    const need = st.needs[via];
+    if (need.length) {
+      send(res, 403, { error: 'Before a buddy: ' + need.map((k) => NEED_TEXT[k]).join(', ') + '.', needs: need });
+      return true;
+    }
+    return false;
+  }
+
+  /** Both people's photos, in the clear, only ever to each other. */
+  function sendImage(res, blob, type) {
+    const bytes = blob ? sealer.open(blob) : null;
+    if (!bytes) return fail(res, 404, 'No photo.');
+    send(res, 200, bytes, { 'Content-Type': type || 'image/jpeg', 'Content-Disposition': 'inline' });
+  }
+
+  route('GET', /^\/api\/vetting$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    send(res, 200, Object.assign(vetStatus(u), {
+      bigFiveItems: BIG_FIVE.map((i) => i[1]),
+      selfieFreshDays: VET.selfieFreshDays
+    }));
+  });
+
+  route('GET', /^\/api\/vetting\/photo\/(selfie|linkedin)$/, async (req, res, m) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    if (m[1] === 'selfie') {
+      const s = store.selfieOf(u.id);
+      return sendImage(res, s && s.image, 'image/jpeg');
+    }
+    const li = store.linkedinOf(u.id);
+    sendImage(res, li && li.photo, li && li.photo_type);
+  });
+
+  /** A pose for the next selfie, chosen here. */
+  route('POST', /^\/api\/vetting\/pose$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    if (store.countSince('u:' + u.id, 'selfie', DAY) >= VET.selfiesPerDay) {
+      return fail(res, 429, 'That is enough selfies for one day.');
+    }
+    store.note('u:' + u.id, 'selfie');
+    const p = POSES[crypto.randomInt(POSES.length)];
+    store.issuePose(u.id, p.id);
+    send(res, 200, { pose: p, minutes: VET.poseMinutes });
+  });
+
+  route('POST', /^\/api\/vetting\/selfie$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const body = await readJson(req, 320 * 1024);
+    const p = store.poseOf(u.id);
+    if (!p || p.issued_at < Date.now() - VET.poseMinutes * 60000) {
+      return fail(res, 409, 'Ask for a pose first. Each one is good for one photo, for ten minutes.');
+    }
+    if (body.pose !== p.pose) return fail(res, 409, 'That photo was for a different pose. Take it again.');
+    const mm = /^data:image\/jpeg;base64,([A-Za-z0-9+/]+={0,2})$/.exec(String(body.image || ''));
+    if (!mm) return fail(res, 400, 'Take the photo with the camera here.');
+    const buf = Buffer.from(mm[1], 'base64');
+    if (buf.length < VET.selfieMinBytes || buf.length > VET.selfieMaxBytes) {
+      return fail(res, 400, 'That photo is not one the camera here would have taken.');
+    }
+    // A JPEG starts FF D8 FF and ends FF D9. Anything else is not a photo.
+    if (buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff ||
+        buf[buf.length - 2] !== 0xff || buf[buf.length - 1] !== 0xd9) {
+      return fail(res, 400, 'That photo is not one the camera here would have taken.');
+    }
+    store.saveSelfie(u.id, sealer.seal(buf), p.pose);
+    send(res, 200, vetStatus(u));
+  });
+
+  route('POST', /^\/api\/vetting\/selfie\/delete$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    store.deleteSelfie(u.id);
+    send(res, 200, vetStatus(u));
+  });
+
+  route('POST', /^\/api\/vetting\/bigfive$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const body = await readJson(req);
+    const answers = Array.isArray(body.answers) ? body.answers : [];
+    const scores = scoreBigFive(answers);
+    if (!scores) return fail(res, 400, 'Answer all twenty, each from 1 to 5.');
+    store.saveBigFive(u.id, answers, scores);
+    send(res, 200, vetStatus(u));
+  });
+
+  route('POST', /^\/api\/vetting\/linkedin\/unlink$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    store.unlinkLinkedin(u.id, paused(u.id));
+    send(res, 200, vetStatus(u));
+  });
+
+  // LinkedIn sign-in (OpenID Connect, authorization code). LinkedIn documents
+  // PKCE only for native apps, so this is the confidential-client flow: the
+  // code is exchanged here, with the client secret, and never reaches the
+  // browser. What binds the return trip to the browser that set off is a
+  // cookie of its own. The session cookie is SameSite=Strict, so it is not
+  // sent on LinkedIn's redirect back; without this cookie, someone could
+  // start a link on their own account, send the LinkedIn page to somebody
+  // else, and have that person's LinkedIn attached to their account.
+  const FLOW_COOKIE = 'li_flow';
+  function flowCookie(value, maxAge) {
+    const bits = [`${FLOW_COOKIE}=${value}`, 'Path=/api/vetting/linkedin', 'HttpOnly', 'SameSite=Lax',
+      `Max-Age=${maxAge}`];
+    if (secure) bits.push('Secure');
+    return bits.join('; ');
+  }
+  const redirectUriFor = (req) => LI.fake ? origin(req) + '/api/vetting/linkedin/callback' : LI.redirectUri;
+
+  route('GET', /^\/api\/vetting\/linkedin\/start$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return redirect(res, back('signin'));
+    if (!liReady) return redirect(res, back('linkedin-off'));
+    if (store.countSince('u:' + u.id, 'linkedin', HOUR) >= 10) return redirect(res, back('linkedin-slow'));
+    store.note('u:' + u.id, 'linkedin');
+    const state = crypto.randomBytes(24).toString('base64url');
+    const browser = crypto.randomBytes(24).toString('base64url');
+    store.saveOauthState(sha(state), sha(browser), u.id, Date.now() + VET.oauthMinutes * 60000);
+    res.setHeader('Set-Cookie', flowCookie(browser, VET.oauthMinutes * 60));
+    const q = new URLSearchParams({
+      response_type: 'code', client_id: LI.clientId || 'fake', redirect_uri: redirectUriFor(req),
+      state, scope: 'openid profile'
+    });
+    redirect(res, (LI.fake ? '/api/vetting/linkedin/fake' : LI.authorizeUrl) + '?' + q.toString());
+  });
+
+  /** Development only: LinkedIn's part, played by this server. */
+  route('GET', /^\/api\/vetting\/linkedin\/fake$/, async (req, res) => {
+    if (!LI || !LI.fake) return fail(res, 404, 'No such endpoint.');
+    const qs = new URL(req.url, 'http://x').searchParams;
+    const out = new URLSearchParams({
+      code: 'fake-' + crypto.randomBytes(9).toString('base64url'), state: qs.get('state') || ''
+    });
+    redirect(res, '/api/vetting/linkedin/callback?' + out.toString());
+  });
+
+  /** The code for a name, a stable id and a photo URL. Throws on anything odd. */
+  async function linkedinIdentity(code, redirectUri) {
+    if (LI.fake) {
+      if (!/^fake-[A-Za-z0-9_-]{8,}$/.test(code)) throw new Error('not a fake code');
+      return { sub: code, name: 'Test Person ' + code.slice(5, 9).toUpperCase(), picture: null };
+    }
+    const tok = await LI.fetch(LI.tokenUrl, {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: new URLSearchParams({
+        grant_type: 'authorization_code', code, redirect_uri: redirectUri,
+        client_id: LI.clientId, client_secret: LI.clientSecret
+      }).toString()
+    });
+    if (!tok.ok) throw new Error('token endpoint answered ' + tok.status);
+    const t = await tok.json();
+    if (!t || typeof t.access_token !== 'string') throw new Error('no access token');
+    const info = await LI.fetch(LI.userinfoUrl, {
+      redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: { Authorization: 'Bearer ' + t.access_token, Accept: 'application/json' }
+    });
+    if (!info.ok) throw new Error('userinfo answered ' + info.status);
+    const p = await info.json();
+    const name = String((p && p.name) || [p && p.given_name, p && p.family_name].filter(Boolean).join(' ')).trim();
+    if (!p || !p.sub || !name) throw new Error('no identity in userinfo');
+    return { sub: String(p.sub), name, picture: typeof p.picture === 'string' ? p.picture : null };
+  }
+
+  /** LinkedIn's photo of them, fetched once. Only from LinkedIn's own image
+   *  host, over https, with no redirects followed, and small. */
+  async function linkedinPhoto(url) {
+    if (!url) return null;
+    try {
+      const where = new URL(url);
+      if (where.protocol !== 'https:' || !/(^|\.)licdn\.com$/.test(where.hostname)) return null;
+      const r = await LI.fetch(where.href, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+      const type = String(r.headers.get('content-type') || '').split(';')[0].trim();
+      if (!r.ok || (type !== 'image/jpeg' && type !== 'image/png')) return null;
+      if (Number(r.headers.get('content-length') || 0) > VET.photoMaxBytes) return null;
+      const bytes = Buffer.from(await r.arrayBuffer());
+      if (!bytes.length || bytes.length > VET.photoMaxBytes) return null;
+      return { bytes, type };
+    } catch (e) { return null; }
+  }
+
+  route('GET', /^\/api\/vetting\/linkedin\/callback$/, async (req, res) => {
+    const qs = new URL(req.url, 'http://x').searchParams;
+    res.setHeader('Set-Cookie', flowCookie('', 0));
+    if (!liReady) return redirect(res, back('linkedin-off'));
+    const row = store.takeOauthState(sha(qs.get('state') || ''));
+    const browser = cookies(req)[FLOW_COOKIE];
+    if (!row || row.expires_at < Date.now() || !browser || sha(browser) !== row.browser) {
+      return redirect(res, back('linkedin-expired'));
+    }
+    if (qs.get('error') || !qs.get('code')) return redirect(res, back('linkedin-cancelled'));
+    const u = store.userById(row.user_id);
+    if (!u || u.suspended) return redirect(res, back('linkedin-expired'));
+    let who;
+    try {
+      who = await linkedinIdentity(qs.get('code'), redirectUriFor(req));
+    } catch (e) {
+      if (log) log(`${new Date().toISOString()} linkedin sign-in failed: ${e && e.message}`);
+      return redirect(res, back('linkedin-failed'));
+    }
+    const subHash = sha('linkedin:' + who.sub);
+    const taken = () => {
+      const t = store.linkedinBySub(subHash);
+      return (t && t.user_id !== u.id) || store.linkedinHeld(subHash, u.id);
+    };
+    if (taken()) return redirect(res, back('linkedin-taken'));
+    const photo = await linkedinPhoto(who.picture);
+    // Asked again after the fetch: another account may have linked the same
+    // LinkedIn while it ran. The UNIQUE index is the last word either way.
+    if (taken()) return redirect(res, back('linkedin-taken'));
+    try {
+      store.linkLinkedin(u.id, {
+        subHash, name: who.name,
+        photo: photo ? sealer.seal(photo.bytes) : null, photoType: photo ? photo.type : ''
+      });
+    } catch (e) {
+      if (/UNIQUE/.test(String(e && e.message))) return redirect(res, back('linkedin-taken'));
+      throw e;
+    }
+    redirect(res, back('linkedin-linked'));
+  });
+
   /** One side of a pact, read from a request body: the place, the day, the
    *  plan. Returns { side } or { error }. Nothing here becomes a link: the
    *  client finds the place's page from its own dataset by id. */
@@ -1719,6 +2162,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
    *  door gives: a block or an answered introduction is not overturned here. */
   function pairable(a, b) {
     if (!a || !b || a.id === b.id || a.suspended || b.suspended) return false;
+    if (paused(a.id) || paused(b.id)) return false;
     if (store.isBlocked(a.id, b.id)) return false;
     const conn = store.connectionBetween(a.id, b.id);
     if (conn && conn.status === 'declined') return false;
@@ -1762,6 +2206,44 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     };
   }
 
+  /** What a buddy can see of how the other person was vetted: once paired,
+   *  and not before. The photos themselves come from /photo/. */
+  function vetOf(userId) {
+    const li = store.linkedinOf(userId);
+    const s = store.selfieOf(userId);
+    return {
+      selfie: s ? { takenAt: s.taken_at, pose: poseText(s.pose) } : null,
+      linkedin: li ? { name: li.name, photo: !!li.photo, linkedAt: li.linked_at } : null
+    };
+  }
+
+  /** The private question after the day, of pacts that had two people. It
+   *  opens once both days have gone, or once both have said how it went —
+   *  never on one person's say-so alone, so nobody can pair and complain in
+   *  the same minute — and stays open for a month. A pact ended before then
+   *  never asks: whoever stepped back early can report, which blocks too. */
+  function checkState(b, me) {
+    if (!b.b_id || (b.status !== 'active' && b.status !== 'ended')) return null;
+    const sides = store.buddySides(b.id);
+    const mine = sides.filter((s) => s.user_id === me.id)[0];
+    const otherSide = sides.filter((s) => s.user_id !== me.id)[0];
+    if (!mine || !otherSide) return null;
+    const opens = mine.outcome && otherSide.outcome
+      ? Math.max(mine.checked_at || 0, otherSide.checked_at || 0)
+      : Math.max(mine.due, otherSide.due);
+    const t = Date.now();
+    if (opens > t || t - opens > VET.checkDays * DAY) return null;
+    if (b.status === 'ended' && (b.ended_at || 0) < opens) return null;
+    return { answered: !!store.buddyCheckOf(b.id, me.id) };
+  }
+
+  /** Still on, with somebody in it: what a buddy's photos are shown for.
+   *  A pact where both went is over, kept on the card or not. */
+  function pactOpen(b) {
+    if (b.status !== 'active' || !b.b_id) return false;
+    return store.buddySides(b.id).filter((s) => s.outcome === 'went').length < 2;
+  }
+
   /** A pact from one person's side. Their buddy's plan is shown to them —
    *  a plan only one person can see is a plan, not a promise. */
   function buddyView(b, me) {
@@ -1783,7 +2265,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       expiresAt: b.expires_at || null,
       endedByMe: b.ended_by === me.id,
       bothWent: !!(m && t && m.outcome === 'went' && t.outcome === 'went'),
-      needsMe: asksMe || (b.status === 'active' && !!m && m.stage === 'due')
+      needsMe: asksMe || (b.status === 'active' && !!m && m.stage === 'due'),
+      vet: other && pactOpen(b) ? vetOf(other.id) : null,
+      check: checkState(b, me)
     };
   }
 
@@ -1802,7 +2286,10 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!u) return fail(res, 401, 'Sign in first.');
     const list = store.buddiesFor(u.id)
       // Something you ended yourself needs no telling about.
-      .filter((b) => !(b.ended_by === u.id && (b.status === 'ended' || b.status === 'declined')))
+      // Unless it still has the private question open: stepping back after
+      // a meeting that felt wrong is exactly when someone needs to say so.
+      .filter((b) => !(b.ended_by === u.id && (b.status === 'ended' || b.status === 'declined')) ||
+        (() => { const c = checkState(b, u); return !!(c && !c.answered); })())
       // A link nobody used, or an ask nobody answered, is the starter's
       // business only. So is one somebody else turned down.
       .filter((b) => b.a_id === u.id || b.status === 'active' || b.status === 'asked' || b.status === 'ended')
@@ -1811,6 +2298,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       buddies: list,
       needsMe: list.filter((b) => b.needsMe).length,
       verified: !!u.email_verified,
+      vetting: vetStatus(u),
       live: store.liveBuddies(u.id), maxLive: BUDDY.maxLive,
       planAsk: PLAN_ASK, planMin: INTENTION.minChars
     });
@@ -1828,6 +2316,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const body = await readJson(req);
     const via = BUDDY_VIA.indexOf(body.via) === -1 ? null : body.via;
     if (!via) return fail(res, 400, 'Say how you want to find a buddy.');
+    if (vetBlocks(res, u, via)) return;
     const r = readSide(body);
     if (r.error) return fail(res, 400, r.error);
     const side = r.side;
@@ -1843,14 +2332,23 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       // in the same week is rare, and two wanting to get growing is not.
       // Oldest first, so whoever has waited longest is paired first.
       const want = new Set(side.interests);
+      // Among those, the one whose Big Five is nearest to yours; oldest
+      // first breaks a tie (sort is stable). Someone whose LinkedIn or
+      // selfie has gone since they started waiting is passed over.
+      const mine = store.bigFiveOf(u.id);
       const found = store.waitingIn(city, u.id).filter((w) =>
-        w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)))[0];
+        w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)) &&
+        vetted(w.a_id))
+        .map((w) => ({ w, d: traitDistance(mine, store.bigFiveOf(w.a_id)) }))
+        .sort((x, y) => x.d - y.d)
+        .map((x) => x.w)[0];
       store.note('u:' + u.id, 'buddy');
       // No await between these writes, so no other request can land between
       // finding a waiting pact and taking it.
       if (found) {
         store.pairBuddy(found.id, u.id);
         store.addBuddySide(found.id, u.id, side);
+        store.markSelfiesUsed([found.a_id, u.id]);
         openLine(found.a_id, u.id);
         return send(res, 201, { id: found.id, status: 'active' });
       }
@@ -1924,16 +2422,21 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (b.a_id === u.id) return fail(res, 400, 'That is your own invitation. Send it to someone.');
     const from = store.userById(b.a_id);
     if (!pairable(from, u)) return fail(res, 403, 'This invitation cannot be accepted.');
+    if (!vetted(b.a_id)) {
+      return fail(res, 409, 'Whoever sent this has not finished their own checks yet. Ask them to, then open the link again.');
+    }
+    // A friend is vetted like anyone else: LinkedIn and a live selfie. Only
+    // the confirmed email is not asked of them, since you vouched for them
+    // by sending the link.
+    if (vetBlocks(res, u, 'join')) return;
     const r = readSide(body);
     if (r.error) return fail(res, 400, r.error);
-    // Somebody you know sent you this link, so an account is enough: the
-    // verified email is asked of the person who sends it, and of anyone
-    // matched or asked, where nobody vouches for the other side.
     if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
       return fail(res, 409, `You have ${BUDDY.maxLive} on the go. Finish or end one before starting another.`);
     }
     store.pairBuddy(b.id, u.id);
     store.addBuddySide(b.id, u.id, r.side);
+    store.markSelfiesUsed([b.a_id, u.id]);
     openLine(b.a_id, u.id);
     send(res, 200, { id: b.id, status: 'active' });
   });
@@ -1943,12 +2446,15 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!got) return;
     const { u, b } = got;
     if (b.status !== 'asked' || b.b_id !== u.id) return fail(res, 409, 'There is nothing here to accept.');
-    if (!u.email_verified) return fail(res, 403, 'Verify your email address first, on the You tab.');
+    if (vetBlocks(res, u, 'accept')) return;
     // Checked again here, not only when asked: a week is long enough for one
     // of them to have been suspended or for a block to have gone the other way.
     const asker = store.userById(b.a_id);
-    if (!asker || asker.suspended || store.isBlocked(asker.id, u.id)) {
+    if (!asker || asker.suspended || paused(asker.id) || store.isBlocked(asker.id, u.id)) {
       return fail(res, 409, 'This can no longer be accepted.');
+    }
+    if (!vetted(asker.id)) {
+      return fail(res, 409, 'They have not finished their own checks since asking. It can be accepted once they have.');
     }
     if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
       return fail(res, 409, `You have ${BUDDY.maxLive} on the go. Finish or end one before starting another.`);
@@ -1957,6 +2463,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (r.error) return fail(res, 400, r.error);
     store.pairBuddy(b.id, u.id);
     store.addBuddySide(b.id, u.id, r.side);
+    store.markSelfiesUsed([b.a_id, u.id]);
     openLine(b.a_id, u.id);
     send(res, 200, { id: b.id, status: 'active' });
   });
@@ -2008,6 +2515,40 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const token = crypto.randomBytes(24).toString('base64url');
     store.setBuddyToken(got.b.id, sha(token), Date.now() + BUDDY.inviteDays * DAY);
     send(res, 200, { token });
+  });
+
+  /** The other person's selfie or LinkedIn photo, to their buddy only, while
+   *  the pact is on. */
+  route('GET', /^\/api\/buddies\/(\d+)\/photo\/(selfie|linkedin)$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    const otherId = got.b.a_id === got.u.id ? got.b.b_id : got.b.a_id;
+    if (!otherId || !pactOpen(got.b)) return fail(res, 404, 'No photo.');
+    if (m[2] === 'selfie') {
+      const s = store.selfieOf(otherId);
+      return sendImage(res, s && s.image, 'image/jpeg');
+    }
+    const li = store.linkedinOf(otherId);
+    sendImage(res, li && li.photo, li && li.photo_type);
+  });
+
+  /** Did anything feel off? Asked once; never shown to the other person. */
+  route('POST', /^\/api\/buddies\/(\d+)\/check$/, async (req, res, m) => {
+    const got = requireBuddy(req, res, Number(m[1]));
+    if (!got) return;
+    const c = checkState(got.b, got.u);
+    if (!c || c.answered) return fail(res, 409, 'There is nothing to answer here.');
+    const body = await readJson(req);
+    if (typeof body.off !== 'boolean') return fail(res, 400, 'Say whether anything felt off.');
+    const note = String(body.note || '').trim();
+    if (note.length > VET.noteMax) return fail(res, 400, 'Keep it under a thousand characters.');
+    const otherId = got.b.a_id === got.u.id ? got.b.b_id : got.b.a_id;
+    store.saveBuddyCheck(got.b.id, got.u.id, body.off);
+    if (body.off) {
+      store.report(got.u.id, otherId, 'buddy-concern',
+        '[buddy pact ' + got.b.id + '] ' + (note || '(no detail given)'));
+    }
+    send(res, 200, { ok: true });
   });
 
   /** Either side can stop, at any point, with nothing to explain. */
@@ -2183,7 +2724,26 @@ if (require.main === module) {
                   'Give it a whole number up to 65535, or leave it unset for 4000.\n');
     process.exit(1);
   }
+  // LinkedIn sign-in for buddy vetting: the app registered at
+  // developer.linkedin.com with "Sign In with LinkedIn using OpenID Connect".
+  // LINKEDIN_FAKE=1 plays LinkedIn's part on a developer's own machine.
+  const env = process.env;
+  const linkedin = env.LINKEDIN_FAKE === '1' ? { fake: true }
+    : env.LINKEDIN_CLIENT_ID ? {
+      clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET,
+      redirectUri: env.LINKEDIN_REDIRECT_URI
+    } : null;
+  if (env.LINKEDIN_FAKE === '1' && env.SECURE === '1') {
+    console.error('\nLINKEDIN_FAKE=1 is for local development and cannot run with SECURE=1.\n');
+    process.exit(1);
+  }
+  if (linkedin && !linkedin.fake && !(linkedin.clientSecret && linkedin.redirectUri)) {
+    console.error('\nLINKEDIN_CLIENT_ID is set, so LINKEDIN_CLIENT_SECRET and LINKEDIN_REDIRECT_URI must be too.\n');
+    process.exit(1);
+  }
   const { server, shutdown } = createApp({
+    linkedin,
+    dataKey: env.DATA_KEY || null,
     secure: process.env.SECURE === '1',
     // How many reverse proxies sit in front of this process. 0 reads the
     // socket address, which is right when nothing does.
