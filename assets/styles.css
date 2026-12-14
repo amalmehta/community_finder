@@ -1620,6 +1620,62 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .card.buddy-ask .where { font-size: var(--t-meta); color: var(--ink-soft); margin: 0 0 var(--s2); }
 .buddy-orphan .where { margin-bottom: var(--s2); }
 
+/* ---------- vetting a buddy ----------
+   Three steps in a numbered list, each with its own action. The camera and
+   the photos are square and modest: a face to recognise, not a profile. */
+.card.vet { border-left: 3px solid var(--accent); }
+.card.vet h3 { margin: 0 0 var(--s1); font-size: var(--t-h3); }
+.card.vet > .hint { color: var(--ink-soft); font-size: var(--t-meta); margin: 0 0 var(--s3); }
+.card.vet .notice { margin: 0 0 var(--s3); }
+.vet-steps { list-style: none; margin: 0 0 var(--s2); padding: 0; display: grid; gap: var(--s3); }
+.vet-step { display: grid; grid-template-columns: 28px 1fr; gap: var(--s3); align-items: start; }
+.vet-mark {
+  width: 26px; height: 26px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid var(--line-strong); color: var(--ink-soft); font-size: var(--t-small); font-weight: 600;
+}
+.vet-mark.done { background: var(--moss-soft); color: var(--moss); border-color: transparent; }
+.vet-body { min-width: 0; }
+.vet-title { margin: 2px 0 var(--s1); color: var(--ink); }
+.vet-body .hint { color: var(--ink-soft); font-size: var(--t-small); margin: 0 0 var(--s2); }
+.vet-have { display: flex; gap: var(--s3); align-items: center; }
+.vet-thumb { width: 64px; height: 64px; border-radius: var(--radius-sm); object-fit: cover; flex: none; }
+.vet-cam { margin: var(--s2) 0; }
+.vet-pose { margin: 0 0 var(--s2); font-size: var(--t-meta); }
+.vet-pose b { color: var(--accent-ink); }
+/* Mirrored like every front camera, so raising a hand looks right; the
+   photo itself is taken the right way round. */
+.vet-video, .vet-shot {
+  display: block; width: 100%; max-width: 320px; aspect-ratio: 1; object-fit: cover;
+  border-radius: var(--radius-sm); background: var(--bg-sunk);
+}
+.vet-video { transform: scaleX(-1); }
+.vet-items { list-style: none; margin: var(--s2) 0; padding: 0; display: grid; gap: var(--s3); }
+.vet-item { border: 0; margin: 0; padding: 0; min-width: 0; }
+.vet-item legend { font-size: var(--t-meta); color: var(--ink); padding: 0; margin-bottom: var(--s1); }
+.vet-scale { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.vet-pt {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
+  padding: 4px 10px; font-size: var(--t-small); color: var(--ink-soft); background: var(--bg-raised);
+}
+.vet-pt:has(input:checked) { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
+.vet-pt input { margin: 0; accent-color: var(--accent); }
+.buddy-needs .actions { margin-bottom: var(--s2); }
+.buddy-vet { margin: 0 0 var(--s3); }
+.buddy-vet > summary { cursor: pointer; font-size: var(--t-meta); color: var(--ink); font-weight: 600; }
+.buddy-vet-pics { display: flex; flex-wrap: wrap; gap: var(--s3); margin: var(--s2) 0; }
+.buddy-vet-pics figure { margin: 0; width: 140px; }
+.buddy-vet-pics img {
+  display: block; width: 140px; height: 140px; object-fit: cover; border-radius: var(--radius-sm);
+  background: var(--bg-sunk);
+}
+.buddy-vet-pics figcaption { font-size: var(--t-small); color: var(--ink-soft); margin-top: var(--s1); }
+.buddy-vet .hint { color: var(--ink-soft); font-size: var(--t-small); margin: 0; }
+.buddy-check textarea {
+  width: 100%; box-sizing: border-box; padding: 9px 11px; font: inherit; font-size: var(--t-meta);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--ink);
+}
+
 @media print {
   /* Dark mode must not follow the page onto paper. */
   :root, :root[data-theme="dark"] {
@@ -1667,5 +1723,5 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
     content: " — " attr(href); font-size: var(--t-small); color: #333; word-break: break-all;
   }
   .plan-item .actions button { display: none !important; }
-  .fold.buddy, .buddy-ask { display: none !important; }
+  .fold.buddy, .buddy-ask, .card.vet { display: none !important; }
 }

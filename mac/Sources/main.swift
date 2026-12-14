@@ -224,14 +224,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             decisionHandler(.allow)
             return
         }
-        // Our own pages: the bundled server, or whichever backend is configured.
-        let ourHosts: Set<String> = ["127.0.0.1", "localhost", backendURL.host ?? ""]
-        if let host = url.host, ourHosts.contains(host) {
+        // A frame inside a page (LinkedIn's sign-in has some) is that page's
+        // business; only where the window itself goes is decided here.
+        if navigationAction.targetFrame?.isMainFrame == false {
+            decisionHandler(.allow)
+            return
+        }
+        // Our own pages, and LinkedIn's sign-in for linking a buddy's
+        // account. That has to happen in this window: LinkedIn sends you
+        // back here, and only this window has your session and the cookie
+        // that proves the round trip started here.
+        if let host = url.host, isOurs(host) || isLinkedIn(host) {
             decisionHandler(.allow)
         } else {
             NSWorkspace.shared.open(url)
             decisionHandler(.cancel)
         }
+    }
+
+    private func isOurs(_ host: String) -> Bool {
+        ["127.0.0.1", "localhost", backendURL.host ?? ""].contains(host)
+    }
+
+    private func isLinkedIn(_ host: String) -> Bool {
+        host == "linkedin.com" || host.hasSuffix(".linkedin.com")
+    }
+
+    /// The camera, for the buddy selfie: our own pages may ask, nothing else.
+    /// macOS asks the person the first time, with NSCameraUsageDescription.
+    @available(macOS 12.0, *)
+    func webView(_ webView: WKWebView,
+                 requestMediaCapturePermissionFor origin: WKSecurityOrigin,
+                 initiatedByFrame frame: WKFrameInfo,
+                 type: WKMediaCaptureType,
+                 decisionHandler: @escaping (WKPermissionDecision) -> Void) {
+        decisionHandler(isOurs(origin.host) && type == .camera ? .grant : .deny)
     }
 
     /// target="_blank" links have no window to open into; hand them to the browser.

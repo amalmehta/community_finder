@@ -55,6 +55,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.lifestyle</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSCameraUsageDescription</key><string>The camera takes the live selfie a buddy sees before you meet. It is only used when you open it on the Saved tab.</string>
   <key>NSHumanReadableCopyright</key><string>community_finder</string>
 </dict>
 </plist>

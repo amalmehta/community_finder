@@ -1,0 +1,366 @@
+/* community_finder — vetting a buddy.
+ *
+ * Before two people hold each other to meeting somewhere, each shows the
+ * other that they are a real person: a LinkedIn account linked through
+ * LinkedIn's own sign-in, and a selfie taken here, live, in a pose the
+ * server picked. Being matched with a stranger also takes the twenty Big
+ * Five questions, which decide who among the people nearby you are matched
+ * with and are shown to nobody. The rules are in server/app.js (VET).
+ *
+ * Drawn once, near the top of the Saved tab, by buddies.js. The camera's
+ * <video> is made once and moved between redraws, because the Saved tab
+ * redraws on every change and a stream does not survive being rebuilt.
+ */
+(function () {
+  'use strict';
+  var D = window.FYC_DOM;
+  var el = D.el, api = D.api, errLine = D.errLine, guard = D.guard;
+
+  var V = {
+    wanted: false,       // the person asked to do the checks
+    items: null,         // the twenty statements, from the server
+    answers: [],         // what has been picked so far, kept across redraws
+    redoBigFive: false,
+    msg: null,           // [kind, text] after coming back from LinkedIn
+    cam: null,           // { node, video, stream, pose, shot, err }
+    onChange: null
+  };
+
+  var SCALE = ['Very inaccurate', 'Moderately inaccurate', 'Neither', 'Moderately accurate', 'Very accurate'];
+
+  var BACK = {
+    'linkedin-linked': ['ok', 'Your LinkedIn account is linked.'],
+    'linkedin-cancelled': ['hint', 'LinkedIn sign-in was cancelled. Nothing was linked.'],
+    'linkedin-expired': ['bad', 'That LinkedIn sign-in ran out of time, or was started in another browser. Start it again from here.'],
+    'linkedin-failed': ['bad', 'LinkedIn did not answer properly. Try again in a minute.'],
+    'linkedin-taken': ['bad', 'That LinkedIn account already vets another account here. One person, one LinkedIn.'],
+    'linkedin-off': ['bad', 'This server has not set up LinkedIn sign-in yet.'],
+    'linkedin-slow': ['bad', 'That is a lot of tries in an hour. Wait a while and try again.'],
+    'signin': ['bad', 'Sign in first, then link LinkedIn.']
+  };
+
+  /** Coming back from LinkedIn: say how it went, once, and tidy the URL. */
+  function readReturn() {
+    var m = /(?:^#|&)vetting=([a-z-]+)/.exec(location.hash || '');
+    if (!m) return false;
+    V.msg = BACK[m[1]] || null;
+    V.wanted = true;
+    try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) { /* file:// */ }
+    return true;
+  }
+
+  function dayText(ms) {
+    try { return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); }
+    catch (e) { return new Date(ms).toDateString(); }
+  }
+
+  function changed(st) {
+    V.redoBigFive = false;
+    if (V.onChange) V.onChange(st);
+  }
+
+  // ---------- the camera ----------
+  function stopCamera() {
+    var c = V.cam;
+    if (c && c.stream) c.stream.getTracks().forEach(function (t) { t.stop(); });
+    if (c) c.stream = null;
+  }
+  function dropCamera() { stopCamera(); V.cam = null; }
+
+  // The camera light should not stay on behind another tab or screen.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden && V.cam && V.cam.stream) { dropCamera(); if (V.onChange) V.onChange(null); }
+  });
+  setInterval(function () {
+    if (V.cam && V.cam.stream && !document.body.contains(V.cam.node)) dropCamera();
+  }, 3000);
+
+  function camError(e) {
+    var n = e && e.name;
+    if (n === 'NotAllowedError' || n === 'SecurityError') {
+      return 'The camera was not allowed. Allow it for this site (or for the app, in System Settings, Privacy, Camera) and try again.';
+    }
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'No camera was found on this device.';
+    return 'The camera did not start. ' + ((e && e.message) || '');
+  }
+
+  // A pose is good on the server for ten minutes; ask for a new one a little
+  // before that, rather than let "Use this" fail.
+  var POSE_MS = 9 * 60000;
+
+  async function openCamera() {
+    var c = V.cam || (V.cam = {});
+    c.err = null; c.shot = null;
+    if (!c.pose || Date.now() - c.poseAt > POSE_MS) {
+      var pose = (await api('POST', '/api/vetting/pose')).pose;
+      if (V.cam !== c) return;              // cancelled while asking
+      c.pose = pose; c.poseAt = Date.now();
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error('This browser cannot use the camera here. A selfie has to be taken live, so try another browser.');
+    }
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 960 }, height: { ideal: 960 } }, audio: false
+      });
+    } catch (e) {
+      c.stream = null;
+      throw new Error(camError(e));
+    }
+    // Cancelled, hidden or signed out while the permission prompt was up:
+    // nothing would ever stop this stream, so stop it now.
+    if (V.cam !== c) { stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+    c.stream = stream;
+  }
+
+  /** A square from the middle of the frame, 480 pixels, as a JPEG. */
+  function capture(video) {
+    var w = video.videoWidth, h = video.videoHeight;
+    if (!w || !h) throw new Error('The camera has not started yet. Give it a second.');
+    var side = Math.min(w, h);
+    var canvas = document.createElement('canvas');
+    canvas.width = 480; canvas.height = 480;
+    canvas.getContext('2d').drawImage(video, (w - side) / 2, (h - side) / 2, side, side, 0, 0, 480, 480);
+    return canvas.toDataURL('image/jpeg', 0.85);
+  }
+
+  function cameraBox() {
+    var c = V.cam;
+    var err = errLine();
+    if (!c.node) {
+      c.video = el('video', { class: 'vet-video', autoplay: true, playsinline: true, muted: true });
+      c.video.muted = true;
+      c.node = el('div', { class: 'vet-cam' });
+    }
+    c.node.innerHTML = '';
+    c.node.appendChild(el('p', { class: 'vet-pose' }, [el('span', { text: 'Pose: ' }), el('b', { text: c.pose ? c.pose.text : 'a new one, when you take it again' })]));
+    if (c.shot) {
+      c.node.appendChild(el('img', { class: 'vet-shot', src: c.shot, alt: 'The selfie you just took' }));
+      c.node.appendChild(err);
+      c.node.appendChild(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+          var st;
+          try {
+            st = await api('POST', '/api/vetting/selfie', { pose: c.pose.id, image: c.shot });
+          } catch (e) {
+            c.pose = null;                  // "Take it again" asks for a new one
+            throw e;
+          }
+          dropCamera();
+          changed(st);
+        }) }, ['Use this']),
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+          await openCamera();
+          paintAgain();
+        }) }, ['Take it again']),
+        el('button', { class: 'linkish', type: 'button', onclick: function () { dropCamera(); paintAgain(); } }, ['Cancel'])
+      ]));
+      return c.node;
+    }
+    if (c.stream && c.video.srcObject !== c.stream) c.video.srcObject = c.stream;
+    c.node.appendChild(c.video);
+    // Moving the element pauses it; this starts it again.
+    var p = c.video.play && c.video.play();
+    if (p && p.catch) p.catch(function () { /* autoplay will */ });
+    c.node.appendChild(err);
+    c.node.appendChild(el('div', { class: 'actions' }, [
+      el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+        c.shot = capture(c.video);
+        stopCamera();
+        paintAgain();
+      }) }, ['Take it']),
+      el('button', { class: 'linkish', type: 'button', onclick: function () { dropCamera(); paintAgain(); } }, ['Cancel'])
+    ]));
+    return c.node;
+  }
+
+  function paintAgain() { if (V.onChange) V.onChange(null); }
+
+  // ---------- the steps ----------
+  function mark(done, n) {
+    return el('span', { class: 'vet-mark' + (done ? ' done' : ''), 'aria-hidden': 'true', text: done ? '✓' : String(n) });
+  }
+
+  function step(done, n, title, kids) {
+    return el('li', { class: 'vet-step' + (done ? ' done' : '') }, [
+      mark(done, n),
+      el('div', { class: 'vet-body' }, [el('p', { class: 'vet-title' }, [el('b', { text: title }),
+        done ? el('span', { class: 'sr-only', text: ' (done)' }) : null])].concat(kids))
+    ]);
+  }
+
+  function emailStep(st, n) {
+    return step(st.email, n, 'Confirm an email address', st.email ? [] : [
+      el('p', { class: 'hint', text: 'On the You tab. Nobody sees it.' }),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+        if (window.FYC_PLAN) window.FYC_PLAN.showTab('you');
+      } }, ['Go to You'])])
+    ]);
+  }
+
+  function linkedinStep(st, n) {
+    var err = errLine();
+    if (st.linkedin) {
+      return step(true, n, 'LinkedIn', [
+        el('p', { class: 'hint', text: 'Linked as ' + st.linkedin.name + ', ' + dayText(st.linkedin.linkedAt) + '.' }),
+        err,
+        el('div', { class: 'actions' }, [el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
+          changed(await api('POST', '/api/vetting/linkedin/unlink'));
+        }) }, ['Unlink'])])
+      ]);
+    }
+    if (!st.linkedinReady) {
+      return step(false, n, 'LinkedIn', [el('p', { class: 'hint', text: 'This server has not set up LinkedIn sign-in, ' +
+        'so nobody on it can have a buddy yet. Whoever runs it can switch it on (server/README.md, Buddies).' })]);
+    }
+    return step(false, n, 'Link your LinkedIn', [
+      el('p', { class: 'hint', text: 'LinkedIn asks you to sign in there and shows what it shares: your name and ' +
+        'profile photo. Not your email, your connections or your posts. Your buddy sees the name and photo once ' +
+        'you are paired, beside your selfie. It shows a real account carries that name; it does not prove who anyone is.' }),
+      el('div', { class: 'actions' }, [el('a', { class: 'btn sm', href: D.apiUrl('/api/vetting/linkedin/start') }, ['Link LinkedIn'])])
+    ]);
+  }
+
+  function selfieStep(st, n) {
+    var err = errLine();
+    var s = st.selfie;
+    var current = s && s.fresh;
+    var kids = [];
+    if (V.cam && (V.cam.stream || V.cam.shot)) {
+      kids.push(cameraBox());
+      return step(false, n, 'A live selfie', kids);
+    }
+    if (current) {
+      kids.push(el('div', { class: 'vet-have' }, [
+        el('img', { class: 'vet-thumb', src: D.apiUrl('/api/vetting/photo/selfie') + '?v=' + s.takenAt,
+          alt: 'Your selfie', onerror: function (e) { e.currentTarget.hidden = true; } }),
+        el('p', { class: 'hint', text: 'Taken ' + dayText(s.takenAt) + '. Asked to: ' + s.pose.toLowerCase() + '. ' +
+          'Deleted when the last pact it was shown in ends.' })
+      ]));
+    } else {
+      kids.push(el('p', { class: 'hint', text: (s ? 'Your last one is too old to start a pact with. ' : '') +
+        'The camera opens here and asks for a pose, so the photo has to be taken now: one from your library ' +
+        'cannot do what it asks. Your buddy sees it once you are paired, and nobody else does.' }));
+    }
+    kids.push(err);
+    kids.push(el('div', { class: 'actions' }, [
+      el('button', { class: current ? 'btn ghost sm' : 'btn sm', type: 'button', onclick: guard(err, async function () {
+        await openCamera();
+        paintAgain();
+      }) }, [current ? 'Take a new one' : 'Open the camera']),
+      current ? el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
+        changed(await api('POST', '/api/vetting/selfie/delete'));
+      }) }, ['Delete it']) : null
+    ]));
+    if (V.cam && V.cam.err) kids.push(el('p', { class: 'err', text: V.cam.err }));
+    return step(!!current, n, 'A live selfie', kids);
+  }
+
+  function bigFiveStep(st, n, needed) {
+    var err = errLine();
+    if (st.bigFive && !V.redoBigFive) {
+      return step(true, n, 'Twenty personality questions', [
+        el('p', { class: 'hint', text: 'Answered ' + dayText(st.bigFive.takenAt) + '. Used only to choose who you are ' +
+          'matched with among people nearby. Nobody sees your answers.' }),
+        el('div', { class: 'actions' }, [el('button', { class: 'linkish', type: 'button', onclick: function () {
+          V.redoBigFive = true; paintAgain();
+        } }, ['Answer again'])])
+      ]);
+    }
+    var kids = [el('p', { class: 'hint', text: (needed ? 'For being matched with someone new. ' : 'Only for being matched with someone new. ') +
+      'How well does each describe you as you generally are now? Your answers choose who among the people nearby ' +
+      'you are matched with. Nobody sees them, your buddy included. From the public-domain IPIP (the Mini-IPIP).' })];
+    if (!V.items) {
+      kids.push(el('p', { class: 'hint', text: 'Loading the questions…' }));
+      api('GET', '/api/vetting').then(function (r) { V.items = r.bigFiveItems; paintAgain(); },
+        function (e) { V.itemsErr = e.message; });
+      if (V.itemsErr) kids.push(el('p', { class: 'err', text: V.itemsErr }));
+      return step(false, n, 'Twenty personality questions', kids);
+    }
+    var list = el('ul', { class: 'vet-items' });
+    V.items.forEach(function (text, i) {
+      var name = 'bf-' + i;
+      list.appendChild(el('li', {}, [
+        el('fieldset', { class: 'vet-item' }, [
+          el('legend', { text: (i + 1) + '. I ' + text.charAt(0).toLowerCase() + text.slice(1) }),
+          el('div', { class: 'vet-scale' }, SCALE.map(function (lab, j) {
+            var id = name + '-' + (j + 1);
+            var r = el('input', { type: 'radio', name: name, id: id, value: String(j + 1) });
+            r.checked = V.answers[i] === j + 1;
+            r.addEventListener('change', function () { V.answers[i] = j + 1; });
+            return el('label', { for: id, class: 'vet-pt' }, [r, el('span', { text: lab })]);
+          }))
+        ])
+      ]));
+    });
+    kids.push(list);
+    kids.push(err);
+    kids.push(el('div', { class: 'actions' }, [el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+      var missing = [];
+      for (var i = 0; i < V.items.length; i++) if (!V.answers[i]) missing.push(i + 1);
+      if (missing.length) throw new Error('Still to answer: ' + missing.join(', ') + '.');
+      var st2 = await api('POST', '/api/vetting/bigfive', { answers: V.answers.slice(0, V.items.length) });
+      V.answers = [];
+      changed(st2);
+    }) }, ['Save my answers'])]));
+    return step(false, n, 'Twenty personality questions', kids);
+  }
+
+  /**
+   * The checks, as a card. `needs` is what the way the person is trying
+   * needs (from the server); everything else is shown as done or optional.
+   */
+  function panel(st, opts) {
+    opts = opts || {};
+    V.onChange = opts.onChange || null;
+    var allNeeds = {};
+    Object.keys(st.needs || {}).forEach(function (k) { st.needs[k].forEach(function (x) { allNeeds[x] = 1; }); });
+    var n = 0;
+    var steps = el('ol', { class: 'vet-steps' });
+    if (!st.email) steps.appendChild(emailStep(st, ++n));
+    steps.appendChild(linkedinStep(st, ++n));
+    steps.appendChild(selfieStep(st, ++n));
+    steps.appendChild(bigFiveStep(st, ++n, !!opts.forMatch));
+    var card = el('article', { class: 'card vet', id: 'buddy-checks' }, [
+      el('h3', { text: opts.title || 'Before a buddy' }),
+      el('p', { class: 'hint', text: 'Someone you are about to meet should be who they say they are. Everyone with ' +
+        'a buddy here has done these, friends included. Your buddy sees your LinkedIn name and photo and your ' +
+        'selfie once you are paired, and not before.' }),
+      st.paused ? el('p', { class: 'notice bad', role: 'status', text: 'Buddies are paused on this account until a ' +
+        'moderator has looked at something raised after a meeting. Who raised it is not shared.' }) : null,
+      V.msg ? el('p', { class: 'notice ' + (V.msg[0] === 'ok' ? 'ok' : V.msg[0] === 'bad' ? 'bad' : ''), role: 'status',
+        text: V.msg[1] }) : null,
+      steps,
+      el('div', { class: 'actions' }, [
+        opts.onClose ? el('button', { class: 'linkish', type: 'button', onclick: function () {
+          V.wanted = false; V.msg = null; dropCamera(); opts.onClose();
+        } }, [Object.keys(allNeeds).length ? 'Not now' : 'Done']) : null
+      ])
+    ]);
+    return card;
+  }
+
+  function want() {
+    V.wanted = true;
+    setTimeout(function () {
+      var c = document.getElementById('buddy-checks');
+      if (c && c.scrollIntoView) c.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 30);
+  }
+
+  readReturn();
+  if (V.wanted) {
+    var goSaved = function () { if (window.FYC_PLAN) window.FYC_PLAN.showTab('plan'); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', goSaved);
+    else setTimeout(goSaved, 0);
+  }
+
+  window.FYC_VETTING = {
+    panel: panel,
+    want: want,
+    wanted: function () { return V.wanted || !!(V.cam && (V.cam.stream || V.cam.shot)); },
+    busy: function () { return !!(V.cam && (V.cam.stream || V.cam.shot)); },
+    reset: function () { dropCamera(); V.wanted = false; V.msg = null; V.answers = []; V.items = null; }
+  };
+})();

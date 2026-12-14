@@ -12,6 +12,11 @@
  * place with an interest in common, a link sent to a friend, or someone you
  * have both spoken with in a circle.
  *
+ * Everyone in a pact has been vetted first (vetting.js): LinkedIn, a live
+ * selfie, and for a match the Big Five. A paired buddy sees the other's
+ * selfie and LinkedIn photo, and after the day each is asked, privately,
+ * whether anything felt off.
+ *
  * Lives on the Saved tab. Only active with a backend: app.js asks for a head
  * and a slot per card, and both come back empty without one.
  */
@@ -34,6 +39,8 @@
     drafts: Object.create(null),  // form key → what has been typed so far
     open: Object.create(null),    // which folds are open
     confirm: Object.create(null), // pact id → asked "are you sure?"
+    vetOpen: Object.create(null), // pact id → is "who they are" unfolded
+    thanked: Object.create(null), // pact id → just answered the private question
     invite: null          // { token, info?, error? } from a #buddy= link
   };
 
@@ -41,6 +48,24 @@
   var DAY = 86400000;
 
   function plan() { return window.FYC_PLAN || null; }
+  function vet() { return window.FYC_VETTING || null; }
+  function vetting() { return (B.data && B.data.vetting) || null; }
+
+  var NEED_WORDS = {
+    email: 'a confirmed email', bigfive: 'the twenty personality questions',
+    selfie: 'a live selfie', linkedin: 'LinkedIn'
+  };
+  function needText(needs) {
+    var w = needs.map(function (k) { return NEED_WORDS[k] || k; });
+    return w.length > 1 ? w.slice(0, -1).join(', ') + ' and ' + w[w.length - 1] : w[0];
+  }
+
+  /** The checks changed something (st) or only want drawing again (null). */
+  function onVetChange(st) {
+    if (st && B.data) { B.data.vetting = st; reload(); }
+    else { B.sig = ''; redraw(); }
+  }
+  function showChecks() { if (vet()) vet().want(); B.sig = ''; redraw(); }
 
   // ---------- dates ----------
   function dayText(ms) {
@@ -208,27 +233,31 @@
     }
     return true;
   }
-  function needVerified(box) {
-    if (B.data && B.data.verified) return false;
-    if (!B.data) {
-      box.appendChild(el('p', { class: B.failed ? 'err' : 'hint',
-        text: B.failed || 'Checking your buddies\u2026' }));
-      return true;
-    }
-    box.appendChild(el('p', { class: 'hint', text: 'Add and confirm an email address on the You tab first. ' +
-      'Nobody sees it; it is what keeps a buddy from being a throwaway account.' }));
-    box.appendChild(el('div', { class: 'actions' }, [
-      el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
-        if (plan()) plan().showTab('you');
-      } }, ['Go to You'])
-    ]));
+  function needLoaded(box) {
+    if (B.data && vetting()) return false;
+    box.appendChild(el('p', { class: B.failed ? 'err' : 'hint',
+      text: B.failed || 'Checking your buddies\u2026' }));
     return true;
+  }
+  function pausedLine(box) {
+    if (!vetting() || !vetting().paused) return false;
+    box.appendChild(el('p', { class: 'hint', text: 'Buddies are paused on this account until a moderator has ' +
+      'looked at something raised after a meeting. Who raised it is not shared.' }));
+    return true;
+  }
+  /** What a way of answering still needs, as a line and a button. */
+  function needsLine(needs) {
+    return el('div', { class: 'buddy-needs' }, [
+      el('p', { class: 'hint', text: 'Before a buddy this way: ' + needText(needs) + '. Once, for every pact after.' }),
+      el('div', { class: 'actions' }, [el('button', { class: 'btn sm', type: 'button', onclick: showChecks }, ['Do the checks'])])
+    ]);
   }
 
   // ---------- starting one ----------
   var WAYS = [
     { id: 'match', label: function (item) { return 'Match me with someone in ' + (item.cityName || 'my city'); },
-      hint: 'Someone in the same city, after a place with an interest in common with this one. You are paired with whoever has waited longest.',
+      hint: 'Someone in the same city, after a place with an interest in common with this one. Among those, ' +
+        'whoever answered the personality questions most like you; if that is a tie, whoever has waited longest.',
       go: 'Find me a buddy' },
     { id: 'invite', label: function () { return 'Invite a friend'; },
       hint: 'You get a link to send however you like. It works once, for a week.',
@@ -242,7 +271,8 @@
     var key = 'start:' + item.id;
     var box = el('div', { class: 'buddy-form' });
     if (needAccount(box, 'Someone to hold you to this.')) return box;
-    if (needVerified(box)) return box;
+    if (needLoaded(box)) return box;
+    if (pausedLine(box)) return box;
     if (B.data && B.data.live >= B.data.maxLive) {
       box.appendChild(el('p', { class: 'hint', text: 'You have ' + B.data.maxLive +
         ' on the go. Finish or end one first: a few you keep beat many you do not.' }));
@@ -254,13 +284,20 @@
     var who = el('div', { class: 'buddy-who' });
     var pickSlot = el('div');
     var go = el('button', { class: 'btn sm', type: 'button' }, ['']);
+    var fields = el('div');
+    var checksLink = el('button', { class: 'linkish', type: 'button', onclick: showChecks }, ['Your buddy checks']);
 
     function paintWay() {
       var w = WAYS.filter(function (x) { return x.id === way; })[0];
+      var needs = vetting().needs[way] || [];
       go.textContent = w.go;
+      go.hidden = !!needs.length;
+      fields.hidden = !!needs.length;
+      checksLink.hidden = !!needs.length;
       pickSlot.innerHTML = '';
       pickSlot.appendChild(el('p', { class: 'hint', text: w.hint }));
-      if (way === 'circle') pickSlot.appendChild(circlePicker(key));
+      if (needs.length) pickSlot.appendChild(needsLine(needs));
+      else if (way === 'circle') pickSlot.appendChild(circlePicker(key));
     }
 
     WAYS.forEach(function (w) {
@@ -293,12 +330,13 @@
 
     box.appendChild(who);
     box.appendChild(pickSlot);
-    box.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
-    box.appendChild(el('p', { class: 'hint', text: (B.data && B.data.planAsk) || '' }));
-    box.appendChild(el('p', { class: 'hint', text: 'Your buddy sees this place, the day and the plan. ' +
-      'Nothing else on your Saved list leaves this browser.' }));
+    fields.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
+    fields.appendChild(el('p', { class: 'hint', text: (B.data && B.data.planAsk) || '' }));
+    fields.appendChild(el('p', { class: 'hint', text: 'Your buddy sees this place, the day, the plan, your ' +
+      'LinkedIn name and photo and your selfie. Nothing else on your Saved list leaves this browser.' }));
+    box.appendChild(fields);
     box.appendChild(err);
-    box.appendChild(el('div', { class: 'actions' }, [go]));
+    box.appendChild(el('div', { class: 'actions' }, [go, checksLink]));
     return box;
   }
 
@@ -468,6 +506,81 @@
     ]);
   }
 
+  function hideImg(e) { e.currentTarget.hidden = true; }
+
+  /** Who the other person is: their selfie, the pose it was asked for, and
+   *  their LinkedIn name and photo, side by side. Open until looked at. */
+  function vetBlock(b) {
+    var v = b.vet;
+    if (!v) return null;
+    var base = D.apiUrl('/api/buddies/' + b.id + '/photo/');
+    var who = b.them.display;
+    var pics = el('div', { class: 'buddy-vet-pics' }, [
+      v.selfie ? el('figure', {}, [
+        el('img', { src: base + 'selfie?v=' + v.selfie.takenAt, alt: who + '\u2019s selfie', onerror: hideImg }),
+        el('figcaption', { text: 'Selfie, asked to: ' + v.selfie.pose.toLowerCase() })
+      ]) : el('p', { class: 'hint', text: 'No selfie to show.' }),
+      v.linkedin && v.linkedin.photo ? el('figure', {}, [
+        el('img', { src: base + 'linkedin?v=' + v.linkedin.linkedAt, alt: who + '\u2019s LinkedIn photo', onerror: hideImg }),
+        el('figcaption', { text: 'LinkedIn: ' + v.linkedin.name })
+      ]) : el('p', { class: 'hint', text: v.linkedin ? 'LinkedIn: ' + v.linkedin.name + ' (no photo there)'
+        : 'No LinkedIn linked.' })
+    ]);
+    var open = B.vetOpen[b.id] !== undefined ? B.vetOpen[b.id] : b.mine && b.mine.stage === 'before';
+    return el('details', { class: 'buddy-vet', open: open, ontoggle: function (e) {
+      B.vetOpen[b.id] = e.currentTarget.open;
+    } }, [
+      el('summary', { text: 'Who ' + who + ' is' }),
+      pics,
+      el('p', { class: 'hint', text: 'The same person, doing what they were asked? If something does not fit, ' +
+        'you can step back without saying why, and after the day tell a moderator privately.' })
+    ]);
+  }
+
+  /** Did anything feel off? Asked once, after the day; only moderators see it. */
+  function checkBox(b) {
+    if (B.thanked[b.id]) {
+      return el('p', { class: 'hint', role: 'status', text: 'Thank you. That stays between you and the moderators.' });
+    }
+    if (!b.check || b.check.answered || !b.them) return null;
+    var key = 'chk:' + b.id;
+    var err = errLine();
+    var who = b.them.display;
+    function answer(off, note) {
+      return guard(err, async function () {
+        await api('POST', '/api/buddies/' + b.id + '/check', { off: off, note: note ? note.value : '' });
+        delete B.drafts[key];
+        B.thanked[b.id] = true;
+        await reload();
+      });
+    }
+    var kids = [el('p', { class: 'hint', text: 'Private, after the day: did anything about ' + who +
+      ' feel off? Only a moderator sees your answer; ' + who + ' never does. Two people saying so pauses ' +
+      'their buddies until a moderator has looked.' })];
+    if (draft(key, 'off', '') === 'yes') {
+      var note = keep(key, 'note', el('textarea', { rows: '3', maxlength: '1000',
+        placeholder: 'What happened, if you want to say (optional)' }));
+      note.value = draft(key, 'note', '');
+      kids.push(el('label', { class: 'field' }, [el('span', { text: 'For the moderator' }), note]));
+      kids.push(err);
+      kids.push(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: answer(true, note) }, ['Send to a moderator']),
+        el('button', { class: 'linkish', type: 'button', onclick: function () {
+          B.drafts[key].off = ''; B.sig = ''; redraw();
+        } }, ['Back'])
+      ]));
+    } else {
+      kids.push(err);
+      kids.push(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: answer(false) }, ['No, it was fine']),
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+          (B.drafts[key] = B.drafts[key] || {}).off = 'yes'; B.sig = ''; redraw();
+        } }, ['Something felt off'])
+      ]));
+    }
+    return el('div', { class: 'planbox buddy-check' }, kids);
+  }
+
   function interestText(ids) {
     return (ids || []).slice(0, 2).map(function (id) { return label(id).toLowerCase(); }).join(' or ');
   }
@@ -491,6 +604,7 @@
         sideBlock(b.mine, 'You:', true),
         b.theirs ? sideBlock(b.theirs, b.them.display + ':', false) : null
       ]));
+      kids.push(vetBlock(b));
       if (b.bothWent) {
         kids.push(el('p', { class: 'buddy-done', text: 'You both went. That is what this was for. ' +
           'End it when you are ready, or keep it here.' }));
@@ -499,6 +613,7 @@
       } else if (b.mine.stage !== 'went') {
         kids.push(checkInBox(b));
       }
+      kids.push(checkBox(b));
       kids.push(el('div', { class: 'actions' }, [
         el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
           if (window.FYC_SHOW) window.FYC_SHOW('messages');
@@ -511,8 +626,10 @@
         : b.status === 'lapsed' ? (b.via === 'invite' ? 'Nobody used the link before it ran out.'
           : b.via === 'circle' ? (b.them ? b.them.display : 'They') + ' did not answer within a week.'
           : 'Nobody nearby was looking before your day.')
+        : b.endedByMe ? 'You stepped back from this.'
         : (b.them ? b.them.display : 'Your buddy') + ' stepped back from this.';
       kids.push(el('p', { class: 'hint', text: why + ' You can start again below.' }));
+      kids.push(checkBox(b));
     }
     return kids;
   }
@@ -621,6 +738,15 @@
         'Once your days have gone, you each say whether you went. That is all it is.' })
     ]);
     if (needAccount(card, 'To answer ' + i.from + '.', true)) return card;
+    if (needLoaded(card) || pausedLine(card)) return card;
+    if (vetting().needs.join.length) {
+      card.appendChild(el('p', { class: 'hint', text: 'First, ' + needText(vetting().needs.join) +
+        ', just below. ' + i.from + ' has done the same. Then answer here.' }));
+      card.appendChild(el('div', { class: 'actions' }, [
+        el('button', { class: 'linkish', type: 'button', onclick: function () { dropInvite(); redraw(); } }, ['Not now'])
+      ]));
+      return card;
+    }
     card.appendChild(answerForm('invite', i.place, async function (side) {
       side.token = inv.token;
       await api('POST', '/api/buddies/join', side);
@@ -635,12 +761,14 @@
 
   function askCard(b) {
     var err = errLine();
+    var needs = (vetting() && vetting().needs.accept) || [];
     return el('article', { class: 'card buddy-ask' }, [
       el('h3', { text: b.them.display + ' asked you to be their buddy' }),
       el('p', { class: 'where', text: (b.circleName ? 'From ' + b.circleName + '. ' : '') +
         'They are going to ' + b.theirs.orgName + ' by ' + dayText(b.theirs.due) + '.' }),
       b.theirs.plan ? el('p', { class: 'hint plan', text: '“' + b.theirs.plan + '”' }) : null,
-      answerForm('ask:' + b.id, b.theirs, async function (side) {
+      needs.length ? el('p', { class: 'hint', text: 'To say yes: ' + needText(needs) + ', just below. ' +
+        b.them.display + ' has done the same.' }) : answerForm('ask:' + b.id, b.theirs, async function (side) {
         await api('POST', '/api/buddies/' + b.id + '/accept', side);
         await reload();
       }, 'Yes, and that is mine'),
@@ -661,7 +789,21 @@
     if (!B.user) return;
     load(false);
     var list = (B.data && B.data.buddies) || [];
-    list.filter(function (b) { return b.asksMe; }).forEach(function (b) { host.appendChild(askCard(b)); });
+    var asks = list.filter(function (b) { return b.asksMe; });
+    asks.forEach(function (b) { host.appendChild(askCard(b)); });
+
+    // The checks, once, here: asked for, or needed to answer what is waiting.
+    var st = vetting();
+    if (st && vet()) {
+      var waiting = (B.invite && B.invite.info && st.needs.join.length) ||
+        (asks.length && st.needs.accept.length);
+      if (vet().wanted() || waiting) {
+        host.appendChild(vet().panel(st, {
+          onChange: onVetChange,
+          onClose: waiting ? null : function () { B.sig = ''; redraw(); }
+        }));
+      }
+    }
 
     // A pact on a place that is not on this list — removed since, or joined
     // from a link with a place this browser never saved — still needs a card.
@@ -693,7 +835,8 @@
     B.user = state.user;
     if (!B.user || (B.user.id !== was)) {
       B.data = null; B.sig = ''; B.cands = null; B.links = Object.create(null); B.failed = null;
-      B.drafts = Object.create(null); B.loadedAt = 0;
+      B.drafts = Object.create(null); B.loadedAt = 0; B.thanked = Object.create(null);
+      if (vet() && was) vet().reset();
     }
     if (B.user) load(true);
     else redraw();

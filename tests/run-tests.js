@@ -580,7 +580,7 @@ group('front-end wiring', function () {
    'src/data/city-sandiego.js', 'src/data/city-denver.js', 'src/data/city-portland.js',
    'src/data/city-minneapolis.js', 'src/data/universal.js',
    'src/preferences.js', 'src/intake.js', 'src/match.js', 'src/art.js', 'src/app.js',
-   'src/social.js', 'src/circles.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
+   'src/social.js', 'src/circles.js', 'src/vetting.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
     ok(html.indexOf(f) !== -1, 'index.html loads ' + f);
     ok(fs.existsSync(path.join(root, f)), f + ' exists on disk');
   });
@@ -2645,7 +2645,7 @@ group('eight more, and where each of them was', function () {
   ok(/verifyPassword\(String\(body\.password \|\| ''\), u\.salt, u\.pass\)[\s\S]{0,120}That password does not match/.test(srv),
      'which takes the password, not just the cookie');
   ok(/exportOf\(userId\)/.test(read('server/db.js')), 'the export is one query set, in one place');
-  ok(/deleteUser\(userId\)/.test(read('server/db.js')), 'and so is the deletion');
+  ok(/deleteUser\(userId[,)]/.test(read('server/db.js')), 'and so is the deletion');
   ok(soc.indexOf("['Download everything']") !== -1, 'the You tab offers the download');
   ok(soc.indexOf("['Delete my account']") !== -1, 'and the ending');
   ok(privacy.indexOf('Download everything') !== -1 && privacy.indexOf('Delete my account') !== -1,
@@ -3235,6 +3235,57 @@ group('accountability buddies (2026-12-13)', function () {
      'a side needs the same if-then plan a meetup yes does');
   ok(/Harkin et al\. \(2016\)/.test(server) && /Wing & Jeffery \(1999\)/.test(server),
      'and the reasons are cited where the rules are');
+});
+
+group('vetting a buddy (2026-12-14)', function () {
+  var fs = require('fs');
+  var rd = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var vetting = rd('src/vetting.js'), buddies = rd('src/buddies.js');
+  var html = rd('index.html'), sw = rd('sw.js'), css = rd('assets/styles.css');
+  var server = rd('server/app.js'), mac = rd('mac/Sources/main.swift'), build = rd('mac/build.sh');
+  var code = function (src) { return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); };
+
+  ok(html.indexOf('<script src="src/vetting.js"></script>') !== -1 &&
+     html.indexOf('<script src="src/vetting.js"></script>') < html.indexOf('<script src="src/buddies.js"></script>'),
+     'vetting.js loads before buddies.js, which draws it');
+  ok(sw.indexOf("'src/vetting.js'") !== -1, 'and is in the offline copy');
+
+  // A selfie is taken live: the camera, never a file picker or a paste.
+  ok(/getUserMedia\(/.test(vetting), 'the selfie comes from the camera');
+  ok(!/type: 'file'|type="file"|FileReader|clipboardData/.test(code(vetting)), 'and there is no way to upload one');
+  ok(/api\('POST', '\/api\/vetting\/pose'\)/.test(vetting), 'with a pose asked of the server first');
+  ok(/getTracks\(\)\.forEach\(function \(t\) \{ t\.stop\(\); \}\)/.test(vetting) && /visibilitychange/.test(vetting),
+     'and the camera is switched off when it is not on screen');
+  ok(/if \(V\.cam !== c\) \{ stream\.getTracks\(\)/.test(vetting),
+     'including a stream that arrives after the camera was cancelled (found by review)');
+  ok(/c\.pose = null;/.test(vetting) && /POSE_MS/.test(vetting), 'and a pose past its ten minutes is asked for again');
+  ok(/camera=\(self\)/.test(server), 'the page is allowed the camera, on its own origin only');
+
+  // Nothing typed by anybody becomes markup.
+  ok(!/innerHTML\s*=(?!\s*'')/.test(code(vetting)) && !/innerHTML\s*\+=/.test(code(vetting)),
+     'innerHTML is only ever cleared, never written');
+
+  // What a buddy is shown, and what nobody is.
+  ok(/'\/api\/buddies\/' \+ b\.id \+ '\/photo\/'/.test(buddies), 'a buddy sees photos through the pact');
+  ok(!/scores/.test(code(buddies)), 'and nothing of anyone’s Big Five');
+  ok(/Only a moderator sees your answer/.test(buddies), 'the question after the day says who reads it');
+  ok(!/streak|points|score/i.test(code(vetting).replace(/scores?:/g, '')), 'no scores said to anyone');
+
+  // The rules, and where they come from.
+  ok(/selfieFreshDays: 30/.test(server) && /concernPause: 2/.test(server) && /poseMinutes: 10/.test(server),
+     'a selfie lasts a month to start with, a pose ten minutes, two concerns pause');
+  ok(/Mini-IPIP/.test(server) && /public domain/.test(server) && /ipip\.ori\.org/.test(server),
+     'the twenty questions are the public-domain Mini-IPIP, cited');
+  ok(/does not verify identity|does not\s+verify identity/.test(server.replace(/\s+/g, ' ')),
+     'LinkedIn’s own warning is kept beside the code that uses it');
+  ok(/SameSite=Lax/.test(server) && /li_flow/.test(server), 'the sign-in round trip has a cookie of its own');
+  ok(/aes-256-gcm/.test(server), 'photos of faces are encrypted at rest');
+
+  // The Mac app can take the selfie and reach LinkedIn.
+  ok(/NSCameraUsageDescription/.test(build), 'the Mac app says why it wants the camera');
+  ok(/requestMediaCapturePermissionFor/.test(mac), 'and grants it to its own pages only');
+  ok(/linkedin\.com/.test(mac), 'and lets LinkedIn’s sign-in open inside the window');
+  ok(/\.vet-video \{ transform: scaleX\(-1\); \}/.test(css), 'the camera preview is mirrored, like a mirror');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
