@@ -1986,6 +1986,7 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .32); }
 .way-pin { background: var(--g-grow-ink); }
 .way-link { background: var(--g-give-ink); }
 .way-people { background: var(--g-belong-ink); }
+.way-home { background: var(--g-move-ink); }
 .sheet .row2 { display: grid; grid-template-columns: 1fr; gap: 0; }
 .sheet .field { margin: 0 0 var(--s2); }
 .trust { margin: var(--s2) 2px var(--s3); font-size: var(--t-small); color: var(--ink-faint); line-height: 1.4; }
@@ -2046,6 +2047,19 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .32); }
 .pact-more[open] > summary { margin-bottom: var(--s3); }
 .card.hero .planbox { background: var(--bg); border: 0; border-radius: 12px; margin-bottom: var(--s3); }
 .card.hero .buddy-done { margin: 0 0 var(--s3); }
+
+/* A first triage (2026-12-15): why this first, under the place's name, and
+   the first week's basics as a grouped list of ticks under everything. */
+.hero-why { margin: calc(var(--s2) - var(--s4)) 0 var(--s4); font-size: var(--t-meta); color: var(--ink-soft); line-height: 1.45; }
+.list-head-row { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin: var(--s5) var(--s4) var(--s2); }
+.list-head-row .list-head { margin: 0; }
+ul.list { list-style: none; margin: 0; padding: 0; }
+.fw-row { cursor: default; }
+.fw-row:hover { background: none; }
+.fw-row input { width: 20px; height: 20px; margin: 0 var(--s1) 0 3px; accent-color: var(--accent); flex: none; }
+.fw-row a { color: var(--ink); text-decoration: none; }
+.fw-row a:hover { color: var(--accent-ink); }
+.fw-row.done a { color: var(--ink-faint); }
 
 @media print {
   /* Dark mode must not follow the page onto paper. */

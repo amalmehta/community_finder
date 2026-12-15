@@ -110,11 +110,26 @@ right-click → Open the first time.
 
 ### Finding somewhere to go
 
-Three questions: where you are, what sounds good on a free afternoon (up to
-three tiles), and when you are usually free. Three dots show where you are.
-Then you land on **Up next**, with one place to start: its first step, its
-day, **Go with a buddy** and **Go on my own** (or just **Save it** when no
-server is behind the app), and three more like it.
+Four questions: where you are, how long you have been there (not moved yet,
+under a month, a few months, over six months), which of these is you (you do
+not know anyone there yet, moved for work, here to study, from another
+country, with a partner or kids — any, or none), and what you miss doing or
+want to start (up to three tiles). Four dots show where you are. Then you land
+on **Up next**, with one place to start: its first step, its day, a line on
+why this one first when you are new, **Go with a buddy** and **Go on my own**
+(or just **Save it** when no server is behind the app), and three more like
+it.
+
+Being new tips the choice towards places that are free, one-off, easy to walk
+into alone and full of other newcomers — never past what you said you miss.
+From another country adds language exchanges; with kids, family-friendly
+places. In your first six months, and in one of the thirteen hand-picked
+cities (all in the US), Up next also ends with **Your first week**: forwarding
+your mail, a library card, your state ID or driver's license, registering to
+vote, and health cover — plus the settling-in guide and a Social Security
+number from abroad, and the school finder with kids. Each line is a government
+page. Tick them as you go (the ticks stay in your browser, and nothing counts
+them), or **Hide** the list.
 
 **Tune my suggestions**, on You, asks the rest. Each of those decides what
 comes next, so two people answering differently see different forms. A full
@@ -175,8 +190,24 @@ the checks below, once, before they are paired.
 - **Go with a buddy**, on the card at the top of Up next or on a saved place,
   opens **Who comes with you?**: **Someone nearby** (someone in the place's
   city after something with an interest in common), **A friend** (you send a
-  link), or **Someone from a circle** you have both spoken in. Then a day
-  (within three months) and how you will get there, and **Find my buddy**.
+  link), **Someone from a circle** you have both spoken in, or **A local who
+  knows the city** (below). Then a day (within three months) and how you will
+  get there, and **Find my buddy**.
+- **A local who knows the city** is someone who has lived there a year or
+  more and offered to welcome people new to it. In your first months it is
+  the way the sheet opens on, when someone is free; when nobody is, it says
+  so. The ask goes to one local, picked by the server (most interests in
+  common with the place, then whoever has fewest on the go), and you see who
+  only once they say yes. They see you, your place and your plan. A no or a
+  week without an answer just says the local could not this time; asking
+  again goes to someone else.
+- **Welcome a newcomer**, on You, is how you offer. Tick that you have lived
+  in your city a year or more — nobody can check that, so it rests on your
+  word — after the same checks as every buddy, which can be checked. At most
+  two newcomers at a time, each yours to say yes or no to. **Stop offering**
+  takes you out at once; anyone already going with you keeps you. Changing
+  your city to somewhere else stops it too. If your selfie ages out, the card
+  says nobody new is sent to you until you take another.
 - A match starts at once. If you have not done the checks, the waiting card
   asks for them, and says whether someone nearby is looking too; finish them
   and you are paired on the spot if someone fits. A friend or a circle sees

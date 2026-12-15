@@ -35,9 +35,42 @@
       placeholder: 'e.g. Oakland, or Brooklyn, or Boise'
     },
 
+    // ---------------- a first triage (2026-12-15) ----------------
+    // Someone new to a city needs a different first step from someone who
+    // has lived there for years: something free, one-off and easy to walk
+    // into alone, among other people who are new too. These two say which.
+    // They add no interests of their own beyond the two a situation brings
+    // (languages from abroad, other parents with kids), so what someone
+    // picks still leads; the pull towards newcomer-friendly, easy places is
+    // a bounded bonus in match.js, read from profile.newcomer. Up next reads
+    // it too, to say why it picked what it picked, and for the first week
+    // and a local who knows the city.
+    {
+      id: 'arrived', kind: 'one', base: 93,
+      prompt: 'How long have you been there?',
+      options: [
+        pick('notyet', 'Not moved yet', { commitment: 'one-off' }),
+        pick('month', 'Under a month', { commitment: 'one-off' }),
+        pick('months', 'A few months', { commitment: 'weekly' }),
+        pick('settled', 'Over six months', {})
+      ]
+    },
+    {
+      id: 'who', kind: 'many', base: 92,
+      prompt: 'Which of these is you?',
+      hint: 'Pick any. It changes where you start.',
+      options: [
+        pick('alone', 'I do not know anyone there yet', {}),
+        pick('work', 'Moved for work', { when: ['weekday-eve', 'weekend'] }),
+        pick('study', 'Here to study', { budget: 1 }),
+        pick('abroad', 'From another country', i({ language: 1 })),
+        pick('family', 'With a partner or kids', i({ parents: 1 }))
+      ]
+    },
+
     {
       id: 'pull', kind: 'many', max: 3, base: 95,
-      prompt: 'What sounds good on a free afternoon?',
+      prompt: 'What do you miss doing, or want to start?',
       hint: 'Pick up to three. You can change these later.',
       // Each group also seeds its two most representative interests, lightly.
       // Without this, answering only this question and pressing "enough" gives
@@ -251,6 +284,8 @@
     // ---------------- Belong ----------------
     {
       id: 'belong-new', kind: 'one', base: 62, group: 'belong',
+      // Asked already, more finely, by the start.
+      when: function (s) { return s.answers.arrived === undefined; },
       prompt: 'How new are you here?',
       options: [
         pick('very', 'Just arrived', i({ newcomer: 3, social: 2 })),
@@ -504,6 +539,12 @@
       budget: state.dims.budget,
       when: state.dims.when.slice(),
       goals: state.dims.goals.slice(),
+      // Where they are in a move, and which newcomer they are: read by
+      // triage.js for the line on why, the first week and the welcomer.
+      newcomer: {
+        arrived: typeof state.answers.arrived === 'string' ? state.answers.arrived : null,
+        who: Array.isArray(state.answers.who) ? state.answers.who.slice() : []
+      },
       name: '',
       viaIntake: true
     };
@@ -539,12 +580,14 @@
     back: back,
     byId: byId,
     /**
-     * The start (One outing, 2026-12-15): three questions, always these, in
-     * this order — where, what, when — and then a suggestion, not a list.
-     * The other seventeen are still here, asked only when someone chooses
-     * "Tune my suggestions" (state.tuning), and adapt as they always did.
+     * The start: four questions, always these, in this order — where, how
+     * long, which newcomer, what you miss — and then one first step, not a
+     * list. It was three (One outing, 2026-12-15) with "when" third; the
+     * newcomer triage took its place, and "when" moved to tuning. The rest
+     * are still here, asked only when someone chooses "Tune my suggestions"
+     * (state.tuning), and adapt as they always did.
      */
-    QUICK: ['city', 'pull', 'when'],
+    QUICK: ['city', 'arrived', 'who', 'pull'],
     quickNext: function (state) {
       for (var k = 0; k < intake.QUICK.length; k++) {
         if (state.asked.indexOf(intake.QUICK[k]) === -1) return byId(intake.QUICK[k]);

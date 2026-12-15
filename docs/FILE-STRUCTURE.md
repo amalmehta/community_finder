@@ -13,8 +13,8 @@ and **nothing is built** — what is in the repository is what runs.
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `index.html` | 212 | The whole frame: the app bar (a sidebar from 721px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 2098 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 721px. The dark values are declared once as `--d-*` and assigned twice. |
+| `index.html` | 213 | The whole frame: the app bar (a sidebar from 721px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 25 `<script>` tags. The only HTML the app has. |
+| `assets/styles.css` | 2112 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 721px. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -31,7 +31,7 @@ rsvg-convert -w 180 -h 180 assets/icon.svg -o assets/apple-touch-icon.png
 rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 ```
 | `site.webmanifest` | — | Installability: name, icons, theme colours, and the Home / You shortcuts. |
-| `sw.js` | 309 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
+| `sw.js` | 310 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
 | `privacy.html` | — | What is stored, where, who can see it, and how to take it with you or end it. |
 | `terms.html` | — | The terms. |
 | `robots.txt` | — | The finder is indexable; anything to do with accounts is not. |
@@ -44,15 +44,16 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/data/core.js` | 347 | The interest taxonomy (32 interests, 6 groups), the city registry, the location matcher, and the circle prompt sets. Everything else reads from here. |
 | `src/data/city-*.js` | 207–694 | Thirteen hand-curated metros, 305 listings. Each registers itself with `FYC.addCity`. The tests and the link checker read the directory, so a new file is picked up automatically. |
 | `src/data/universal.js` | 564 | 27 recipes that build real deep links into national directories for any uncurated city, in the same shape a curated listing has. |
-| `src/intake.js` | 612 | The form: the three-question start (`QUICK`), then ~37 adaptive questions for tuning, a priority function, and an honest progress total. Pure, so it tests in Node. |
-| `src/match.js` | 273 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
+| `src/intake.js` | 655 | The form: the four-question start (`QUICK`: city, how long, which newcomer, what you miss), then ~37 adaptive questions for tuning, a priority function, and an honest progress total. Pure, so it tests in Node. |
+| `src/match.js` | 296 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
+| `src/triage.js` | 124 | A first triage for someone new to a city: the line on why this place first, the first-week list of official pages and who gets which, and whether someone is new enough for either. Pure functions, tested in Node. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
-| `src/app.js` | 1910 | The finder's screens: the three-question start and tuning, Explore's list and detail pane, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
+| `src/app.js` | 1962 | The finder's screens: the four-question start and tuning, Explore's list and detail pane, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
-| `src/social.js` | 1066 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
+| `src/social.js` | 1069 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
 | `src/circles.js` | 1550 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
-| `src/buddies.js` | 1118 | Accountability buddies, drawn onto Up next as a hero card per pact with a line on why you two: the "Who comes with you?" sheet for starting one three ways, the checks asked for while a match waits, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
+| `src/buddies.js` | 1256 | Accountability buddies, drawn onto Up next as a hero card per pact with a line on why you two: the "Who comes with you?" sheet for starting one three ways, the checks asked for while a match waits, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
 | `src/vetting.js` | 410 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions (optional) in four parts. Drawn once at the top of Up next. |
 
 ### Which file to open
@@ -62,6 +63,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | A listing, or add a city | `src/data/city-*.js` |
 | What the form asks, or in what order | `src/intake.js` |
 | How results are ranked | `src/match.js` |
+| What a newcomer is told, or the first-week links | `src/triage.js` |
 | What a result card says | `src/app.js` (`detailPane`, `factLine`) |
 | A national directory route | `src/data/universal.js` |
 | Anything about how it looks | `assets/styles.css` |
@@ -75,8 +77,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `server/app.js` | 2829 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
-| `server/db.js` | 1715 | The schema and every query, on `node:sqlite`. Prepared statements, `tx()` for atomic writes, the export and the account deletion. |
+| `server/app.js` | 2937 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
+| `server/db.js` | 1746 | The schema and every query, on `node:sqlite`. Prepared statements, `tx()` for atomic writes, the export and the account deletion. |
 | `server/mail.js` | 116 | Verification mail. The default transport writes to `server/data/outbox/`; `resend` sends through Resend's HTTP API. |
 | `server/preflight.js` | 124 | The production settings: what the server takes from the environment (`serverOptions`), and the check run at startup under `SECURE=1` and by `npm run preflight`. |
 | `server/README.md` | — | The API, the safety rules, and how to change the limits. |
@@ -86,8 +88,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `tests/run-tests.js` | 3560 | ~9,700 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
-| `tests/run-server-tests.js` | 2924 | ~750 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
+| `tests/run-tests.js` | 3646 | ~9,800 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-server-tests.js` | 3043 | ~800 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs
 

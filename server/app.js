@@ -14,6 +14,20 @@ const ROOT = path.join(__dirname, '..');
 // The interest taxonomy is shared with the front end, so signup can't invent ids.
 require(path.join(ROOT, 'src/data/core.js'));
 const INTERESTS = globalThis.FYC.INTERESTS;
+// And the curated cities, so a city typed on a profile ("Oakland", "SF")
+// and a place's city ("San Francisco Bay Area") can be seen to be one.
+fs.readdirSync(path.join(ROOT, 'src/data')).filter((f) => /^city-.+\.js$/.test(f)).sort()
+  .forEach((f) => require(path.join(ROOT, 'src/data', f)));
+
+/** What two people mean by the same city: the curated city it falls in, or
+ *  else the words before a comma, without case or a leading "the". */
+function cityKey(x) {
+  const s = String(x || '').trim();
+  if (!s) return '';
+  const c = globalThis.FYC.findCity(s);
+  if (c) return 'c:' + c.id;
+  return s.split(',')[0].trim().toLowerCase().replace(/^the\s+/, '').replace(/\s+/g, ' ');
+}
 
 const SESSION_TTL = 30 * 24 * 3600 * 1000;   // 30 days
 const VERIFY_TTL = 24 * 3600 * 1000;         // 24 hours
@@ -247,9 +261,13 @@ const BUDDY = {
   graceDays: 1,        // a match request waits until a day past its own date
   maxAheadDays: 90,    // further out than this is a wish, not a first step
   noteMax: 280,
-  planMax: 280
+  planMax: 280,
+  maxWelcomes: 2       // newcomers one local welcomer is asked by or going with at once
 };
-const BUDDY_VIA = ['match', 'invite', 'circle'];
+// 'local' (2026-12-15): a newcomer asks a vetted local who offered to
+// welcome people new to the city. It is a circle ask in shape — status
+// 'asked', theirs to answer — except that the server picks who.
+const BUDDY_VIA = ['match', 'invite', 'circle', 'local'];
 
 // Vetting a buddy. Someone you are about to meet should be who they say they
 // are, so every pact asks for two things of everyone in it:
@@ -592,6 +610,7 @@ function cleanInterests(list) {
 const publicUser = (u, store) => ({
   id: u.id, username: u.username, display: u.display, city: u.city, bio: u.bio,
   discoverable: !!u.discoverable, createdAt: u.created_at,
+  welcomer: !!u.welcomer,
   email: u.email || '', emailVerified: !!u.email_verified,
   openToDirect: !!u.open_to_direct,
   interests: store.interestsOf(u.id).map((r) => ({ id: r.interest, visible: !!r.visible }))
@@ -606,6 +625,7 @@ const DEFAULT_LIMITS = {
   loginsPerIpPer15Min: 10,
   requestsPerDayNewAccount: 3,
   requestsPerDay: 10,
+  localChecksPerHour: 30,
   requestsPerHour: 3,
   messagesPerHour: 60,
   reportsPerDay: 10,
@@ -787,6 +807,23 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
     const body = await readJson(req);
+    // Offering to welcome newcomers. Asked for before anything else is
+    // changed, so a refusal leaves the profile as it was. A year or more is
+    // the person's word: nothing here can check how long someone has lived
+    // somewhere, and the guide says so. What can be checked is checked: the
+    // same LinkedIn and selfie as anyone a stranger meets, and a city.
+    // A move ends the offer: a year in the old city says nothing about the
+    // new one, and a blank city leaves nowhere for newcomers to find you.
+    const nextCity = body.city === undefined ? u.city : String(body.city || '').slice(0, 60);
+    const moved = cityKey(nextCity) !== cityKey(u.city);
+    if (body.welcomer === true && (!u.welcomer || moved)) {
+      if (body.yearHere !== true) return fail(res, 400, 'Say that you have lived there a year or more.');
+      if (!cityKey(nextCity)) return fail(res, 400, 'Add your city first: it is where newcomers find you.');
+      if (vetBlocks(res, u, 'welcome')) return;
+      store.setWelcomer(u.id, true);
+    } else if (body.welcomer === false || (u.welcomer && moved)) {
+      store.setWelcomer(u.id, false);
+    }
     // A PATCH says what to change. openToDirect and interests were already
     // guarded; city and bio were not, so `PATCH {"discoverable":true}` blanked
     // both — and since trustOf asks for a city and a 40-character bio, that one
@@ -1866,7 +1903,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       paused: paused(u.id),
       needs: {}
     };
-    ['match', 'invite', 'circle', 'join', 'accept'].forEach((via) => {
+    ['match', 'invite', 'circle', 'local', 'welcome', 'join', 'accept'].forEach((via) => {
       const out = [];
       // A friend answering your link has never needed a confirmed email:
       // you vouched for them by sending it. Everything else, everyone does.
@@ -2277,6 +2314,28 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       .map((x) => x.w);
   }
 
+  /**
+   * The local welcomer a newcomer's ask goes to: someone offering in that
+   * city, checked, free to be paired with this person, and with room — at
+   * most BUDDY.maxWelcomes newcomers at once and their own cap on pacts.
+   * Most interests in common with the place first, then whoever has fewest
+   * welcomes going, then whoever has offered longest. Never shown as a list:
+   * the newcomer learns who once that person says yes.
+   */
+  function welcomerFor(u, city, interests) {
+    const where = cityKey(city);
+    if (!where) return null;
+    const want = new Set(interests);
+    // The cheap tests first, from the one query; the ones that cost a few
+    // queries each only for the few left in this city with room.
+    return store.welcomers(u.id)
+      .filter((w) => w.open_welcomes < BUDDY.maxWelcomes && cityKey(w.city) === where)
+      .filter((w) => vetted(w.id) && pairable(u, w) && store.liveBuddies(w.id) < BUDDY.maxLive)
+      .map((w) => ({ w, shared: store.interestsOf(w.id).filter((r) => want.has(r.interest)).length }))
+      .sort((x, y) => (y.shared - x.shared) || (x.w.open_welcomes - y.w.open_welcomes))
+      .map((x) => x.w)[0] || null;
+  }
+
   /** Once someone's checks are done, pair any match of theirs that was
    *  waiting on them. Their waiting pact folds into the other person's, the
    *  same shape a match found at the moment of asking has. */
@@ -2303,7 +2362,11 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const mine = sides.filter((s) => s.user_id === me.id)[0];
     const theirs = sides.filter((s) => s.user_id !== me.id)[0];
     const otherId = b.a_id === me.id ? b.b_id : b.a_id;
-    const other = otherId ? store.userById(otherId) : null;
+    // A welcomer is picked by the server, so who it is stays theirs to
+    // share: the newcomer learns the name once they say yes, and never
+    // learns who said no or let it lapse.
+    const hidden = b.via === 'local' && b.a_id === me.id && !b.paired_at;
+    const other = otherId && !hidden ? store.userById(otherId) : null;
     const circle = b.circle_id ? store.circleById(b.circle_id) : null;
     const asksMe = b.status === 'asked' && b.b_id === me.id;
     const m = sideView(mine), t = sideView(theirs);
@@ -2363,8 +2426,32 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       verified: !!u.email_verified,
       vetting: vetStatus(u),
       live: store.liveBuddies(u.id), maxLive: BUDDY.maxLive,
+      // `findable`: whether an ask could reach them today. Offering stays on
+      // when a selfie ages out, but nobody unchecked is sent a newcomer, and
+      // the card has to say so rather than go quiet.
+      welcomer: {
+        on: !!u.welcomer, since: u.welcomer || null, open: store.openWelcomes(u.id), max: BUDDY.maxWelcomes,
+        city: u.city || '', findable: !!u.welcomer && !!cityKey(u.city) && vetted(u.id)
+      },
       planAsk: PLAN_ASK, planMin: INTENTION.minChars
     });
+  });
+
+  /** Whether anyone could welcome this person in a city right now: yes or
+   *  no, never how many or who. Asked by the sheet, to say so before the
+   *  newcomer writes a plan for an ask that would go nowhere. */
+  route('GET', /^\/api\/buddies\/local$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const city = norm(new URL(req.url, 'http://x').searchParams.get('city'));
+    if (!city || !u.email_verified) return send(res, 200, { free: false });
+    // A sheet asks once per city per visit. More than that is someone
+    // probing towns for whether a welcomer lives there.
+    if (store.countSince('u:' + u.id, 'localcheck', HOUR) >= L.localChecksPerHour) {
+      return fail(res, 429, 'That is a lot of cities in an hour. Try again later.');
+    }
+    store.note('u:' + u.id, 'localcheck');
+    send(res, 200, { free: !!welcomerFor(u, city, []) });
   });
 
   route('GET', /^\/api\/buddies\/candidates$/, async (req, res) => {
@@ -2424,6 +2511,27 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       store.addBuddySide(id, u.id, side);
       store.note('u:' + u.id, 'buddy');
       return send(res, 201, { id, status: 'invited', token });
+    }
+
+    if (via === 'local') {
+      const city = norm(side.cityName);
+      if (!city) return fail(res, 400, 'This place has no city to find a local in. Invite a friend instead.');
+      if (store.countSince('u:' + u.id, 'request', DAY) >= L.requestsPerDay) {
+        return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
+      }
+      const w = welcomerFor(u, city, side.interests);
+      if (!w) {
+        return send(res, 409, { error: 'Nobody is free to welcome someone in ' + side.cityName +
+          ' right now. Someone nearby who is looking too, or a friend, works as well.', noLocal: true });
+      }
+      const id = store.createBuddy({
+        via, status: 'asked', aId: u.id, bId: w.id, city, interests: side.interests,
+        expiresAt: Date.now() + BUDDY.inviteDays * DAY
+      });
+      store.addBuddySide(id, u.id, side);
+      store.note('u:' + u.id, 'buddy');
+      store.note('u:' + u.id, 'request');
+      return send(res, 201, { id, status: 'asked' });
     }
 
     // via === 'circle'

@@ -2687,6 +2687,125 @@ async function vet(call, name, answers) {
     ok(store.buddySides(after[0].id).length === 2, 'one pact, two sides');
   });
 
+  await group('a local welcomer: offered on You, asked from the sheet (2026-12-15)', async () => {
+    const mk = async (name, city) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: city || 'Tulsa' });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const soon = Date.now() + 4 * 86400000;
+    const side = (orgId, interests, city) => ({ orgId, orgName: 'Place ' + orgId, cityName: city || 'Tulsa', interests,
+      due: soon, plan: 'Saturday 10am, walking over after a late breakfast.' });
+
+    // Offering: your word on the year, and the same checks as any buddy.
+    const wen = await mk('owen');
+    let r = await wen('PATCH', '/api/me', { welcomer: true });
+    eq(r.status, 400, 'offering needs you to say you have lived there a year or more');
+    r = await wen('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 403, 'and the checks first, since a stranger is meeting you');
+    await vet(wen, 'owen');
+    r = await wen('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 200, 'then it is on');
+    eq(r.data.user.welcomer, true, 'and says so');
+    const homeless = await mk('ohno', ' ');
+    await vet(homeless, 'ohno');
+    r = await homeless('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 400, 'nobody can welcome people to nowhere');
+    eq((await wen('GET', '/api/buddies')).data.welcomer.on, true, 'the buddy list knows it too');
+    eq((await wen('GET', '/api/me/export')).data.account.welcomer !== null, true, 'and the export lists it');
+
+    // A newcomer is told whether, never who or how many.
+    const nia = await mk('onia');
+    eq((await nia('GET', '/api/buddies/local?city=Tulsa')).data.free, true, 'someone is free in Tulsa');
+    eq((await nia('GET', '/api/buddies/local?city=Fargo')).data.free, false, 'nobody in Fargo');
+    eq((await nia('GET', '/api/buddies/local?city=' + encodeURIComponent('tulsa, OK'))).data.free, true,
+       'a state after a comma is the same city');
+    ok(!('count' in (await nia('GET', '/api/buddies/local?city=Tulsa')).data), 'and nothing about how many');
+    eq((await client()('GET', '/api/buddies/local?city=Tulsa')).status, 401, 'nor to anyone signed out');
+
+    // Asking needs the checks, like asking anyone you have not met.
+    r = await nia('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-walk', ['outdoors'])));
+    eq(r.status, 403, 'a newcomer does the checks before asking a stranger along');
+    await vet(nia, 'onia');
+    r = await nia('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-walk', ['outdoors'])));
+    eq(r.status, 201, 'then the ask goes out');
+    eq(r.data.status, 'asked', 'and waits on the welcomer');
+    const ask = r.data.id;
+    let seen = (await nia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    eq(seen.via, 'local', 'as a local welcome');
+    ok(!seen.them, 'without saying who it went to');
+    const wenSees = (await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    ok(wenSees && wenSees.asksMe, 'the welcomer is asked');
+    eq(wenSees.them.display, 'onia', 'and sees who is asking');
+    eq(wenSees.theirs.plan, 'Saturday 10am, walking over after a late breakfast.', 'and their plan');
+
+    // A yes pairs them, as a circle ask does, and only then the name.
+    r = await wen('POST', '/api/buddies/' + ask + '/accept', { orgId: 'tu-walk', orgName: 'Place tu-walk', cityName: 'Tulsa',
+      due: soon, plan: 'Meeting her at the trailhead, coffee in hand, at ten.' });
+    eq(r.status, 200, 'the welcomer says yes');
+    seen = (await nia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    eq(seen.status, 'active', 'and they are paired');
+    eq(seen.them.display, 'owen', 'and now the newcomer knows who');
+
+    // Two at once at most; a third newcomer is told nobody is free.
+    const ola = await mk('oola'), oma = await mk('ooma');
+    await vet(ola, 'oola'); await vet(oma, 'ooma');
+    r = await ola('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-a', ['books'])));
+    eq(r.status, 201, 'a second newcomer can ask');
+    const olaLocal = () => ola('GET', '/api/me/export').then((x) => x.data.buddies.filter((b) => b.via === 'local')[0]);
+    eq((await olaLocal()).other, null, 'their export does not name the local before a yes either');
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'two is the most one welcomer takes on');
+    r = await oma('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-b', ['books'])));
+    eq(r.status, 409, 'so a third is turned away');
+    ok(r.data.noLocal, 'with a reason the sheet can show');
+    ok(/Someone nearby/.test(r.data.error), 'and the other ways named');
+
+    // A no frees the slot, and the same two are not put together again.
+    const second = (await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.asksMe)[0];
+    await wen('POST', '/api/buddies/' + second.id + '/decline');
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, true, 'a no frees a place');
+    eq((await ola('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'but not for the one just turned down');
+    eq((await olaLocal()).other, null, 'nor after a no');
+    eq((await nia('GET', '/api/me/export')).data.buddies.filter((b) => b.via === 'local')[0].other, 'owen',
+       'while the newcomer who was said yes to sees the name there too');
+
+    // Stopping is one tap, and nobody new is sent.
+    await wen('PATCH', '/api/me', { welcomer: false });
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'someone who stopped is asked no more');
+    eq((await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0].status, 'active',
+       'and the newcomer already going with them keeps them');
+
+    // Cities are typed freely: a welcomer in Oakland is in the Bay Area.
+    const bay = await mk('obay', 'Oakland');
+    await vet(bay, 'obay');
+    eq((await bay('PATCH', '/api/me', { welcomer: true, yearHere: true })).status, 200, 'someone in Oakland offers');
+    eq((await oma('GET', '/api/buddies/local?city=' + encodeURIComponent('San Francisco Bay Area'))).data.free, true,
+       'and is free for a place in the San Francisco Bay Area');
+    eq((await oma('GET', '/api/buddies/local?city=Seattle')).data.free, false, 'but not in Seattle');
+    let wl = (await bay('GET', '/api/buddies')).data.welcomer;
+    eq(wl.findable, true, 'their card knows they can be asked');
+    eq(wl.city, 'Oakland', 'and where');
+    store.deleteSelfie(store.userByName('obay').id);
+    wl = (await bay('GET', '/api/buddies')).data.welcomer;
+    eq(wl.on, true, 'a selfie ageing out leaves the offer on');
+    eq(wl.findable, false, 'but says nobody can be sent, so the card can say why');
+    eq((await oma('GET', '/api/buddies/local?city=Oakland')).data.free, false, 'and nobody is');
+    await vet(bay, 'obay');
+    eq((await bay('PATCH', '/api/me', { city: 'Berkeley' })).data.user.welcomer, true, 'a move within the city keeps it');
+    eq((await bay('PATCH', '/api/me', { city: 'Fargo' })).data.user.welcomer, false,
+       'a move to another city ends it: a year there is not a year here');
+    eq((await bay('PATCH', '/api/me', { city: 'Fargo', welcomer: true })).status, 400, 'and it takes the year again');
+    eq((await bay('PATCH', '/api/me', { welcomer: true, yearHere: true })).data.user.welcomer, true, 'which can be given');
+    eq((await bay('PATCH', '/api/me', { city: '' })).data.user.welcomer, false, 'and blanking the city ends it too');
+
+    // Whether anyone is free is asked once per sheet, not round every town.
+    const probe = await mk('oprobe');
+    let last;
+    for (let i = 0; i < 31; i++) last = await probe('GET', '/api/buddies/local?city=Town' + i);
+    eq(last.status, 429, 'thirty cities an hour is the most');
+  });
+
   await group('taking your account with you, and ending it', async () => {
     // privacy.html has always listed what this server holds and then told
     // people to ask whoever runs it to delete the account. That was the one

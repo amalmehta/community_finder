@@ -149,6 +149,26 @@
     }).length;
   }
 
+  /**
+   * The first triage (2026-12-15): how well a place suits someone new to the
+   * city, 0–1. A place made for newcomers, or for meeting people at all, and
+   * one easy to walk into alone. It is added to the score as a bounded
+   * bonus, never folded into the interests, so what someone said they miss
+   * still decides and a move only tips close calls.
+   */
+  var NEWCOMER_MAX = 0.08;
+  function newcomerFit(org, n) {
+    if (!n) return 0;
+    var early = n.arrived === 'notyet' || n.arrived === 'month' || n.arrived === 'months';
+    var alone = (n.who || []).indexOf('alone') !== -1;
+    if (!early && !alone) return 0;
+    var fit = 0;
+    if (org.interests.indexOf('newcomer') !== -1) fit += 0.6;
+    else if (org.interests.indexOf('social') !== -1) fit += 0.35;
+    if ((org.solo || 3) >= 4 && (org.gentleness || 3) >= 4) fit += 0.4;
+    return clamp01(fit);
+  }
+
   function scoreOrg(org, p) {
     var parts = {
       interest: interestScore(org, p.interests || []),
@@ -162,6 +182,8 @@
     Object.keys(WEIGHTS).forEach(function (k) {
       total += WEIGHTS[k] * parts[k];
     });
+    var fresh = newcomerFit(org, p.newcomer);
+    total += NEWCOMER_MAX * fresh;
 
     // What someone has actually done nudges the ranking, but never drives it:
     // the stated interests, budget and comfort still decide. The pull scales
@@ -177,6 +199,7 @@
       org: org, score: total, parts: parts,
       reasons: explain(org, p, parts), caveats: caveatsFor(org, p), ease: ease(org),
       overlap: overlapCount(org, p.interests),
+      newcomer: fresh,
       learned: learned
     };
     // Say so when the learned profile is why something rose.
@@ -267,7 +290,7 @@
     };
   };
 
-  FYC._internals = { scoreOrg: scoreOrg, interestScore: interestScore, diversify: diversify, ease: ease };
+  FYC._internals = { scoreOrg: scoreOrg, interestScore: interestScore, diversify: diversify, ease: ease, newcomerFit: newcomerFit };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = FYC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

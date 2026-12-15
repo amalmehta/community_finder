@@ -770,6 +770,9 @@
               interests: interests.length ? interests : undefined
             });
             S.user = out.user;
+            // Buddies hold their own copy of who you are; a new city changes
+            // where you welcome newcomers, and whether you still do.
+            if (window.FYC_BUDDIES && window.FYC_BUDDIES.enable) window.FYC_BUDDIES.enable(S);
             saved.hidden = false;
             setTimeout(function () { saved.hidden = true; }, 1600);
           } catch (e) {

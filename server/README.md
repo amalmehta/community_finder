@@ -281,6 +281,26 @@ numbers.
   only an account.
 - **Circle**: someone you have both spoken with in a circle you share. Both
   verified, and it counts against the day's new conversations.
+- **Local** (2026-12-15): a newcomer asks someone who offered to welcome
+  people new to the place's city (`users.welcomer`, the time they offered, 0
+  when not). The server picks one: in the same city (both read by `cityKey`
+  against the curated cities, so a welcomer in "Oakland" is in "San Francisco
+  Bay Area"; elsewhere the words before a comma), vetted, `pairable`, with
+  fewer than `BUDDY.maxWelcomes` (2) open welcomes and room under their own
+  cap; most interests shared with the place first, then fewest open welcomes,
+  then whoever offered longest. Created `asked`, like a circle ask, and
+  accepted through the same `/accept`. The newcomer is not told who until it
+  is accepted (`them` is null on their side until `paired_at`), nor who said
+  no. With nobody free, the start answers 409 with `noLocal: true`. Counts
+  against the day's new conversations. Offering is `PATCH /api/me
+  { welcomer: true, yearHere: true }`: the year is the person's word, which
+  nothing here can check; the LinkedIn and selfie (`needs.welcome`) and a
+  city on the profile are checked. `{ welcomer: false }` stops it, and so
+  does a `city` that `cityKey` reads as somewhere else, or blank; a pact
+  already accepted carries on. `GET /api/buddies` says, as
+  `welcomer.findable`, whether an ask could reach them today (a selfie past
+  30 days leaves the offer on and stops the asks). The export leaves the
+  welcomer's name out of a newcomer's pact until a yes, as the card does.
 
 Three on the go per person (a pact where both went no longer counts), five
 started a day, a day at most 90 days out. An ask lapses after a week, and
@@ -294,10 +314,11 @@ pact between them. Every pact route answers 404 to anyone not in the pact.
 ```
 GET    /api/buddies                    your pacts, from your side; needsMe for the dot
 GET    /api/buddies/candidates         circle members you could ask
-POST   /api/buddies                    via match | invite | circle, with a place, a day, a plan
+GET    /api/buddies/local?city=        { free }: is a local welcomer free there, yes or no only; 30 an hour
+POST   /api/buddies                    via match | invite | circle | local, with a place, a day, a plan
 POST   /api/buddies/invite             what a link is for, before anyone signs in (no plan)
 POST   /api/buddies/join               accept a link with your own place, day and plan
-POST   /api/buddies/:id/accept         accept a circle ask, likewise
+POST   /api/buddies/:id/accept         accept a circle or local ask, likewise
 POST   /api/buddies/:id/decline
 POST   /api/buddies/:id/checkin        { went: true|false, note }
 POST   /api/buddies/:id/again          a new day and plan after a miss
