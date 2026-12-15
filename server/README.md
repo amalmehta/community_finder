@@ -350,16 +350,33 @@ POST   /api/buddies/:id/check          { off: true|false, note }  once, after th
 
 | Variable | What it does |
 |---|---|
-| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` | Your LinkedIn app (product: Sign In with LinkedIn using OpenID Connect). The redirect is `https://<host>/api/vetting/linkedin/callback`. All three or none |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | Your LinkedIn app (product: Sign In with LinkedIn using OpenID Connect). Both or neither |
+| `LINKEDIN_REDIRECT_URI` | Defaults to `PUBLIC_URL` + `/api/vetting/linkedin/callback`, which is what to register with LinkedIn. With `SECURE=1` it has to be exactly that |
 | `LINKEDIN_FAKE=1` | Development only: this server plays LinkedIn. Refused with `SECURE=1` |
 | `DATA_KEY` | 32 bytes, base64: the key photos are encrypted with. Unset, `server/data/data.key` is made on first run |
 
 ## Mail
 
-`server/mail.js` has one interface and a default transport that writes to the
-console and `server/data/outbox/`. That is enough to run and test the whole
-verification flow with no provider. For real delivery, implement a transport
-there and set `MAIL_TRANSPORT`.
+`server/mail.js` has one interface and two transports. The default, `file`,
+writes to the console and `server/data/outbox/`, which is enough to run and
+test the whole verification flow with no provider. `MAIL_TRANSPORT=resend`
+sends through [Resend](https://resend.com)'s HTTP API with the built-in
+`fetch`, with `RESEND_API_KEY` and `MAIL_FROM`; still nothing to install. A
+failed send answers the person with a plain 502 and logs Resend's reason, with
+their address taken out of it. Another provider is another transport in that
+file.
+
+The link in the email is built from `PUBLIC_URL`. Without it (a developer's
+machine) it falls back to the request's `Host` header. That header is written
+by the caller, so with `SECURE=1` the server will not start without
+`PUBLIC_URL`.
+
+## Production settings
+
+`npm run preflight` checks every setting a deployment needs and lists what is
+wrong. With `SECURE=1` the server runs the same check at startup and refuses to
+start on an error. The list, and the deployment it belongs to, is in
+[DEPLOY.md](../DEPLOY.md).
 
 ## Passwords
 

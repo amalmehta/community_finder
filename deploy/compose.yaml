@@ -1,0 +1,72 @@
+# Community Finder in production: the app, and Caddy in front of it for HTTPS.
+#
+#   cp deploy/.env.example deploy/.env    # then fill it in
+#   deploy/up.sh                          # checks, builds, starts, waits for healthy
+#
+# One host, one process, one SQLite file. DEPLOY.md has the whole runbook.
+name: community-finder
+
+services:
+  app:
+    build: ..
+    image: community-finder:latest
+    env_file: .env
+    environment:
+      # Fixed by this layout, so not left to .env: TLS ends at Caddy, and
+      # Caddy is the one proxy in front.
+      SECURE: "1"
+      TRUST_PROXY: "1"
+      # The root filesystem is read-only; `npm run backup` and friends need
+      # somewhere to put npm's own cache and logs.
+      npm_config_cache: /tmp/npm
+    volumes:
+      # A folder beside this file, not a named volume, so the host's backup
+      # cron can reach data/backups/. Owned by uid 1000, the image's `node`
+      # user; deploy/up.sh creates it that way.
+      - ./data:/app/server/data
+    # Reachable from Caddy only. Publishing 4000 would let anyone skip the
+    # proxy and write their own X-Forwarded-For, which TRUST_PROXY=1 believes.
+    expose:
+      - "4000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  caddy:
+    image: caddy:2
+    environment:
+      # The site address: Caddy gets a certificate for this host and
+      # redirects http:// to it.
+      PUBLIC_URL: ${PUBLIC_URL:?set PUBLIC_URL in deploy/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  # Caddy's certificates and ACME account. Losing them only means asking
+  # Let's Encrypt again, but asking too often hits its rate limit.
+  caddy_data:
+  caddy_config:

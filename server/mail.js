@@ -2,8 +2,10 @@
  *
  * One interface, two transports. The default writes the message to the console
  * and to server/data/outbox/, which is enough to develop and test against with
- * no provider, no API key and no cost. Swapping in a real sender means adding a
- * transport here and setting MAIL_TRANSPORT — nothing else in the app changes.
+ * no provider, no API key and no cost. In production MAIL_TRANSPORT=resend
+ * sends through Resend's HTTP API with the built-in fetch, so there is still
+ * nothing to install. Another provider is another transport here; nothing
+ * else in the app changes.
  */
 'use strict';
 const fs = require('node:fs');
@@ -23,29 +25,83 @@ function fileTransport(outbox) {
   };
 }
 
-/** Placeholder for a real provider: fill in and set MAIL_TRANSPORT=smtp. */
-function unconfiguredTransport(name) {
+/**
+ * Resend (resend.com): one POST per message, the API key as a bearer token.
+ * `from` must be on a domain verified in the Resend dashboard.
+ *
+ * The thrown error goes to the operator's log, never to the person signing up
+ * (server/app.js answers them with a plain 502). It still leaves their address
+ * out: a provider's rejection often quotes the `to` field back, and the log is
+ * not where anybody's email address belongs.
+ */
+function resendTransport({ apiKey, from, fetch: f = (...a) => fetch(...a),
+                           endpoint = 'https://api.resend.com/emails', timeoutMs = 10000 }) {
   return {
-    name,
-    async send() {
-      throw new Error(
-        `Mail transport "${name}" is not configured. Set MAIL_TRANSPORT=file for local use, ` +
-        'or implement this transport in server/mail.js.'
-      );
+    name: 'resend',
+    async send({ to, subject, text }) {
+      let res;
+      try {
+        res = await f(endpoint, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'User-Agent': 'community-finder'
+          },
+          body: JSON.stringify({ from, to: [to], subject, text }),
+          signal: AbortSignal.timeout(timeoutMs)
+        });
+      } catch (e) {
+        throw new Error(`Resend could not be reached: ${e && e.name === 'TimeoutError' ? 'timed out' : e.message}`);
+      }
+      if (!res.ok) {
+        // Redact, then cut: cut first and an address split by the cut slips through.
+        const escaped = String(to).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const detail = (await res.text().catch(() => ''))
+          .replace(new RegExp(escaped, 'gi'), '<recipient>').slice(0, 300);
+        throw new Error(`Resend answered ${res.status}: ${detail}`);
+      }
+      const body = await res.json().catch(() => ({}));
+      return { ok: true, id: body.id || null };
     }
   };
 }
 
-function createMailer({ transport = process.env.MAIL_TRANSPORT || 'file', outbox } = {}) {
+/** A transport that cannot send, and says why, the moment it is asked to. */
+function unconfiguredTransport(name, why) {
+  return {
+    name,
+    async send() {
+      throw new Error(why || (
+        `Mail transport "${name}" is not configured. Set MAIL_TRANSPORT=file for local use, ` +
+        'MAIL_TRANSPORT=resend with RESEND_API_KEY and MAIL_FROM, or implement it in server/mail.js.'
+      ));
+    }
+  };
+}
+
+function pickTransport(transport, env, outbox, fetchImpl) {
+  if (transport === 'file') return fileTransport(outbox);
+  if (transport === 'resend') {
+    if (!env.RESEND_API_KEY || !env.MAIL_FROM) {
+      return unconfiguredTransport('resend', 'MAIL_TRANSPORT=resend needs RESEND_API_KEY and MAIL_FROM.');
+    }
+    return resendTransport({ apiKey: env.RESEND_API_KEY, from: env.MAIL_FROM, fetch: fetchImpl });
+  }
+  return unconfiguredTransport(transport);
+}
+
+function createMailer({ env = process.env, transport = env.MAIL_TRANSPORT || 'file', outbox,
+                        fetch: fetchImpl } = {}) {
   const dir = outbox || path.join(__dirname, 'data', 'outbox');
-  const t = transport === 'file' ? fileTransport(dir) : unconfiguredTransport(transport);
+  const t = pickTransport(transport, env, dir, fetchImpl);
 
   return {
     transport: t.name,
     async sendVerification({ to, link, display }) {
       return t.send({
         to,
-        subject: 'Confirm your email for community_finder',
+        subject: 'Confirm your email for Community Finder',
         text:
           `${display ? display + ',' : 'Hello,'}\n\n` +
           'Confirm this address to turn on messaging:\n\n' +
@@ -57,4 +113,4 @@ function createMailer({ transport = process.env.MAIL_TRANSPORT || 'file', outbox
   };
 }
 
-module.exports = { createMailer, fileTransport };
+module.exports = { createMailer, fileTransport, resendTransport };

@@ -2779,28 +2779,32 @@ if (require.main === module) {
   // developer.linkedin.com with "Sign In with LinkedIn using OpenID Connect".
   // LINKEDIN_FAKE=1 plays LinkedIn's part on a developer's own machine.
   const env = process.env;
-  const linkedin = env.LINKEDIN_FAKE === '1' ? { fake: true }
-    : env.LINKEDIN_CLIENT_ID ? {
-      clientId: env.LINKEDIN_CLIENT_ID, clientSecret: env.LINKEDIN_CLIENT_SECRET,
-      redirectUri: env.LINKEDIN_REDIRECT_URI
-    } : null;
+  const { checkProduction, serverOptions } = require('./preflight.js');
+  // Every setting createApp takes from the environment, in one tested place.
+  const options = serverOptions(env);
+  const linkedin = options.linkedin;
   if (env.LINKEDIN_FAKE === '1' && env.SECURE === '1') {
     console.error('\nLINKEDIN_FAKE=1 is for local development and cannot run with SECURE=1.\n');
     process.exit(1);
   }
   if (linkedin && !linkedin.fake && !(linkedin.clientSecret && linkedin.redirectUri)) {
-    console.error('\nLINKEDIN_CLIENT_ID is set, so LINKEDIN_CLIENT_SECRET and LINKEDIN_REDIRECT_URI must be too.\n');
+    console.error('\nLINKEDIN_CLIENT_ID is set, so LINKEDIN_CLIENT_SECRET and LINKEDIN_REDIRECT_URI (or PUBLIC_URL) must be too.\n');
     process.exit(1);
   }
-  const { server, shutdown } = createApp({
-    linkedin,
-    dataKey: env.DATA_KEY || null,
-    secure: process.env.SECURE === '1',
-    // How many reverse proxies sit in front of this process. 0 reads the
-    // socket address, which is right when nothing does.
-    trustProxy: Math.max(0, Math.min(8, Number(process.env.TRUST_PROXY) || 0)),
-    log: (line) => console.log(line)
-  });
+  // SECURE=1 is the one sign this is a real deployment, so that is when the
+  // production settings are checked: an error stops it here, with every
+  // problem listed at once, rather than one at a time in front of the people
+  // it was meant for. `npm run preflight` prints the same list on demand.
+  if (env.SECURE === '1') {
+    const { errors, warnings } = checkProduction(env);
+    warnings.forEach((w) => console.warn('preflight warning: ' + w));
+    if (errors.length) {
+      console.error('\nNot starting: this is SECURE=1, and the production settings are not right yet.\n' +
+        errors.map((e) => '  ✗ ' + e).join('\n') + '\n');
+      process.exit(1);
+    }
+  }
+  const { server, shutdown } = createApp(Object.assign(options, { log: (line) => console.log(line) }));
   ['SIGTERM', 'SIGINT'].forEach((sig) => process.on(sig, () => shutdown(sig)));
 
   server.on('error', (err) => {

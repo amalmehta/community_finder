@@ -6,3 +6,6 @@ tests
 server/data
 node_modules
 *.md
+# The build context is the repository; deploy/.env holds the secrets and
+# deploy/data/ the live database. Neither belongs in an image.
+deploy

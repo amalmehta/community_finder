@@ -2754,6 +2754,159 @@ async function vet(call, name, answers) {
     ok(!after.data.user, 'and the session does not outlive the account');
   });
 
+  await group('production: PUBLIC_URL, Resend and the preflight (2026-12-15)', async () => {
+    const http = require('node:http');
+    const { execFileSync } = require('node:child_process');
+    const { checkProduction, publicUrlOf, linkedinRedirectOf } = require(path.join(__dirname, '..', 'server', 'preflight.js'));
+    const { createMailer, resendTransport } = require(path.join(__dirname, '..', 'server', 'mail.js'));
+
+    // ---- the preflight, as a pure function ----
+    const good = {
+      SECURE: '1', TRUST_PROXY: '1', PUBLIC_URL: 'https://community.example.org',
+      MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_test_123', MAIL_FROM: 'Community Finder <hello@mail.example.org>',
+      DATA_KEY: Buffer.alloc(32, 7).toString('base64'),
+      LINKEDIN_CLIENT_ID: 'id', LINKEDIN_CLIENT_SECRET: 'secret'
+    };
+    const check = (over) => checkProduction(Object.assign({}, good, over));
+    const has = (r, re) => r.errors.some((e) => re.test(e));
+    eq(check({}).errors.length, 0, 'a complete production environment has nothing to fix');
+    eq(check({}).warnings.length, 0, 'and nothing to know about');
+    ok(has(check({ SECURE: undefined }), /SECURE/), 'SECURE unset is an error');
+    ok(has(check({ PUBLIC_URL: undefined }), /PUBLIC_URL is not set/), 'PUBLIC_URL unset is an error');
+    ok(has(check({ PUBLIC_URL: 'http://community.example.org' }), /https/), 'an http:// PUBLIC_URL is an error');
+    ok(has(check({ PUBLIC_URL: 'https://example.org/community_finder/' }), /bare origin/),
+       'so is one with a path: the routes are absolute');
+    ok(has(check({ PUBLIC_URL: 'not a url' }), /bare origin/), 'and one that is not a URL');
+    eq(publicUrlOf({ PUBLIC_URL: 'https://Community.Example.org/' }), 'https://community.example.org',
+       'a trailing slash and capitals come out as the plain origin');
+    ok(has(check({ MAIL_TRANSPORT: undefined }), /"file"/), 'the folder transport is an error in production');
+    ok(has(check({ MAIL_TRANSPORT: 'smtp' }), /not a transport/), 'so is a transport that does not exist');
+    ok(has(check({ RESEND_API_KEY: '' }), /RESEND_API_KEY/), 'resend without a key is an error');
+    ok(has(check({ MAIL_FROM: '' }), /MAIL_FROM/), 'resend without a sender is an error');
+    ok(has(check({ MAIL_FROM: 'Community Finder' }), /no email address/), 'a sender with no address in it is an error');
+    ok(check({ RESEND_API_KEY: 'sk_live_x' }).warnings.some((w) => /re_/.test(w)),
+       'a key that does not look like Resend\'s is a warning');
+    ok(has(check({ DATA_KEY: 'c2hvcnQ=' }), /32 bytes/), 'a short DATA_KEY is an error');
+    ok(check({ DATA_KEY: undefined }).warnings.some((w) => /DATA_KEY/.test(w)), 'no DATA_KEY is a warning');
+    ok(has(check({ LINKEDIN_FAKE: '1' }), /LINKEDIN_FAKE/), 'LINKEDIN_FAKE is an error');
+    ok(has(check({ LINKEDIN_CLIENT_SECRET: '' }), /LINKEDIN_CLIENT_SECRET/), 'a LinkedIn id without its secret is an error');
+    eq(linkedinRedirectOf(good), 'https://community.example.org/api/vetting/linkedin/callback',
+       'the LinkedIn redirect is derived from PUBLIC_URL when unset');
+    ok(has(check({ LINKEDIN_REDIRECT_URI: 'https://elsewhere.example/api/vetting/linkedin/callback' }), /LINKEDIN_REDIRECT_URI/),
+       'a redirect to anywhere but PUBLIC_URL is an error');
+    eq(check({ LINKEDIN_REDIRECT_URI: 'https://community.example.org/api/vetting/linkedin/callback' }).errors.length, 0,
+       'and the right one, written out, is fine');
+    ok(check({ LINKEDIN_CLIENT_ID: '' }).warnings.some((w) => /buddy/.test(w)), 'no LinkedIn is a warning: buddies off');
+    ok(check({ TRUST_PROXY: '0' }).warnings.some((w) => /TRUST_PROXY/.test(w)), 'TRUST_PROXY=0 is a warning');
+
+    // ---- what the server is started with ----
+    const { serverOptions } = require(path.join(__dirname, '..', 'server', 'preflight.js'));
+    const so = serverOptions(good);
+    eq(so.baseUrl, 'https://community.example.org', 'the server is given PUBLIC_URL to build links from');
+    eq(so.linkedin && so.linkedin.redirectUri, 'https://community.example.org/api/vetting/linkedin/callback',
+       'and LinkedIn\'s redirect from it');
+    eq(so.secure, true, 'SECURE=1 is secure');
+    eq(so.trustProxy, 1, 'TRUST_PROXY is counted');
+    eq(serverOptions({}).baseUrl, null, 'with no PUBLIC_URL, nothing (a laptop: the Host header)');
+    eq(serverOptions({ TRUST_PROXY: '99' }).trustProxy, 8, 'a nonsense proxy count is capped');
+    ok(/createApp\(Object\.assign\(options/.test(fs.readFileSync(path.join(__dirname, '..', 'server', 'app.js'), 'utf8')),
+       'and server/app.js starts with exactly those options');
+
+    // ---- the server refuses to start with SECURE=1 and a bad environment ----
+    const env = {};
+    Object.keys(process.env).forEach((k) => {
+      if (!/^(SECURE|PUBLIC_URL|MAIL_|RESEND_|DATA_KEY|LINKEDIN_|TRUST_PROXY|PORT)/.test(k)) env[k] = process.env[k];
+    });
+    let refused = { code: 0, out: '' };
+    try {
+      execFileSync(process.execPath, [path.join(__dirname, '..', 'server', 'app.js')],
+        { env: Object.assign(env, { SECURE: '1', PORT: '0', PUBLIC_URL: 'http://community.example.org' }),
+          timeout: 10000, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    } catch (e) { refused = { code: e.status, out: String(e.stdout || '') + String(e.stderr || '') }; }
+    eq(refused.code, 1, 'SECURE=1 with an http:// PUBLIC_URL and no mail does not start');
+    ok(/https/.test(refused.out) && /MAIL_TRANSPORT/.test(refused.out),
+       'and lists every problem at once, not the first one');
+
+    // ---- Resend ----
+    const calls = [];
+    const stub = (status, body) => async (url, init) => {
+      calls.push({ url, init });
+      return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    };
+    const resend = resendTransport({ apiKey: 're_abc', from: 'CF <hello@mail.example.org>', fetch: stub(200, { id: 'em_1' }) });
+    const sent = await resend.send({ to: 'pat@example.com', subject: 'Hi', text: 'Body' });
+    eq(sent.id, 'em_1', 'Resend\'s id comes back');
+    eq(calls[0].url, 'https://api.resend.com/emails', 'one POST to Resend\'s emails endpoint');
+    eq(calls[0].init.headers.Authorization, 'Bearer re_abc', 'the key as a bearer token');
+    const payload = JSON.parse(calls[0].init.body);
+    eq(JSON.stringify(payload.to), '["pat@example.com"]', 'to the one address');
+    eq(payload.from, 'CF <hello@mail.example.org>', 'from MAIL_FROM');
+    eq(payload.text, 'Body', 'as plain text');
+
+    const refusedBy = resendTransport({ apiKey: 're_abc', from: 'x@y.org',
+      fetch: stub(422, { message: 'Invalid `to` field: pat@example.com' }) });
+    let err = null;
+    try { await refusedBy.send({ to: 'pat@example.com', subject: 's', text: 't' }); } catch (e) { err = e; }
+    ok(err && /422/.test(err.message), 'a refusal throws, with Resend\'s status, for the log');
+    ok(err && !/pat@example\.com/.test(err.message), 'without the person\'s address in it');
+    const longReply = resendTransport({ apiKey: 're_abc', from: 'x@y.org',
+      fetch: stub(422, 'x'.repeat(280) + 'PAT@Example.com is not allowed') });
+    err = null;
+    try { await longReply.send({ to: 'pat@example.com', subject: 's', text: 't' }); } catch (e) { err = e; }
+    ok(err && !/pat@|example\.com/i.test(err.message) && /<recipient>/.test(err.message),
+       'not even part of it, where a cut would split it, nor in other capitals');
+
+    const offline = resendTransport({ apiKey: 're_abc', from: 'x@y.org',
+      fetch: async () => { throw new TypeError('fetch failed'); } });
+    err = null;
+    try { await offline.send({ to: 'pat@example.com', subject: 's', text: 't' }); } catch (e) { err = e; }
+    ok(err && /could not be reached/.test(err.message), 'and so does Resend being unreachable');
+
+    const half = createMailer({ env: { MAIL_TRANSPORT: 'resend' } });
+    eq(half.transport, 'resend', 'MAIL_TRANSPORT=resend picks Resend');
+    err = null;
+    try { await half.sendVerification({ to: 'a@b.org', link: 'https://x/verify?token=t' }); } catch (e) { err = e; }
+    ok(err && /RESEND_API_KEY and MAIL_FROM/.test(err.message), 'without its key it says what is missing, instead of sending');
+
+    const wired = createMailer({ env: { MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_k', MAIL_FROM: 'a@b.org' },
+      fetch: stub(200, { id: 'em_2' }) });
+    calls.length = 0;
+    await wired.sendVerification({ to: 'sam@example.com', link: 'https://community.example.org/verify?token=abc', display: 'Sam' });
+    const mail = JSON.parse(calls[0].init.body);
+    ok(/Community Finder/.test(mail.subject), 'the subject names the app the way a person would');
+    ok(mail.text.indexOf('https://community.example.org/verify?token=abc') !== -1, 'and the link is in the body');
+
+    // ---- the link comes from PUBLIC_URL, not the Host header ----
+    const tmp4 = fs.mkdtempSync(path.join(os.tmpdir(), 'fyc-public-'));
+    const links = [];
+    const pub = createApp({ file: path.join(tmp4, 'p.db'), baseUrl: 'https://community.example.org',
+      mailer: { transport: 'capture', async sendVerification({ link }) { links.push(link); return { ok: true }; } } });
+    await new Promise((r) => pub.server.listen(0, '127.0.0.1', r));
+    const port = pub.server.address().port;
+    // fetch will not let a caller set Host; http.request will, which is
+    // exactly what makes it a header nobody should build a link from.
+    const raw = (method, p, body, headers) => new Promise((resolve, reject) => {
+      const data = body ? JSON.stringify(body) : '';
+      const rq = http.request({ host: '127.0.0.1', port, method, path: p,
+        headers: Object.assign({ 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data),
+          Host: 'evil.example' }, headers) }, (rs) => {
+        let text = ''; rs.on('data', (c) => { text += c; });
+        rs.on('end', () => resolve({ status: rs.statusCode, cookie: (rs.headers['set-cookie'] || [])[0] || '', text }));
+      });
+      rq.on('error', reject); rq.end(data);
+    });
+    const made = await raw('POST', '/api/signup', { username: 'hostcheck', password: 'hunter2hunter', ageOk: true });
+    eq(made.status, 201, 'a signup to ask for a link with');
+    const asked = await raw('POST', '/api/email', { email: 'hostcheck@example.com' },
+      { Cookie: made.cookie.split(';')[0] });
+    eq(asked.status, 202, 'a verification email, asked for with a forged Host header');
+    ok(links[0] && links[0].indexOf('https://community.example.org/verify?token=') === 0,
+       'links to PUBLIC_URL, over https (' + links[0] + ')');
+    ok(links[0] && links[0].indexOf('evil.example') === -1, 'and never to the host the caller named');
+    pub.server.closeAllConnections(); pub.server.close(); pub.store.db.close();
+    fs.rmSync(tmp4, { recursive: true, force: true });
+  });
+
   // fetch() keeps its sockets alive between requests, and closing the server
   // out from under an idle one surfaces as an unhandled `read ECONNRESET`
   // with a bare TCP stack and no test attached — which is exactly as much
