@@ -14,21 +14,24 @@
   /* Field notes (2026-12-15): a paper ground rather than cream — warm, but
      quiet enough that the one terracotta button and the blue "you are here"
      are the only colour on a screen. */
-  --bg: #faf7f2;
-  --bg-raised: #fffdf9;
-  --bg-sunk: #f2ede5;
+  /* One outing (2026-12-15), Apple-native: the system's grouped-list
+     ground, white cells, and the system's own greys for text and lines.
+     Colour is the one tint and the group hues; nothing else. */
+  --bg: #f2f2f7;
+  --bg-raised: #ffffff;
+  --bg-sunk: #e9e9ee;
   /* The sidebar on a wide screen: a shade under the page, so the page reads
      as the thing and the sidebar as the frame around it. */
-  --bg-side: #f5f1ea;
-  --ink: #24211d;
-  --ink-soft: #50483f;
+  --bg-side: #ebebf0;
+  --ink: #1c1c1e;
+  --ink-soft: #48484d;
   /* The faint tier carries real text — timestamps, counts, the line under the
      readiness gate — at 13px, so it has to clear 4.5:1 on every surface it
      lands on. The old #8a8176 measured 3.83:1 on a white card and 3.24:1 on
      the moss panel. Faintness is carried by size and weight as well as this. */
-  --ink-faint: #6b6258;
-  --line: #ebe5dc;
-  --line-strong: #d9d0c3;
+  --ink-faint: #67676c;
+  --line: #dedee3;
+  --line-strong: #c7c7cc;
   /* The one accent. It marks what you are doing and where you are — the
      progress through the form, the listing you have open, a link, the focus
      ring. It is no longer the fill on every button: a page where the only
@@ -41,9 +44,12 @@
   --accent-ink: #93421f;
   /* A muted blue for where you are: the section you are in, the option you
      chose, the listing you opened, progress, links and the focus ring. */
-  --mark: #3d5a80;
-  --mark-soft: #e8eef5;
-  --mark-ink: #2f4a6d;
+  /* One outing: Apple-native means one tint, as an app has. "Where you
+     are" is the tint again, which on a native screen is never confused
+     with "do this", because a selected row or tab is not a filled button. */
+  --mark: #b5562f;
+  --mark-soft: #f8ebe4;
+  --mark-ink: #93421f;
   /* Moss is not a second accent. It means one thing — earned, confirmed,
      done — and appears only on ticks, met conditions and completed steps.
      It used to also colour the selected listing and the progress bar, which
@@ -54,18 +60,19 @@
      accent goes light. A token rather than a dark-mode .btn rule, which once
      out-specified .btn.ghost and left ghost text unreadable. */
   --on-accent: #ffffff;
-  --focus: #3d5a80;
+  --focus: #b5562f;
   /* 18/12 read as something soft to pick up, which suited the cream. On a
      near-neutral ground the same corners read as a toy. These are tight
      enough to be a surface and round enough not to be a box. */
   /* Friendly: rounder again. On cream, 14/10 reads as something to pick up. */
-  --radius: 14px;
+  --radius: 12px;
   --radius-sm: 10px;
   --radius-pill: 999px;
   /* A hairline plus a short, soft warm shadow. Nov 7 cut this to the
      hairline alone; on cream that read flat, so a little lift is back,
      well short of the old 26px brown bloom. */
-  --shadow: 0 1px 2px rgba(90, 60, 30, .05), 0 8px 22px -14px rgba(90, 60, 30, .22);
+  /* Grouped cells sit on the ground with no lift, as in Settings. */
+  --shadow: none;
   --maxw: 920px;
   /* What the frame takes off the top of the page: the 56px bar, or nothing
      once the sections move into the sidebar. */
@@ -81,8 +88,9 @@
   --t-body:  15.5px;
   --t-lead:  17px;
   --t-h3:    19px;
-  --t-h2:    clamp(22px, 2.6vw, 27px);
-  --t-h1:    clamp(27px, 4vw, 38px);
+  --t-h2:    clamp(21px, 2.4vw, 24px);
+  /* A large title, as the system sets one: bold, tight, 34pt on a phone. */
+  --t-h1:    clamp(30px, 3.6vw, 34px);
 
   /* Spacing rhythm. Everything vertical should land on one of these. */
   --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
@@ -101,8 +109,10 @@
      bold sans reads upside down, so it is never used small or for a label.
      Both are system faces: New York on a Mac and in the app, Iowan or
      Charter after that. Nothing downloaded. */
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
-  --serif: "New York", ui-serif, "Iowan Old Style", Charter, Georgia, serif;
+  /* One outing (2026-12-15): Apple-native, so SF Pro everywhere and no
+     serif at all. Titles are large and bold; what people wrote is set at
+     reading size, not in a second face. */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, "Segoe UI", Helvetica, Arial, sans-serif;
 }
 
 /* Dark theme.
@@ -114,22 +124,22 @@
  * beyond whoever was editing remembering there was a second copy. Naming
  * them once up here and assigning them twice leaves one place to change. */
 :root {
-  --d-bg: #1b1814;
-  --d-bg-raised: #24201b;
-  --d-bg-sunk: #15120f;
-  --d-ink: #f1ebe3;
-  --d-ink-soft: #c2b8ab;
-  --d-ink-faint: #a39889;
-  --d-line: #332d26;
-  --d-line-strong: #4a4239;
-  --d-accent: #e08155;
-  --d-accent-soft: #3a261c;
-  --d-on-accent: #1b1814;
-  --d-accent-ink: #f0a582;
-  --d-mark: #9fb6d6;
-  --d-mark-soft: #1f2834;
-  --d-mark-ink: #b9cce6;
-  --d-bg-side: #171511;
+  --d-bg: #000000;
+  --d-bg-raised: #1c1c1e;
+  --d-bg-sunk: #2c2c2e;
+  --d-ink: #f2f2f7;
+  --d-ink-soft: #c7c7cc;
+  --d-ink-faint: #9a9aa0;
+  --d-line: #38383a;
+  --d-line-strong: #48484a;
+  --d-accent: #ec8a62;
+  --d-accent-soft: #3a2219;
+  --d-on-accent: #000000;
+  --d-accent-ink: #f4aa8a;
+  --d-mark: #ec8a62;
+  --d-mark-soft: #3a2219;
+  --d-mark-ink: #f4aa8a;
+  --d-bg-side: #161618;
   --d-moss: #79b79c;
   --d-moss-soft: #1c2b25;
   --d-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 8px 22px -14px rgba(0, 0, 0, .6);
@@ -246,7 +256,7 @@ a { color: var(--mark-ink); }
   stroke-linecap: round; stroke-linejoin: round;
 }
 .tab:hover { background: var(--bg-sunk); color: var(--ink); }
-.tab[aria-selected="true"] { color: var(--mark-ink); font-weight: 600; background: var(--mark-soft); }
+.tab[aria-selected="true"] { color: var(--accent-ink); font-weight: 600; background: none; }
 @media (min-width: 721px) {
   .tab[aria-selected="true"]:hover { background: var(--mark-soft); color: var(--mark-ink); }
 }
@@ -319,8 +329,8 @@ a { color: var(--mark-ink); }
 
 /* ---------- form ---------- */
 .card {
-  background: var(--bg-raised); border: 1px solid var(--line);
-  border-radius: var(--radius); padding: var(--s5); box-shadow: var(--shadow);
+  background: var(--bg-raised); border: 0;
+  border-radius: var(--radius); padding: var(--s5); box-shadow: none;
 }
 input[type="text"] {
   width: 100%; padding: 12px 14px; font: inherit; font-size: 16px;
@@ -362,13 +372,13 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
    comes from --on-accent, which flips with the palette. */
 .btn {
   font: inherit; font-size: var(--t-body); font-weight: 600; cursor: pointer;
-  background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent);
-  padding: 12px 22px; border-radius: var(--radius-pill);
+  background: var(--accent); color: var(--on-accent); border: 0;
+  padding: 12px 22px; border-radius: 12px;
 }
 .btn:hover { filter: brightness(1.08); }
 :root[data-theme="light"] { color-scheme: light; }
-.btn.ghost { background: var(--bg-raised); color: var(--ink-soft); border-color: var(--line-strong); font-weight: 500; }
-.btn.ghost:hover { border-color: var(--ink); color: var(--ink); filter: none; }
+.btn.ghost { background: var(--bg-sunk); color: var(--accent-ink); border-color: var(--line-strong); font-weight: 600; }
+.btn.ghost:hover { border-color: var(--ink); color: var(--accent-ink); filter: none; }
 /* The one button in the app that cannot be undone. It stays a ghost — the
    accent means "here", and this is not where you are — and only takes the
    colour on hover, where you have already reached for it. */
@@ -590,11 +600,11 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .question {}
 .q-head { display: flex; align-items: center; gap: 14px; }
 .q-head .progress { flex: 1; margin: 0; }
-/* The question is what you are reading, so it is set like a title: the
-   serif, large, a medium weight. Its options stay in the sans. */
+/* The question is what you are reading, so it is set like a large title:
+   bold and tight, as the system sets one (One outing, 2026-12-15). */
 .q-prompt {
-  margin: 0 0 6px; font-family: var(--serif); font-weight: 500;
-  letter-spacing: -.012em; text-wrap: balance;
+  margin: 0 0 6px; font-weight: 700;
+  letter-spacing: -.022em; text-wrap: balance;
 }
 .question .hint { margin: 0 0 16px; }
 .question input[type="text"] { margin-bottom: 4px; }
@@ -817,7 +827,7 @@ main:focus { outline: none; }
    this rule was reaching the whole twenty-question form and rendering its
    labels, inputs and buttons in the serif meant for one quoted line. */
 .quoted {
-  font-family: var(--serif); font-size: var(--t-lead); font-style: italic; line-height: 1.4;
+  font-size: var(--t-lead); font-style: italic; line-height: 1.4;
   margin: var(--s3) 0 var(--s2); padding-left: var(--s3);
   border-left: 3px solid var(--line-strong); color: var(--ink);
 }
@@ -982,8 +992,8 @@ main:focus { outline: none; }
 
 /* The gate is a screen of its own, so it carries the name. */
 .gate-title {
-  font-family: var(--serif); font-size: var(--t-h1); font-weight: 500;
-  letter-spacing: -.012em; margin: var(--s7) 0 var(--s4); max-width: 16ch;
+  font-size: var(--t-h1); font-weight: 700;
+  letter-spacing: -.022em; margin: var(--s7) 0 var(--s4); max-width: 16ch;
 }
 .gate-head { margin: 0 0 var(--s4); font-size: var(--t-h3); }
 
@@ -1004,10 +1014,10 @@ main:focus { outline: none; }
 .q-outs { display: flex; gap: var(--s3); align-items: center; }
 .linkish {
   border: 0; background: none; padding: 0; font: inherit;
-  font-size: var(--t-meta); color: var(--ink-faint); cursor: pointer;
+  font-size: var(--t-meta); color: var(--accent-ink); cursor: pointer;
   text-underline-offset: 3px;
 }
-.linkish:hover { color: var(--mark-ink); text-decoration: underline; }
+.linkish:hover { color: var(--accent-ink); text-decoration: none; }
 
 /* One line, in the warning colour, for anything true of this listing that
    cuts against what you asked for. */
@@ -1030,16 +1040,15 @@ main { padding: var(--s6) 0 var(--s7); }
 }
 /* A title with a sentence under it, rather than an action beside it. */
 .intro-head { margin: 0 0 var(--s4); }
-/* The title of a screen is the one serif on it, set large and at a weight
-   where its stems hold up beside the sans (Field notes, 2026-12-15). */
+/* The title of a screen is a large title: bold, tight, the system sans. */
 .intro-head h2 {
-  font-family: var(--serif); font-size: var(--t-h1); margin: 0 0 var(--s2);
-  font-weight: 500; letter-spacing: -.012em; line-height: 1.12;
+  font-size: var(--t-h1); margin: 0 0 var(--s2);
+  font-weight: 700; letter-spacing: -.022em; line-height: 1.12;
 }
 .intro-head .hint { margin: 0; max-width: 56ch; }
 .screen-head h2 {
-  font-family: var(--serif); font-size: var(--t-h1); margin: 0; flex: 1 1 auto;
-  font-weight: 500; letter-spacing: -.012em; line-height: 1.12;
+  font-size: var(--t-h1); margin: 0; flex: 1 1 auto;
+  font-weight: 700; letter-spacing: -.022em; line-height: 1.12;
 }
 
 /* A detail screen: back, then what you opened. */
@@ -1377,12 +1386,7 @@ main { padding: var(--s6) 0 var(--s7); }
 .step-box .pic-badge { background: var(--bg-raised); }
 
 
-
 /* A finished plan item. Four ticks is the whole point of the list. */
-.plan-top { display: flex; align-items: flex-start; gap: var(--s3); }
-.plan-title { flex: 1 1 auto; min-width: 0; }
-.plan-done { flex: none; }
-.plan-done .guide { width: 38px; height: 38px; color: var(--moss); }
 .plan-item.done { border-color: var(--moss); background: var(--moss-soft); }
 .plan-item.done .progress { background: rgba(0, 0, 0, .08); }
 
@@ -1614,7 +1618,6 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 
 /* What a saved place involves, inside its card: a fold within a card, so
    lighter than one standing on the page. */
-.plan-item .fold.involves { margin: 0 0 var(--s3); background: var(--bg); }
 .plan-item .fold.involves .blurb { margin: 0 0 var(--s3); color: var(--ink-soft); font-size: var(--t-body); }
 .plan-item .fold.involves .expect { margin: 0; }
 
@@ -1646,9 +1649,6 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   display: inline-block; margin-left: -2px; align-self: flex-start; margin-top: 2px;
 }
 .tab .dot[hidden] { display: none; }
-.plan-item .fold.buddy { margin: var(--s4) 0 var(--s3); background: var(--bg); }
-.fold.buddy > summary { color: var(--ink); font-weight: 600; }
-.fold.buddy > summary .badge { font-weight: 600; }
 .buddy-form { margin-top: var(--s2); }
 .buddy-who { display: grid; gap: var(--s1); margin-bottom: var(--s2); }
 .buddy-who .check { margin: 0; }
@@ -1681,7 +1681,6 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .actions > .buddy-confirm { flex-basis: 100%; order: 2; }
 .buddy-confirm .hint { margin: var(--s2) 0 0; color: var(--ink-soft); font-size: var(--t-small); }
 /* Your turn says something needs you, in the quiet accent: no filled red. */
-.badge.turn { background: var(--mark-soft); color: var(--mark-ink); border-color: transparent; font-weight: 600; }
 .card.buddy-ask { border-left: 3px solid var(--mark); }
 .card.buddy-ask h3 { margin: 0 0 var(--s1); font-size: var(--t-h3); }
 .card.buddy-ask .where { font-size: var(--t-meta); color: var(--ink-soft); margin: 0 0 var(--s2); }
@@ -1754,6 +1753,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
    little. The Mac app opens at 1040. */
 @media (min-width: 900px) and (max-width: 1199px) {
   :root { --side: 188px; }
+  .brand { font-size: 14.5px; }
   .wrap { padding: 0 var(--s5); }
   .browse { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
 }
@@ -1762,28 +1762,12 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .card.pact:focus { outline: none; }
 
 /* Home opens on where and when, then one sentence about what is next. */
-.home-head { margin: 0 0 var(--s5); }
 .eyebrow { margin: 0 0 var(--s2); font-size: var(--t-meta); color: var(--ink-faint); }
-.home-head h2 {
-  font-family: var(--serif); font-weight: 500; font-size: var(--t-h1);
-  line-height: 1.15; letter-spacing: -.012em; margin: 0; max-width: 26ch; text-wrap: balance;
-}
 
 /* A section on Home: a quiet label, and the way to more of it on the right. */
-.home-sub {
-  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3);
-  margin: var(--s6) 0 var(--s3);
-}
-.home-sub h3 { margin: 0; font-size: var(--t-meta); font-weight: 600; color: var(--ink-soft); }
-.home-sub .linkish { color: var(--mark-ink); font-size: var(--t-meta); }
 
 /* Saved places, two across where there is room. Each card is as tall as
    what is open in it, so rows do not stretch to the tallest. */
-.saved-grid {
-  display: grid; gap: var(--s4); align-items: start;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
-}
-.saved-grid .plan-item { margin: 0; }
 .place-pic {
   flex: none; width: 44px; height: 44px; border-radius: 11px;
   display: grid; place-items: center;
@@ -1796,37 +1780,24 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .place-pic[data-group="grow"]   { background: var(--g-grow-bg);   color: var(--g-grow-ink); }
 .place-pic[data-group="give"]   { background: var(--g-give-bg);   color: var(--g-give-ink); }
 .place-pic[data-group="belong"] { background: var(--g-belong-bg); color: var(--g-belong-ink); }
-.plan-item .plan-top { margin-bottom: var(--s3); }
-.plan-item .plan-title .where { margin: 0; }
 .plan-item .progress { margin: 0 0 var(--s3); }
 .plan-item .steps { margin-bottom: var(--s3); }
 .plan-item > .actions { justify-content: space-between; margin-top: var(--s3); }
 .buddy-line { margin: 0 0 var(--s2); font-size: var(--t-meta); }
 /* Inside a card a fold is a line to open, not a box within a box. */
-.plan-item .fold.involves, .plan-item .fold.buddy {
+.plan-item .fold.involves {
   margin: 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
 }
 .plan-item .fold > summary { padding-left: 0; padding-right: 0; }
 .plan-item .fold > :not(summary) { padding-left: 0; padding-right: 0; }
-.plan-item .fold.buddy > summary { font-weight: 500; color: var(--mark-ink); }
 .buddy-line .linkish { color: var(--mark-ink); }
 
 /* The pact. Two people, one place, one day: the faces and the names on top,
    then each plan in the words its author wrote, set in the serif. */
 .card.pact { margin: 0 0 var(--s4); padding: var(--s5) var(--s5) var(--s4); }
-.pact-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
 .pact-faces { display: flex; flex: none; }
 .pact-faces .av { width: 40px; height: 40px; box-shadow: 0 0 0 3px var(--bg-raised); }
 .pact-faces .av + .av { margin-left: -12px; }
-.pact-names { flex: 1 1 auto; min-width: 0; }
-.pact-names h3 { margin: 0; font-size: var(--t-lead); font-weight: 600; }
-.pact-names .where { margin: 0; font-size: var(--t-meta); color: var(--ink-faint); }
-.pact-chips { display: flex; gap: var(--s1); flex: none; }
-.pact-head > .badge { flex: none; white-space: nowrap; }
-.pact-chip {
-  font-size: var(--t-micro); font-weight: 600; padding: 3px 9px; border-radius: var(--radius-pill);
-  background: var(--mark-soft); color: var(--mark-ink);
-}
 .card.pact .buddy-pair { gap: 0; margin: 0 0 var(--s3); border-top: 1px solid var(--line); }
 .card.pact .buddy-side {
   border: 0; border-radius: 0; background: none; padding: var(--s3) var(--s4) var(--s3) 0;
@@ -1839,10 +1810,10 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .card.pact .buddy-side.went .hint { color: var(--moss); font-weight: 600; }
 .buddy-side .buddy-who-line { font-size: var(--t-small); color: var(--ink-faint); margin-bottom: var(--s1); }
 .buddy-side .plan {
-  font-family: var(--serif); font-size: var(--t-lead); line-height: 1.4; color: var(--ink);
+  font-size: var(--t-lead); line-height: 1.4; color: var(--ink);
   margin: 0 0 var(--s2);
 }
-.card.pact .buddy-note { font-family: var(--serif); font-style: italic; border-left-color: var(--moss); }
+.card.pact .buddy-note { font-style: italic; border-left-color: var(--moss); }
 .why-line {
   margin: 0 0 var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line);
   font-size: var(--t-meta); color: var(--ink-soft);
@@ -1885,6 +1856,192 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   #you-body > .fold { margin-top: var(--s4); }
 }
 
+/* ===================================================================
+   One outing (2026-12-15): Apple-native.
+   The system's own vocabulary — large titles, grouped inset lists, a
+   hero card, sheets, a tab bar on a phone and a sidebar on a Mac — so
+   the app reads as one you already know how to use. One tint.
+   =================================================================== */
+body { letter-spacing: -.003em; }
+
+/* Buttons: the prominent one is a filled rounded rectangle, the rest are
+   tinted text on a grey fill, as the system draws them. */
+.btn { min-height: 44px; }
+.btn.sm { border-radius: 10px; min-height: 34px; }
+.btn.ghost { border: 0; }
+.btn.ghost:hover { background: var(--line); }
+.linkish { text-decoration: none; }
+.linkish:hover { opacity: .75; }
+.plain-btn {
+  display: block; width: 100%; padding: 12px 0 2px; border: 0; background: none;
+  font: inherit; font-size: var(--t-lead); color: var(--accent-ink); text-align: center;
+  cursor: pointer; text-decoration: none;
+}
+
+/* A large title, and a quiet way to go somewhere else beside it. */
+.large-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); margin: var(--s2) 0 var(--s4); }
+.large-head h2 { margin: 0; font-size: var(--t-h1); font-weight: 700; letter-spacing: -.022em; line-height: 1.1; }
+
+/* The hero: the one thing on Up next. */
+.card.hero { padding: 0; overflow: hidden; margin-bottom: var(--s5); }
+.hero-art {
+  position: relative; height: 150px; overflow: hidden;
+  display: grid; place-items: center; background: var(--bg-sunk);
+}
+.hero-art .hill { position: absolute; left: -10%; right: -10%; border-radius: 50%; opacity: .55; }
+.hero-art .hill.a { bottom: -70px; height: 120px; background: currentColor; opacity: .16; }
+.hero-art .hill.b { bottom: -90px; left: 30%; height: 130px; background: currentColor; opacity: .24; }
+.hero-art .place-pic { position: relative; width: 76px; height: 76px; border-radius: 20px; background: var(--bg-raised); color: var(--g-ink, var(--ink-soft)); }
+.hero-art .place-pic .pic { width: 40px; height: 40px; }
+.hero-art[data-group="move"]   { background: var(--g-move-bg);   color: var(--g-move-ink); }
+.hero-art[data-group="make"]   { background: var(--g-make-bg);   color: var(--g-make-ink); }
+.hero-art[data-group="think"]  { background: var(--g-think-bg);  color: var(--g-think-ink); }
+.hero-art[data-group="grow"]   { background: var(--g-grow-bg);   color: var(--g-grow-ink); }
+.hero-art[data-group="give"]   { background: var(--g-give-bg);   color: var(--g-give-ink); }
+.hero-art[data-group="belong"] { background: var(--g-belong-bg); color: var(--g-belong-ink); }
+.hero-body { padding: var(--s3) var(--s4) var(--s4); }
+.hero-eyebrow { margin: 0 0 2px; font-size: 12.5px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--accent-ink); }
+.hero-body h3 { margin: 0 0 4px; font-size: 22px; font-weight: 700; letter-spacing: -.018em; line-height: 1.2; }
+.hero-meta { margin: 0 0 var(--s4); font-size: var(--t-meta); color: var(--ink-soft); }
+.hero-meta b { font-weight: 600; color: var(--ink); }
+.hero-actions .btn { display: flex; width: 100%; justify-content: center; min-height: 50px; border-radius: 14px; font-size: var(--t-lead); }
+.hero-actions a.btn { text-decoration: none; align-items: center; }
+
+/* Grouped inset lists: a section header, then rows in one rounded group,
+   separated by hairlines that start where the text does. */
+.list-head {
+  margin: var(--s5) var(--s4) var(--s2); font-size: 13px; font-weight: 400;
+  text-transform: uppercase; letter-spacing: .02em; color: var(--ink-faint);
+}
+.list { background: var(--bg-raised); border-radius: var(--radius); overflow: hidden; }
+.list > .cell, .list > .cell-fold { position: relative; }
+.list > * + *::before {
+  content: ""; position: absolute; top: 0; left: 58px; right: 0;
+  border-top: .5px solid var(--line-strong); pointer-events: none;
+}
+.cell {
+  display: flex; align-items: center; gap: var(--s3); width: 100%;
+  padding: 10px var(--s4); min-height: 52px; border: 0; background: none;
+  font: inherit; font-size: var(--t-body); color: var(--ink); text-align: left; cursor: pointer;
+}
+.cell:hover { background: var(--bg-sunk); }
+.cell .place-pic { width: 30px; height: 30px; border-radius: 8px; }
+.cell .place-pic .pic { width: 18px; height: 18px; }
+.cell-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cell-text small { color: var(--ink-faint); font-size: var(--t-small); margin-top: 1px; }
+.chev { color: var(--ink-faint); font-size: 20px; line-height: 1; transition: transform .15s ease; }
+.cell-fold > summary { list-style: none; }
+.cell-fold > summary::-webkit-details-marker { display: none; }
+.cell-fold[open] > summary .chev { transform: rotate(90deg); }
+.cell-body { padding: var(--s1) var(--s4) var(--s4) 58px; }
+.cell-body .steps { margin: 0 0 var(--s3); }
+.cell-body .actions { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin-top: var(--s3); }
+.cell-fold.done .cell-text > span { color: var(--ink-soft); }
+
+/* Settings-style icon tiles: a white glyph on the group's colour. */
+.cell .place-pic[data-group="move"]   { background: var(--g-move-ink);   color: var(--bg-raised); }
+.cell .place-pic[data-group="make"]   { background: var(--g-make-ink);   color: var(--bg-raised); }
+.cell .place-pic[data-group="think"]  { background: var(--g-think-ink);  color: var(--bg-raised); }
+.cell .place-pic[data-group="grow"]   { background: var(--g-grow-ink);   color: var(--bg-raised); }
+.cell .place-pic[data-group="give"]   { background: var(--g-give-ink);   color: var(--bg-raised); }
+.cell .place-pic[data-group="belong"] { background: var(--g-belong-ink); color: var(--bg-raised); }
+
+/* The sheet: from the bottom on a phone, a centred panel on a Mac. */
+dialog.sheet {
+  position: fixed; inset: auto 0 0 0; margin: 0 auto; width: min(560px, 100%);
+  max-height: 92dvh; overflow: auto; border: 0; padding: 0 var(--s4) calc(var(--s5) + env(safe-area-inset-bottom));
+  border-radius: 14px 14px 0 0; background: var(--bg); color: var(--ink);
+}
+dialog.sheet::backdrop { background: rgba(0, 0, 0, .32); }
+@media (min-width: 721px) {
+  dialog.sheet { inset: 0; margin: auto; height: fit-content; border-radius: 14px; padding-bottom: var(--s5);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, .3); }
+}
+.grabber { display: block; width: 36px; height: 5px; border-radius: 99px; background: var(--line-strong); margin: 7px auto 8px; }
+.sheet-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.sheet-top h3 { margin: 0; font-size: 21px; font-weight: 700; letter-spacing: -.018em; }
+.sheet-sub { margin: 2px 0 var(--s4); font-size: var(--t-meta); color: var(--ink-faint); }
+.sheet .buddy-who { display: grid; gap: var(--s2); margin-bottom: var(--s3); }
+.way {
+  display: flex; align-items: center; gap: var(--s3); padding: 11px var(--s3);
+  background: var(--bg-raised); border-radius: 12px; cursor: pointer;
+}
+.way:has(input:checked) { box-shadow: inset 0 0 0 2px var(--accent); }
+.way-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--t-body); }
+.way-text b { font-weight: 500; }
+.way-text small { color: var(--ink-faint); font-size: var(--t-small); }
+.way input[type="radio"] {
+  appearance: none; -webkit-appearance: none; flex: none; margin: 0;
+  width: 22px; height: 22px; border-radius: 99px; border: 1.5px solid var(--line-strong);
+}
+.way input[type="radio"]:checked { border: 7px solid var(--accent); }
+.way input[type="radio"]:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
+.way-ico { flex: none; width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; color: var(--bg-raised); }
+.way-ico svg { width: 18px; height: 18px; }
+.way-pin { background: var(--g-grow-ink); }
+.way-link { background: var(--g-give-ink); }
+.way-people { background: var(--g-belong-ink); }
+.sheet .row2 { display: grid; grid-template-columns: 1fr; gap: 0; }
+.sheet .field { margin: 0 0 var(--s2); }
+.trust { margin: var(--s2) 2px var(--s3); font-size: var(--t-small); color: var(--ink-faint); line-height: 1.4; }
+.sheet .actions .btn { width: 100%; justify-content: center; min-height: 50px; border-radius: 14px; font-size: var(--t-lead); }
+.buddy-start { margin: 0 0 var(--s2); }
+
+/* The start: three screens, the large question, tiles for what you're into. */
+.card.question { background: none; padding-left: 0; padding-right: 0; }
+.q-dots { display: flex; gap: 6px; flex: 1; }
+.q-dots i { width: 7px; height: 7px; border-radius: 99px; background: var(--line-strong); }
+.q-dots i.done { background: var(--ink-faint); }
+.q-dots i.now { background: var(--ink); }
+.q-pull .pills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+@media (min-width: 721px) { .q-pull .pills { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.q-pull .pill {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  min-height: 92px; padding: 11px; border: 0; border-radius: 14px; background: var(--bg-raised);
+  font-size: var(--t-body); font-weight: 600; text-align: left; position: relative;
+}
+.q-pull .pill .key { display: none; }
+.q-pull .pill .pic { width: 32px; height: 32px; padding: 6px; border-radius: 8px; background: var(--g-ink); color: var(--bg-raised); }
+.q-pull .pill[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--accent); background: var(--bg-raised); color: var(--ink); }
+.q-pull .pill[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 9px; right: 9px; width: 20px; height: 20px; border-radius: 99px;
+  background: var(--accent); color: var(--on-accent); font-size: 12px; display: grid; place-items: center;
+}
+.q-when .pills { display: grid; grid-template-columns: 1fr; gap: 0; background: var(--bg-raised); border-radius: var(--radius); overflow: hidden; }
+.q-when .pill { border: 0; border-radius: 0; background: none; min-height: 48px; justify-content: space-between; padding: 0 var(--s4); font-size: var(--t-body); }
+.q-when .pill + .pill { box-shadow: inset 0 .5px 0 var(--line-strong); }
+.q-when .pill .key { display: none; }
+.q-when .pill[aria-pressed="true"] { background: none; color: var(--ink); }
+.q-when .pill[aria-pressed="true"]::after { content: "✓"; color: var(--accent-ink); font-weight: 600; margin-left: auto; }
+
+/* Tabs: tinted, never a filled block. */
+@media (max-width: 720px) {
+  .tabs { background: color-mix(in srgb, var(--bg-raised) 82%, transparent); border-top: .5px solid var(--line-strong); }
+  .tab { font-size: 10.5px; font-weight: 500; }
+  .tab[aria-selected="true"] { color: var(--accent-ink); font-weight: 600; }
+}
+@media (min-width: 900px) {
+  .appbar { background: color-mix(in srgb, var(--bg-side) 92%, transparent); box-shadow: .5px 0 0 var(--line-strong); }
+  .tab { border-radius: 8px; font-size: var(--t-meta); }
+  .tab[aria-selected="true"], .tab[aria-selected="true"]:hover {
+    background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); font-weight: 500;
+  }
+  .tab .ti { color: var(--accent-ink); }
+}
+
+/* The pact, as a hero on Up next: your two faces on the place's picture. */
+.card.hero.pact { padding: 0; }
+.hero-art .pact-faces { position: absolute; left: var(--s4); bottom: var(--s3); display: flex; z-index: 1; }
+.hero-art .pact-faces > * { border-radius: 99px; box-shadow: 0 0 0 3px var(--bg-raised); }
+.hero-art .pact-faces > * + * { margin-left: -10px; }
+.pact-foot .btn { display: flex; width: 100%; justify-content: center; min-height: 50px; border-radius: 14px; font-size: var(--t-lead); }
+.pact-more { margin-top: var(--s3); }
+.pact-more > summary { list-style: none; cursor: pointer; text-align: center; color: var(--accent-ink); padding: var(--s2) 0 0; }
+.pact-more > summary::-webkit-details-marker { display: none; }
+.pact-more[open] > summary { margin-bottom: var(--s3); }
+.card.hero .planbox { background: var(--bg); border: 0; border-radius: 12px; margin-bottom: var(--s3); }
+.card.hero .buddy-done { margin: 0 0 var(--s3); }
+
 @media print {
   /* Dark mode must not follow the page onto paper. */
   :root, :root[data-theme="dark"] {
@@ -1903,7 +2060,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   /* The drawings are there to make a screen feel inviting; on paper they are
      a page of toner. The class is .scene — art.js builds them with it, and
      the .sc this said first matched nothing at all. */
-  .scene, .guide, .pic, .empty svg, .plan-done { display: none !important; }
+  .scene, .guide, .pic, .empty svg { display: none !important; }
 
   main, .wrap { max-width: none; padding: 0; margin: 0; }
 
@@ -1932,5 +2089,5 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
     content: " — " attr(href); font-size: var(--t-small); color: #333; word-break: break-all;
   }
   .plan-item .actions button { display: none !important; }
-  .fold.buddy, .buddy-ask, .card.vet { display: none !important; }
+  .buddy-ask, .card.vet { display: none !important; }
 }

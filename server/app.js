@@ -1871,17 +1871,26 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       // A friend answering your link has never needed a confirmed email:
       // you vouched for them by sending it. Everything else, everyone does.
       if (via !== 'join' && !st.email) out.push('email');
-      if (via === 'match' && !st.bigFive) out.push('bigfive');
-      if (!st.selfie || !st.selfie.fresh) out.push('selfie');
-      if (!st.linkedin) out.push('linkedin');
+      // Asking to be matched needs only an email (Dec 15, "one outing"):
+      // the checks are asked for once you are waiting, and nobody is paired
+      // until they are done, so no one does them for a match that never
+      // comes and no one is shown to someone unchecked. The Big Five only
+      // sharpens who among the people who fit you are paired with.
+      if (via !== 'match') {
+        if (!st.selfie || !st.selfie.fresh) out.push('selfie');
+        if (!st.linkedin) out.push('linkedin');
+      }
       st.needs[via] = out;
     });
+    // What still stands between a waiting match and being paired.
+    st.needs.pair = [];
+    if (!st.selfie || !st.selfie.fresh) st.needs.pair.push('selfie');
+    if (!st.linkedin) st.needs.pair.push('linkedin');
     return st;
   }
 
   const NEED_TEXT = {
     email: 'confirm an email address on the You tab',
-    bigfive: 'answer the twenty personality questions',
     selfie: 'take a live selfie',
     linkedin: 'link your LinkedIn account'
   };
@@ -1963,6 +1972,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       return fail(res, 400, 'That photo is not one the camera here would have taken.');
     }
     store.saveSelfie(u.id, sealer.seal(buf), p.pose);
+    pairWaiting(u);
     send(res, 200, vetStatus(u));
   });
 
@@ -2118,6 +2128,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       if (/UNIQUE/.test(String(e && e.message))) return redirect(res, back('linkedin-taken'));
       throw e;
     }
+    pairWaiting(u);
     redirect(res, back('linkedin-linked'));
   });
 
@@ -2246,6 +2257,47 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
 
   /** A pact from one person's side. Their buddy's plan is shown to them —
    *  a plan only one person can see is a plan, not a promise. */
+  /**
+   * Who a waiting match of this person's could be paired with: same city, a
+   * shared interest, not blocked or lately declined, and checked. Not the same
+   * place: in a new install two people wanting a buddy for one particular
+   * farm in the same week is rare, and two wanting to get growing is not.
+   * Nearest Big Five first when both have one; otherwise whoever has waited
+   * longest (the sort is stable). Someone whose LinkedIn or selfie has gone
+   * since they started waiting is passed over.
+   */
+  function partnersFor(u, city, interests) {
+    const want = new Set(interests);
+    const mine = store.bigFiveOf(u.id);
+    return store.waitingIn(city, u.id).filter((w) =>
+      w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)) &&
+      vetted(w.a_id))
+      .map((w) => ({ w, d: traitDistance(mine, store.bigFiveOf(w.a_id)) }))
+      .sort((x, y) => x.d - y.d)
+      .map((x) => x.w);
+  }
+
+  /** Once someone's checks are done, pair any match of theirs that was
+   *  waiting on them. Their waiting pact folds into the other person's, the
+   *  same shape a match found at the moment of asking has. */
+  function pairWaiting(u) {
+    if (!vetted(u.id) || paused(u.id)) return;
+    store.buddiesFor(u.id).filter((b) => b.status === 'waiting' && b.a_id === u.id).forEach((p) => {
+      const w = partnersFor(u, p.city, p.interests.split(',').filter(Boolean))[0];
+      const s = store.buddySides(p.id).filter((x) => x.user_id === u.id)[0];
+      if (!w || !s) return;
+      // One write: a throw part way must not leave their pact half-paired
+      // and this one orphaned.
+      store.inTx(() => {
+        store.pairBuddy(w.id, u.id);
+        store.addBuddySide(w.id, u.id, { orgId: s.org_id, orgName: s.org_name, cityName: s.city_name, due: s.due, plan: s.plan });
+        store.deleteBuddy(p.id);
+        store.markSelfiesUsed([w.a_id, u.id]);
+        openLine(w.a_id, u.id);
+      });
+    });
+  }
+
   function buddyView(b, me) {
     const sides = store.buddySides(b.id);
     const mine = sides.filter((s) => s.user_id === me.id)[0];
@@ -2266,6 +2318,12 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       endedByMe: b.ended_by === me.id,
       bothWent: !!(m && t && m.outcome === 'went' && t.outcome === 'went'),
       needsMe: asksMe || (b.status === 'active' && !!m && m.stage === 'due'),
+      // A waiting match: how many checked people it could be paired with now.
+      // A number of people, never who: it says the checks are not for nothing.
+      // Only whether, never how many: a count read back across made-up
+      // cities and interests would say how many people wait where.
+      nearby: b.status === 'waiting' && b.a_id === me.id
+        ? (partnersFor(me, b.city, b.interests.split(',').filter(Boolean)).length > 0 ? 1 : 0) : undefined,
       vet: other && pactOpen(b) ? vetOf(other.id) : null,
       check: checkState(b, me)
     };
@@ -2284,6 +2342,11 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('GET', /^\/api\/buddies$/, async (req, res) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
+    // A waiting match is retried on every load, not only when its owner
+    // finishes the checks: a pause lifted, a block undone, a "no" 30 days
+    // old or a pact between the two ended can each make a pair possible
+    // later, and nothing else would notice. At most three waiting pacts.
+    pairWaiting(u);
     const list = store.buddiesFor(u.id)
       // Something you ended yourself needs no telling about.
       // Unless it still has the private question open: stepping back after
@@ -2327,21 +2390,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       const city = norm(side.cityName);
       if (!city) return fail(res, 400, 'This place has no city to match on. Invite a friend instead.');
       if (!side.interests.length) return fail(res, 400, 'This place has no interest to match on. Invite a friend instead.');
-      // Same city, and the two places share an interest. Not the same place:
-      // in a new install two people wanting a buddy for one particular farm
-      // in the same week is rare, and two wanting to get growing is not.
-      // Oldest first, so whoever has waited longest is paired first.
-      const want = new Set(side.interests);
-      // Among those, the one whose Big Five is nearest to yours; oldest
-      // first breaks a tie (sort is stable). Someone whose LinkedIn or
-      // selfie has gone since they started waiting is passed over.
-      const mine = store.bigFiveOf(u.id);
-      const found = store.waitingIn(city, u.id).filter((w) =>
-        w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)) &&
-        vetted(w.a_id))
-        .map((w) => ({ w, d: traitDistance(mine, store.bigFiveOf(w.a_id)) }))
-        .sort((x, y) => x.d - y.d)
-        .map((x) => x.w)[0];
+      // Not checked yet: wait, unpaired and unseen, until the checks are
+      // done (pairWaiting runs then). Nobody is shown to anyone before that.
+      const found = vetted(u.id) ? partnersFor(u, city, side.interests)[0] : null;
       store.note('u:' + u.id, 'buddy');
       // No await between these writes, so no other request can land between
       // finding a waiting pact and taking it.

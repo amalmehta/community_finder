@@ -1988,10 +1988,10 @@ async function vet(call, name, answers) {
     for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
       await verifyEmail(c, n + '@example.com');
     }
-    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
-    eq(r.status, 403, 'and then vetting: LinkedIn, a selfie, the Big Five');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'invite' }, farm));
+    eq(r.status, 403, 'and then, to invite someone, vetting: LinkedIn and a selfie');
     ok(r.data.needs && r.data.needs.indexOf('linkedin') !== -1 && r.data.needs.indexOf('selfie') !== -1 &&
-       r.data.needs.indexOf('bigfive') !== -1 && r.data.needs.indexOf('email') === -1,
+       r.data.needs.indexOf('bigfive') === -1 && r.data.needs.indexOf('email') === -1,
        'the refusal says what is still needed, and the email is no longer on it');
     for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
       await vet(c, n);
@@ -2256,7 +2256,8 @@ async function vet(call, name, answers) {
 
     let r = await vic('GET', '/api/vetting');
     eq(r.status, 200, 'what vetting still needs can be read');
-    eq(r.data.needs.match.join(), 'bigfive,selfie,linkedin', 'a match needs all three');
+    eq(r.data.needs.match.join(), '', 'asking for a match needs nothing more once the email is confirmed');
+    eq(r.data.needs.pair.join(), 'selfie,linkedin', 'being paired needs the two that prove a person');
     eq(r.data.needs.invite.join(), 'selfie,linkedin', 'an invite needs the two that prove a person');
     eq(r.data.bigFiveItems.length, 20, 'and the twenty questions come with it');
     eq(r.data.linkedinReady, true, 'LinkedIn sign-in is set up on this server');
@@ -2606,6 +2607,84 @@ async function vet(call, name, answers) {
     await rb('POST', '/api/logout');
     ok(!store.db.prepare('SELECT 1 FROM oauth_states WHERE user_id = ?').get(id('rnb')),
        'is dropped on signing out, so the next person on this browser cannot finish it');
+  });
+
+  await group('one outing: checks asked for once you are waiting (2026-12-15)', async () => {
+    const mk = async (name) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: 'Fresno' });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const una = await mk('una'), vik = await mk('vik'), xan = await mk('oxo');
+    const soon = Date.now() + 4 * 86400000;
+    const side = (orgId, interests) => ({ orgId, orgName: 'Place ' + orgId, cityName: 'Fresno', interests, due: soon,
+      plan: 'Saturday 9am, cycling over straight after breakfast.' });
+
+    // Una asks before doing any checks: accepted, and waiting.
+    let r = await una('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-farm', ['gardening'])));
+    eq(r.status, 201, 'asking to be matched no longer waits on the checks');
+    eq(r.data.status, 'waiting', 'it waits');
+    const unaPact = r.data.id;
+
+    // Vik is checked and asks for the same kind of thing: not paired with
+    // someone unchecked, however long they have waited.
+    await vet(vik, 'vik');
+    r = await vik('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-garden', ['gardening'])));
+    eq(r.data.status, 'waiting', 'nobody is paired with someone who has not done the checks');
+    const vikPact = r.data.id;
+    let mine = (await una('GET', '/api/buddies')).data;
+    eq(mine.buddies.filter((b) => b.id === unaPact)[0].nearby, 1, 'the one waiting is told somebody checked fits');
+    ok(!mine.buddies.filter((b) => b.id === unaPact)[0].them, 'but not who');
+    eq(mine.vetting.needs.pair.join(), 'selfie,linkedin', 'and what stands between them');
+    eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].nearby, 0,
+       'the checked one is not told about the unchecked one');
+
+    // Una links LinkedIn: still one to go.
+    await linkLinkedIn(una, 'una');
+    eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].status, 'waiting',
+       'half the checks pair nobody');
+    // The selfie finishes them, and pairs them on the spot.
+    await takeSelfie(una);
+    mine = (await una('GET', '/api/buddies')).data;
+    const live = mine.buddies.filter((b) => b.status === 'active');
+    eq(live.length, 1, 'finishing the checks pairs the match that was waiting');
+    eq(live[0].id, vikPact, 'into the pact of the person who was waiting for one');
+    eq(live[0].them.display, 'vik', 'and now says who');
+    eq(live[0].mine.orgName, 'Place fr-farm', 'keeping her own place');
+    ok(!mine.buddies.some((b) => b.id === unaPact), 'her own waiting pact is folded away');
+    ok(!store.buddyById(unaPact), 'not left behind in the database');
+    const vikSees = (await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0];
+    eq(vikSees.them.display, 'una', 'vik sees her too');
+    eq(vikSees.theirs.plan, 'Saturday 9am, cycling over straight after breakfast.', 'with her plan');
+
+    // Xan, checked but with no Big Five, is still matched: it only ranks.
+    await linkLinkedIn(xan, 'oxo'); await takeSelfie(xan);
+    r = await xan('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-run', ['running'])));
+    eq(r.status, 201, 'the twenty questions are optional for a match');
+    // Inviting still needs the checks first, because a friend sees you at once.
+    const yan = await mk('oyo');
+    r = await yan('POST', '/api/buddies', Object.assign({ via: 'invite' }, side('fr-x', ['running'])));
+    eq(r.status, 403, 'an invite link still waits on the checks');
+
+    // Two checked people kept apart by a block, both waiting. Lifting the
+    // block is not an event pairing listens for, so a load has to notice.
+    const ada = await mk('oza'), ben = await mk('ozb');
+    await vet(ada, 'oza'); await vet(ben, 'ozb');
+    const benId = store.userByName('ozb').id;
+    await ada('POST', '/api/blocks', { userId: benId });
+    const adaPact = (await ada('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-pot', ['books'])))).data.id;
+    r = await ben('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-read', ['books'])));
+    eq(r.data.status, 'waiting', 'a block keeps two checked people apart');
+    eq((await ada('GET', '/api/buddies')).data.buddies.filter((b) => b.id === adaPact)[0].nearby, 0,
+       'and nobody is said to be nearby');
+    await ada('DELETE', '/api/blocks/' + benId);
+    const after = (await ben('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'active');
+    eq(after.length, 1, 'once the block is lifted, the next load pairs them');
+    eq(after[0].them.display, 'oza', 'with each other');
+    eq((await ada('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'waiting').length, 0,
+       'and nothing is left waiting');
+    ok(store.buddySides(after[0].id).length === 2, 'one pact, two sides');
   });
 
   await group('taking your account with you, and ending it', async () => {

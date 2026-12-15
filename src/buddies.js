@@ -37,7 +37,6 @@
     cands: null,          // people from circles you could ask
     links: Object.create(null),   // buddy id → a link made in this visit
     drafts: Object.create(null),  // form key → what has been typed so far
-    open: Object.create(null),    // which folds are open
     confirm: Object.create(null), // pact id → asked "are you sure?"
     vetOpen: Object.create(null), // pact id → is "who they are" unfolded
     thanked: Object.create(null), // pact id → just answered the private question
@@ -54,7 +53,7 @@
   function vetting() { return (B.data && B.data.vetting) || null; }
 
   var NEED_WORDS = {
-    email: 'a confirmed email', bigfive: 'the twenty personality questions',
+    email: 'a confirmed email',
     selfie: 'a live selfie', linkedin: 'LinkedIn'
   };
   function needText(needs) {
@@ -67,7 +66,12 @@
     if (st && B.data) { B.data.vetting = st; reload(); }
     else { B.sig = ''; redraw(); }
   }
-  function showChecks() { if (vet()) vet().want(); B.sig = ''; redraw(); }
+  /** Close the buddy sheet, for a step that is drawn on the page under it. */
+  function closeSheet() {
+    var d = document.getElementById('buddy-sheet');
+    if (d && d.open && d.close) d.close(); else if (d) d.remove();
+  }
+  function showChecks() { closeSheet(); if (vet()) vet().want(); B.sig = ''; redraw(); }
 
   // ---------- dates ----------
   function dayText(ms) {
@@ -75,12 +79,7 @@
       return new Date(ms).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
     } catch (e) { return new Date(ms).toDateString(); }
   }
-  /** "Sunday 20 December", for the sentence Home opens on. */
-  function longDay(ms) {
-    try {
-      return new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
-    } catch (e) { return new Date(ms).toDateString(); }
-  }
+
   function isoDay(ms) {
     var d = new Date(ms);
     var p = function (n) { return (n < 10 ? '0' : '') + n; };
@@ -108,6 +107,21 @@
   }
 
   function redraw() {
+    // An open sheet is drawn from the same data, so it follows it — unless
+    // someone is typing in it.
+    var sa = document.activeElement;
+    if (B.sheet && !(sa && sa.closest && sa.closest('#buddy-sheet') && /^(INPUT|TEXTAREA|SELECT)$/.test(sa.tagName))) {
+      // Redrawn under the person's focus: put it back on the same control,
+      // by id or by its words, rather than dropping it to the dialog.
+      var was = sa && sa.closest && sa.closest('#buddy-sheet') ? { id: sa.id, text: sa.textContent } : null;
+      B.sheet.fill();
+      if (was) {
+        var host = document.getElementById('buddy-sheet');
+        var back = (was.id && document.getElementById(was.id)) ||
+          [].filter.call(host.querySelectorAll('button'), function (n) { return n.textContent === was.text; })[0];
+        if (back) back.focus();
+      }
+    }
     var view = document.getElementById('view-plan');
     if (view && !view.hidden && window.FYC_VIEWS && window.FYC_VIEWS.plan) window.FYC_VIEWS.plan();
     // You shows where the checks stand, and was drawn before they arrived.
@@ -244,6 +258,7 @@
     } else {
       box.appendChild(el('div', { class: 'actions' }, [
         el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+          closeSheet();
           if (plan()) plan().showTab('you');
         } }, ['Sign in on You'])
       ]));
@@ -271,20 +286,49 @@
   }
 
   // ---------- starting one ----------
+  // One outing (2026-12-15): three rows, a title and one line each. The
+  // reasoning that used to sit under each (who is matched with whom, how
+  // long a link lasts) is in the guide; here it was a paragraph between
+  // someone and a tap.
   var WAYS = [
-    { id: 'match', label: function (item) { return 'Match me with someone in ' + (item.cityName || 'my city'); },
-      hint: 'Someone in the same city, after a place with an interest in common with this one. Among those, ' +
-        'whoever answered the personality questions most like you; if that is a tie, whoever has waited longest.',
-      go: 'Find me a buddy' },
-    { id: 'invite', label: function () { return 'Invite a friend'; },
-      hint: 'You get a link to send however you like. It works once, for a week.',
-      go: 'Make the link' },
-    { id: 'circle', label: function () { return 'Ask someone from a circle'; },
-      hint: 'Anyone you have both spoken with in one of your circles. They can say no.',
-      go: 'Ask them' }
+    { id: 'match', label: function () { return 'Someone nearby'; },
+      sub: function (item) {
+        var t = interestText((item.attrs && item.attrs.interests || []).slice(0, 1));
+        return t ? 'Into ' + t + ' too' : 'Into something like this too';
+      },
+      icon: 'pin', go: 'Find my buddy' },
+    { id: 'invite', label: function () { return 'A friend'; },
+      sub: function () { return 'Send them a link'; }, icon: 'link', go: 'Make the link' },
+    { id: 'circle', label: function () { return 'Someone from a circle'; },
+      sub: function () { return 'Someone you have both talked with'; }, icon: 'people', go: 'Ask them' }
   ];
+  var WAY_ICON = {
+    pin: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z',
+    link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M17 12a2.8 2.8 0 1 0 0-5.6M15.5 14.6c2.8-.2 5.3 1.3 6 4.4'
+  };
+  function wayIcon(name) {
+    var NS = 'http://www.w3.org/2000/svg';
+    var svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true');
+    var path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', WAY_ICON[name]); path.setAttribute('fill', 'none');
+    path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2');
+    path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+    return el('span', { class: 'way-ico way-' + name }, [svg]);
+  }
+  // What the person is told about the checks, by way. A match asks for them
+  // once you are waiting and before anyone sees anyone; a friend or a circle
+  // sees you straight away, so those wait on them.
+  var TRUST = {
+    match: 'Before you see who it is, you both confirm you are real: LinkedIn and a selfie. About a minute.',
+    invite: 'Your friend sees your LinkedIn name and photo and a selfie, so those come first.',
+    circle: 'They see your LinkedIn name and photo and a selfie, so those come first.'
+  };
 
-  function startForm(item) {
+  function startForm(item, opts) {
+    opts = opts || {};
     var key = 'start:' + item.id;
     var box = el('div', { class: 'buddy-form' });
     if (needAccount(box, 'Someone to hold you to this.')) return box;
@@ -302,7 +346,7 @@
     var pickSlot = el('div');
     var go = el('button', { class: 'btn sm', type: 'button' }, ['']);
     var fields = el('div');
-    var checksLink = el('button', { class: 'linkish', type: 'button', onclick: showChecks }, ['Your buddy checks']);
+    var trust = el('p', { class: 'trust' });
 
     function paintWay() {
       var w = WAYS.filter(function (x) { return x.id === way; })[0];
@@ -310,11 +354,10 @@
       go.textContent = w.go;
       go.hidden = !!needs.length;
       fields.hidden = !!needs.length;
-      checksLink.hidden = !!needs.length;
       pickSlot.innerHTML = '';
-      pickSlot.appendChild(el('p', { class: 'hint', text: w.hint }));
       if (needs.length) pickSlot.appendChild(needsLine(needs));
       else if (way === 'circle') pickSlot.appendChild(circlePicker(key));
+      trust.textContent = TRUST[way];
     }
 
     WAYS.forEach(function (w) {
@@ -326,7 +369,11 @@
         (B.drafts[key] = B.drafts[key] || {}).way = way;
         paintWay();
       });
-      who.appendChild(el('label', { class: 'check', for: id }, [radio, el('span', { text: w.label(item) })]));
+      who.appendChild(el('label', { class: 'way', for: id }, [
+        wayIcon(w.icon),
+        el('span', { class: 'way-text' }, [el('b', { text: w.label(item) }), el('small', { text: w.sub(item) })]),
+        radio
+      ]));
     });
 
     var day = dayField(key), pf = planField(key);
@@ -340,20 +387,18 @@
       var out = await api('POST', '/api/buddies', body);
       if (out.token) B.links[out.id] = linkFor(out.token);
       delete B.drafts[key];
-      B.open[item.id] = true;
       await reload();
+      if (opts.onDone) opts.onDone();
     }));
     paintWay();
 
     box.appendChild(who);
     box.appendChild(pickSlot);
     fields.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
-    fields.appendChild(el('p', { class: 'hint', text: (B.data && B.data.planAsk) || '' }));
-    fields.appendChild(el('p', { class: 'hint', text: 'Your buddy sees this place, the day, the plan, your ' +
-      'LinkedIn name and photo and your selfie. Nothing else you have saved leaves this browser.' }));
     box.appendChild(fields);
+    box.appendChild(trust);
     box.appendChild(err);
-    box.appendChild(el('div', { class: 'actions' }, [go, checksLink]));
+    box.appendChild(el('div', { class: 'actions' }, [go]));
     return box;
   }
 
@@ -636,10 +681,24 @@
   function pactBody(b, item) {
     var kids = [];
     if (b.status === 'waiting') {
-      kids.push(el('p', { class: 'hint', text: 'Looking for someone in ' + (b.mine.cityName || 'your city') +
-        ' who wants ' + (interestText(item && item.attrs && item.attrs.interests) || 'something similar') +
-        '. If nobody turns up by ' + dayText(b.expiresAt) + ', this lapses and you can invite a friend instead.' }));
-      kids.push(el('div', { class: 'actions' }, [endButton(b, 'Stop looking')]));
+      // The checks come now, while someone is being found, and nobody is
+      // paired or shown until they are done (One outing, 2026-12-15).
+      var pending = (vetting() && vetting().needs && vetting().needs.pair) || [];
+      var near = b.nearby > 0 ? 'Someone nearby is looking too.' : '';
+      var checks = pending.length === 2 ? 'Two quick checks' : 'One more check';
+      if (pending.length) {
+        // "then you are paired" only when someone is there to be paired with.
+        kids.push(el('p', { class: 'hint', text: near ? near + ' ' + checks + ', then you are paired.'
+          : checks + ', so you can be paired as soon as someone turns up.' }));
+        kids.push(el('div', { class: 'actions' }, [
+          el('button', { class: B.primary === b.id ? 'btn sm' : 'btn ghost sm', type: 'button', onclick: showChecks }, ['Do the checks']),
+          endButton(b, 'Stop looking')
+        ]));
+      } else {
+        kids.push(el('p', { class: 'hint', text: near || ('Looking for someone in ' + (b.mine.cityName || 'your city') +
+          '. They will show up here, by ' + dayText(b.expiresAt) + ' or not at all.') }));
+        kids.push(el('div', { class: 'actions' }, [endButton(b, 'Stop looking')]));
+      }
     } else if (b.status === 'invited') {
       kids.push(linkBox(b));
     } else if (b.status === 'asked') {
@@ -647,16 +706,10 @@
         (b.circleName ? ' from ' + b.circleName : '') + '. It is theirs to answer.' }));
       kids.push(el('div', { class: 'actions' }, [endButton(b, 'Call it off')]));
     } else if (b.status === 'active') {
-      var same = !!(b.theirs && b.theirs.orgId === b.mine.orgId);
-      kids.push(el('div', { class: 'buddy-pair' }, [
-        sideBlock(b.mine, 'Your plan', true, same),
-        b.theirs ? sideBlock(b.theirs, b.them.display + '’s plan', false, same) : null
-      ]));
-      kids.push(el('p', { class: 'why-line', text: whyLine(b) }));
-      kids.push(vetBlock(b));
+      // The card says what to do next; the plans side by side, why you two,
+      // and who they are sit one tap down (One outing, 2026-12-15).
       if (b.bothWent) {
-        kids.push(el('p', { class: 'buddy-done', text: 'You both went. That is what this was for. ' +
-          'End it when you are ready, or keep it here.' }));
+        kids.push(el('p', { class: 'buddy-done', text: 'You both went. That is what this was for.' }));
       } else if (b.mine.stage === 'missed') {
         kids.push(againBox(b));
       } else if (b.mine.stage !== 'went') {
@@ -668,12 +721,22 @@
       // Only on the first card on Home, and not once "Been already" has
       // opened a filled I went above it: one filled button per screen.
       var talk = B.primary === b.id && b.mine.stage === 'before' && !B.early[b.id] && !b.bothWent;
-      kids.push(el('div', { class: 'actions pact-foot' }, [
-        el('button', { class: talk ? 'btn sm' : 'btn ghost sm', type: 'button', onclick: function () {
+      kids.push(el('div', { class: 'pact-foot' }, [
+        el('button', { class: talk ? 'btn' : 'btn ghost', type: 'button', onclick: function () {
           if (window.FYC_SHOW) window.FYC_SHOW('messages');
-        } }, ['Message ' + b.them.display]),
-        endButton(b, b.bothWent ? 'End it' : 'Step back',
-          b.bothWent ? null : b.them.display + ' will see that you stepped back. Nothing else is said.')
+        } }, ['Message ' + b.them.display])
+      ]));
+      var same = !!(b.theirs && b.theirs.orgId === b.mine.orgId);
+      kids.push(el('details', { class: 'pact-more' }, [
+        el('summary', { text: 'Plans, and who ' + b.them.display + ' is' }),
+        el('div', { class: 'buddy-pair' }, [
+          sideBlock(b.mine, 'Your plan', true, same),
+          b.theirs ? sideBlock(b.theirs, b.them.display + '’s plan', false, same) : null
+        ]),
+        el('p', { class: 'why-line', text: whyLine(b) }),
+        vetBlock(b),
+        el('div', { class: 'actions' }, [endButton(b, b.bothWent ? 'End it' : 'Step back',
+          b.bothWent ? null : b.them.display + ' will see that you stepped back. Nothing else is said.')])
       ]));
     } else {
       var why = b.status === 'declined' ? (b.them ? b.them.display : 'They') + ' said not this time.'
@@ -707,54 +770,34 @@
       (!!LIVE[b.status] || !!(b.check && !b.check.answered) || !!B.thanked[b.id]);
   }
 
-  /** One pact, as a card: who, where and when at the top, then its body. */
+  /** One pact, as a hero card: the place's picture with your two faces on
+   *  it, the day, "{place}, with {them}", your plan, then what to do. */
   function pactCard(b) {
     var A = art();
+    var P = plan();
+    var item = P ? P.items().filter(function (it) { return it.id === b.mine.orgId; })[0] : null;
     var faces = el('span', { class: 'pact-faces', 'aria-hidden': 'true' }, [
       A && B.user ? A.avatar('person-' + B.user.id, 40) : null,
       A && b.them ? A.avatar('person-' + b.them.id, 40) : null
     ]);
-    var who = b.status === 'active' || (b.them && !LIVE[b.status]) ? 'You and ' + (b.them ? b.them.display : 'your buddy')
-      : headline(b);
-    var where = [b.mine.orgName, b.mine.due ? 'by ' + dayText(b.mine.due) : ''].filter(Boolean).join(' · ');
-    var v = b.vet;
-    var chips = v ? el('span', { class: 'pact-chips' }, [
-      v.linkedin ? el('span', { class: 'pact-chip', text: 'LinkedIn' }) : null,
-      v.selfie ? el('span', { class: 'pact-chip', text: 'Selfie' }) : null
-    ]) : null;
-    var needs = b.needsMe ? el('span', { class: 'badge turn', text: 'Your turn' }) : null;
-    return el('article', { class: 'card pact', id: 'pact-' + b.id, tabindex: '-1', 'aria-label': 'You and ' + (b.them ? b.them.display : 'your buddy') }, [
-      el('div', { class: 'pact-head' }, [
-        faces,
-        el('div', { class: 'pact-names' }, [el('h3', { text: who }), el('p', { class: 'where', text: where })]),
-        needs || chips
-      ])
-    ].concat(pactBody(b, plan() ? plan().items().filter(function (it) { return it.id === b.mine.orgId; })[0] : null)));
+    var org = !item && P && P.live ? P.live(b.mine.orgId) : null;
+    var banner = P && P.heroArt ? P.heroArt(item || { attrs: { interests: (org && org.interests) || [] } }) : null;
+    if (banner) banner.appendChild(faces);
+    var paired = b.status === 'active' || (b.them && !LIVE[b.status]);
+    var title = paired ? b.mine.orgName + ', with ' + (b.them ? b.them.display : 'your buddy') : headline(b);
+    var when = b.mine.due ? (b.mine.stage === 'due' || b.mine.stage === 'missed' ? 'Your day was ' : 'By ') + dayText(b.mine.due) : '';
+    var eyebrow = [b.needsMe ? 'Your turn' : '', when].filter(Boolean).join(' · ');
+    return el('article', { class: 'card hero pact', id: 'pact-' + b.id, tabindex: '-1', 'aria-label': 'You and ' + (b.them ? b.them.display : 'your buddy') }, [
+      banner || faces,
+      el('div', { class: 'hero-body' }, [
+        eyebrow ? el('p', { class: 'hero-eyebrow', text: eyebrow }) : null,
+        el('h3', { text: title }),
+        b.mine.plan ? el('p', { class: 'hero-meta', text: b.mine.plan }) : !paired ? el('p', { class: 'hero-meta', text: b.mine.orgName }) : null
+      ].concat(pactBody(b, item)))
+    ]);
   }
 
   // ---------- what Home asks for ----------
-
-  /** The sentence Home opens on, when a buddy is the most important thing
-   *  there. Null when nothing about a buddy is. */
-  function lead() {
-    if (!B.on || !B.user) return null;
-    if (B.invite && B.invite.info) return B.invite.info.from + ' asked you to be their buddy.';
-    var list = (B.data && B.data.buddies) || [];
-    var ask = list.filter(function (b) { return b.asksMe && b.them; })[0];
-    if (ask) return ask.them.display + ' asked you to be their buddy.';
-    var active = list.filter(function (b) { return b.status === 'active' && b.them && !b.bothWent; });
-    var due = active.filter(function (b) { return b.mine.stage === 'due'; })[0];
-    if (due) return 'Did you make it to ' + due.mine.orgName + '?';
-    var next = active.filter(function (b) { return b.mine.stage === 'before'; })
-      .sort(function (x, y) { return x.mine.due - y.mine.due; })[0];
-    if (!next) return null;
-    var them = next.them.display;
-    if (next.theirs && next.theirs.orgId !== next.mine.orgId) {
-      return 'By ' + longDay(next.mine.due) + ', you go to ' + next.mine.orgName + ', and ' + them +
-        ' to ' + next.theirs.orgName + '.';
-    }
-    return 'By ' + longDay(next.mine.due) + ', you and ' + them + ' go to ' + next.mine.orgName + '.';
-  }
 
   /** Each pact worth a card, under the asks. */
   function hero(host) {
@@ -805,16 +848,14 @@
       } }, [live ? headline(b) + (b.status === 'active' ? ', by ' + dayText(b.mine.due) : '') : 'Your last buddy'])
     ]) : null;
     if (live) return toCard;
-    // An ended pact can stay on Home a while for its private question, but
-    // the place is free for another buddy straight away, as that card says.
-    var open = B.open[item.id] !== undefined ? B.open[item.id] : false;
-    var kids = [el('summary', {}, [el('span', { text: 'Find a buddy for this' })])];
-    if (b && !toCard) kids.push(el('p', { class: 'hint', text: overText(b) }));
-    kids.push(startForm(item));
-    var fold = el('details', { class: 'fold buddy', open: open, ontoggle: function (e) {
-      B.open[item.id] = e.currentTarget.open;
-    } }, kids);
-    return toCard ? el('div', {}, [toCard, fold]) : fold;
+    // An ended pact can stay on Up next a while for its private question,
+    // but the place is free for another buddy straight away. Starting one
+    // is the sheet, the same one the card at the top opens.
+    var start = el('p', { class: 'buddy-start' }, [
+      b && !toCard ? el('span', { class: 'hint', text: overText(b) + ' ' }) : null,
+      el('button', { class: 'linkish', type: 'button', onclick: function () { sheet(item); } }, ['Go with a buddy'])
+    ]);
+    return toCard ? el('div', {}, [toCard, start]) : start;
   }
 
   /** An answer to somebody: which of your places, which day, what plan. */
@@ -1022,12 +1063,54 @@
     else setTimeout(goSaved, 0);
   }
 
+  /**
+   * "Who comes with you?": the whole of starting a buddy, in one sheet over
+   * Up next. The day and the place come from the card it was opened from.
+   */
+  function sheet(item) {
+    var old = document.getElementById('buddy-sheet');
+    if (old) old.remove();
+    var title = el('h3', { id: 'buddy-sheet-title', text: 'Who comes with you?' });
+    var body = el('div', { class: 'sheet-body' });
+    var dlg = el('dialog', { class: 'sheet', id: 'buddy-sheet', 'aria-labelledby': 'buddy-sheet-title' }, [
+      el('span', { class: 'grabber', 'aria-hidden': 'true' }),
+      el('div', { class: 'sheet-top' }, [
+        title,
+        el('button', { class: 'linkish', type: 'button', onclick: function () { dlg.close(); } }, ['Cancel'])
+      ]),
+      el('p', { class: 'sheet-sub', text: [item.name, item.when].filter(Boolean).join(' · ') }),
+      body
+    ]);
+    function fill() {
+      body.innerHTML = '';
+      body.appendChild(startForm(item, { onDone: function () { dlg.close(); } }));
+    }
+    var opener = document.activeElement;
+    B.sheet = { fill: fill, item: item };
+    dlg.addEventListener('close', function () {
+      B.sheet = null;
+      dlg.remove();
+      // Starting one redraws Up next, so the button that opened this is
+      // usually gone: land on the card at the top, which is the new pact.
+      if (opener && document.body.contains(opener)) { opener.focus(); return; }
+      var top = document.querySelector('#plan-body .card.hero');
+      if (top) top.focus({ preventScroll: false });
+    });
+    // A tap on the dimmed page closes it, as a sheet does.
+    dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
+    fill();
+    document.body.appendChild(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    if (!B.data && B.user) load(false);
+  }
+
   window.FYC_BUDDIES = {
     enable: enable,
+    on: function () { return !!B.on; },
+    sheet: sheet,
     refresh: function () { return load(false); },
     head: head,
     hero: hero,
-    lead: lead,
     checks: checksSummary,
     slot: slot,
     needsMe: needsMe

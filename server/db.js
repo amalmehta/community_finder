@@ -1383,6 +1383,14 @@ function createStore(db) {
       const b = S.buddyById(id);
       if (b) S.tidySelfies([b.a_id, b.b_id]);
     },
+    /** A waiting match folded into the one it was paired with. Nothing else
+     *  points at a pact before it is paired. */
+    deleteBuddy(id) {
+      q('DELETE FROM buddy_sides WHERE buddy_id = ?').run(id);
+      q('DELETE FROM buddies WHERE id = ?').run(id);
+    },
+    /** Several writes as one, for the app (pairing a waiting pact). */
+    inTx(fn) { return tx(fn); },
     setBuddyToken(id, hash, expiresAt) {
       q('UPDATE buddies SET token = ?, expires_at = ? WHERE id = ?').run(hash, expiresAt, id);
     },

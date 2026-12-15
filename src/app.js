@@ -115,9 +115,14 @@
     return i ? i.group : null;
   }
 
+  /** The three-question start, rather than "Tune my suggestions". */
+  function quick() { return !session.tuning; }
+
   function questionCard(q) {
     var prog = I.progress(session);
-    var box = el('article', { class: 'card question' });
+    // The start counts its three; tuning counts the adaptive run as before.
+    if (quick()) prog = { asked: I.QUICK.indexOf(q.id), total: I.QUICK.length };
+    var box = el('article', { class: 'card question q-' + q.id });
 
     var bar = el('i');
     var pct = Math.round((prog.asked / prog.total) * 100);
@@ -131,7 +136,8 @@
       // run you are on. Twenty is the most it will ever ask, so say that.
       box.appendChild(el('div', { class: 'intake-guide' }, [
         art().guide('wave'),
-        el('p', { text: 'Up to twenty short questions. Skip any after this one.' })
+        el('p', { text: quick() ? 'Three quick questions, then one good place to start.'
+          : 'Up to twenty short questions. Skip any after this one.' })
       ]));
     }
     // Start over throws twenty answers away in one tap, so for a moment it
@@ -146,7 +152,9 @@
       I.canGoBack(session) ? el('button', {
         class: 'q-back', type: 'button', 'aria-label': 'Back', title: 'Back', onclick: goBack
       }, ['\u2190']) : null,
-      el('div', { class: 'progress', role: 'progressbar',
+      quick() ? el('div', { class: 'q-dots', role: 'img', 'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total },
+        I.QUICK.map(function (id, n) { return el('i', { class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '' }); }))
+      : el('div', { class: 'progress', role: 'progressbar',
         'aria-valuenow': String(prog.asked), 'aria-valuemin': '0', 'aria-valuemax': String(prog.total),
         'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total }, [bar])
     ]));
@@ -272,7 +280,7 @@
       // Except on the city. Everything else depends on it, and pressing Skip
       // there only ever produced "A city is needed" — a button whose one
       // job is to be refused. The docs had said it was absent since spring.
-      q.id === 'city' ? null : el('button', {
+      q.id === 'city' || (quick() && q.id === 'pull') ? null : el('button', {
         class: 'btn ghost q-skip', type: 'button',
         onclick: function () { submit(q, q.kind === 'many' ? [] : null); }
       }, ['Skip'])
@@ -282,7 +290,8 @@
     // it used to be on every question, including the first, where it led to a
     // card that said "Not enough to go on." — a button that promises results
     // and delivers a wall is worse than no button.
-    if (enough) {
+    // In the three-question start the next tap ends it anyway.
+    if (enough && !quick()) {
       box.appendChild(el('div', { class: 'q-outs' }, [
         el('button', {
           class: 'linkish', type: 'button', onclick: function () { finish(true); }
@@ -442,10 +451,17 @@
     var host = $('#intake');
     var from = host.firstChild ? host.offsetHeight : 0;
     host.innerHTML = '';
-    if (I.done(session)) return finish(false);
-    var q = I.nextQuestion(session);
-    if (!q) return finish(false);
-    host.appendChild(questionCard(q));
+    if (quick()) {
+      var first = I.quickNext(session);
+      if (!first) return finishQuick();
+      host.appendChild(questionCard(first));
+    } else {
+      if (I.done(session)) return finish(false);
+      var q = I.nextQuestion(session);
+      if (!q) return finish(false);
+      host.appendChild(questionCard(q));
+    }
+    var asked = quick() ? I.quickNext(session) : I.nextQuestion(session);
 
     // Start the bar moving. A forced reflow rather than requestAnimationFrame:
     // rAF is throttled in a background tab, which would leave someone who
@@ -461,10 +477,33 @@
     // Move focus to the new question, so keyboard and screen-reader users are
     // not left behind at the button they just pressed.
     var heading = host.querySelector('.q-prompt');
-    if (heading && q.kind !== 'text') {
+    if (heading && asked && asked.kind !== 'text') {
       heading.setAttribute('tabindex', '-1');
       heading.focus({ preventScroll: true });
     }
+  }
+
+  /**
+   * The three are answered. The list is built as before (it is Explore), but
+   * what you are shown is Up next: one place to start, and who to go with.
+   */
+  function finishQuick() {
+    session.early = true;
+    save(KEY.intake, session);
+    finish(true);
+    if (I.toProfile(session).interests.length) showTab('plan');
+  }
+
+  /** "Tune my suggestions", from You: the rest of the questions, adaptive as
+   *  they always were, picking up from the answers already given. */
+  function tune() {
+    resumeSession();
+    session.tuning = true;
+    session.early = false;
+    save(KEY.intake, session);
+    $('#results').hidden = true;
+    showTab('find');
+    paintIntake();
   }
 
   /** Build the profile and show results. `early` = they pressed the escape. */
@@ -813,6 +852,14 @@
           // Asking to change an answer is asking to be in the form, so the
           // escape that put these results on screen is spent.
           session.early = false;
+          // From the three-question start every question has been asked, so
+          // the form would end at once: begin the three again, each holding
+          // what was said, as Back does.
+          if (quick()) {
+            var said = session.answers;
+            session = I.blankState();
+            session.answers = Object.assign({}, said);
+          }
           save(KEY.intake, session);
           host.hidden = true;
           paintIntake();
@@ -971,7 +1018,7 @@
     // Field notes (2026-12-15): Home carries no number. How many places you
     // have saved is not news, and a count on a tab is the thing the calm
     // rules ask not to show. It is still said to a screen reader, after the
-    // visible word, so saying 'Home' reaches it by voice.
+    // visible word, so saying 'Up next' reaches it by voice.
     var tab = $('#tab-plan');
     // A buddy waiting on you is a dot, not a second number beside the first:
     // it says "something here needs you", which is all it has to say.
@@ -979,8 +1026,8 @@
     var dot = $('#buddy-dot');
     if (dot) dot.hidden = !waits;
     if (tab) {
-      var said = n ? 'Home, ' + n + (n === 1 ? ' place saved' : ' places saved') : '';
-      if (waits) said = (said || 'Home') + ', a buddy waiting on you';
+      var said = n ? 'Up next, ' + n + (n === 1 ? ' place saved' : ' places saved') : '';
+      if (waits) said = (said || 'Up next') + ', a buddy waiting on you';
       if (said) tab.setAttribute('aria-label', said);
       else tab.removeAttribute('aria-label');
     }
@@ -1050,18 +1097,6 @@
    * pacts, then the saved places as cards. Everything the Saved list could do
    * it still does, in the same order of importance it always had.
    */
-  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
-    'August', 'September', 'October', 'November', 'December'];
-  var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-
-  /** "Tuesday 15 December · Portland": where and when you are reading this. */
-  function homeEyebrow() {
-    var d = new Date();
-    var city = plan.length ? plan[0].cityName : (session && session.city) || '';
-    return [WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()], city]
-      .filter(Boolean).join(' · ');
-  }
-
   /** The first place whose steps are not all ticked, and its next step. */
   function nextUp() {
     for (var i = 0; i < plan.length; i++) {
@@ -1073,21 +1108,9 @@
     return null;
   }
 
-  /** The one sentence at the top of Home. A buddy outranks a list. */
-  function homeLead() {
-    var said = buddies() && buddies().lead ? buddies().lead() : null;
-    if (said) return said;
-    var next = nextUp();
-    if (!next) return 'Every step on your list is ticked. Find the next thing when you want one.';
-    var step = next.step.replace(/[.\s]+$/, '');
-    if (next.at === 1) return step + ', at ' + next.item.name + '.';
-    if (next.at === 0) return 'Next: read what ' + next.item.name + ' involves.';
-    return (next.at === 2 ? 'Next: go to ' : 'Next: go back to ') + next.item.name + '.';
-  }
-
   /** One drawing per place: the pictogram of its first interest that has one. */
   function placePic(item) {
-    var ids = (item.attrs && item.attrs.interests) || [];
+    var ids = (item.attrs && item.attrs.interests) || item.interests || [];
     var pic = null, grp = null;
     for (var i = 0; i < ids.length && !pic; i++) {
       pic = art() ? art().pictogram(ids[i]) : null;
@@ -1097,58 +1120,143 @@
       [pic || (art() ? art().pictogram('social') : null)]);
   }
 
+  /** A banner for a hero card: the place's drawing, large, on its group's
+   *  colour over two soft hills. Flat, no photo, nothing fetched. */
+  function heroArt(thing) {
+    var pic = placePic(thing);
+    return el('div', { class: 'hero-art', 'data-group': pic.getAttribute('data-group'), 'aria-hidden': 'true' }, [
+      el('i', { class: 'hill a' }), el('i', { class: 'hill b' }), pic
+    ]);
+  }
+
+  /** The ranked list for the answers given, or null before there are any. */
+  function suggestions() {
+    var p = load(KEY.profile, null);
+    if (!p || !p.location || !p.interests || !p.interests.length) return null;
+    var m = FYC.match(p);
+    var list = (m.cityMatched && m.results.length ? m.results : m.universal) || [];
+    return { city: m.cityMatched ? m.city.name : p.location, orgs: list.map(function (r) { return r.org; }) };
+  }
+
+  /** A place in Explore, opened at its listing. */
+  function openInExplore(id) {
+    if (!openDetailById || $('#results').hidden) {
+      var org = liveOrg(id);
+      if (org) window.open(org.firstStep.url || org.url, '_blank', 'noopener');
+      return;
+    }
+    showTab('find');
+    openDetailById(id);
+  }
+
+  function goWithBuddy(item) {
+    if (buddies() && buddies().sheet) buddies().sheet(item);
+  }
+
+  /**
+   * The one card at the top of Up next when no buddy is: the next saved
+   * place with a step left, or, with nothing saved, the best place to start.
+   * One filled button, and it is the buddy, because going with someone is
+   * what gets people out of the door. Going alone is the quiet second.
+   */
+  function placeHero(org, saved, next, quiet) {
+    var item = saved || { id: org.id, name: org.name, attrs: { interests: org.interests } };
+    var withBuddy = !!(buddies() && buddies().on && buddies().on());
+    var when = saved ? saved.when : (org.firstStep && org.firstStep.when) || '';
+    // The step that is next: the place's own first step until it is ticked,
+    // then going (back) there.
+    var step = saved ? (next && next.at >= 2 ? next.step : saved.stepLabel) : org.firstStep.label;
+    // Something above (an ask to answer, an invite, the checks) already has
+    // the screen's one filled button.
+    var fill = quiet ? 'btn ghost' : 'btn';
+    var meta = saved ? saved.cityName
+      : [org.area || org.cityName, COST_LABEL[org.cost] || '', COMMIT_LABEL[org.commitment] || ''].filter(Boolean).join(' · ');
+    return el('article', { class: 'card hero', tabindex: '-1' }, [
+      heroArt(item),
+      el('div', { class: 'hero-body' }, [
+        when ? el('p', { class: 'hero-eyebrow', text: when }) : null,
+        el('h3', { text: step.replace(/[.\s]+$/, '') }),
+        el('p', { class: 'hero-meta' }, [el('b', { text: item.name }), meta ? ' · ' + meta : '']),
+        el('div', { class: 'hero-actions' }, [
+          withBuddy ? el('button', { class: fill, type: 'button', onclick: function () {
+            if (!saved) addToPlan(org);
+            goWithBuddy(saved || plan.filter(function (x) { return x.id === org.id; })[0]);
+          } }, ['Go with a buddy']) : null,
+          saved
+            ? el('a', { class: withBuddy ? 'plain-btn' : fill, href: saved.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page'])
+            : el('button', { class: withBuddy ? 'plain-btn' : fill, type: 'button', onclick: function () { addToPlan(org); } },
+              [withBuddy ? 'Go on my own' : 'Save it'])
+        ])
+      ])
+    ]);
+  }
+
+  /** A grouped list of places, each a row that goes somewhere. */
+  function placeRows(orgs, onPick) {
+    return el('div', { class: 'list' }, orgs.map(function (org) {
+      return el('button', { class: 'cell', type: 'button', onclick: function () { onPick(org); } }, [
+        placePic({ attrs: { interests: org.interests } }),
+        el('span', { class: 'cell-text' }, [
+          el('span', { text: org.name }),
+          el('small', { text: org.firstStep.label })
+        ]),
+        el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })
+      ]);
+    }));
+  }
+
+  var rowOpen = Object.create(null);   // which saved rows are folded out
+
   function renderPlan() {
     var host = $('#plan-body');
     if (!host) return;
     if (refreshPlan()) save(KEY.plan, plan);
     host.innerHTML = '';
-    if (!plan.length) {
-      host.appendChild(el('div', { class: 'home-head' }, [
-        el('p', { class: 'eyebrow', text: homeEyebrow() }),
-        el('h2', { text: (buddies() && buddies().lead && buddies().lead()) || 'Home' })
-      ]));
-      if (lastRemoved) host.appendChild(removedLine());
-      if (buddies()) { buddies().head(host); if (buddies().hero) buddies().hero(host); }
-      host.appendChild(el('div', { class: 'empty' }, [
-        sceneFor('saved'),
-        el('h2', { text: 'Nothing saved yet.' }),
-        el('p', { text: 'Anything you like the look of lands here, with its first step.' }),
-        el('div', { class: 'actions' }, [
-          el('button', { class: 'btn', type: 'button', onclick: function () { showTab('find'); } }, ['Find something'])
-        ])
-      ]));
-      return;
-    }
+    var sug = suggestions();
+    var city = plan.length ? plan[0].cityName : sug ? sug.city : '';
 
-    host.appendChild(el('div', { class: 'home-head' }, [
-      el('p', { class: 'eyebrow', text: homeEyebrow() }),
-      el('h2', { text: homeLead() })
+    host.appendChild(el('div', { class: 'large-head' }, [
+      el('h2', { text: 'Up next' }),
+      city ? el('button', { class: 'linkish', type: 'button', onclick: function () { showTab('find'); } },
+        ['Explore ' + city]) : null
     ]));
     if (lastRemoved) host.appendChild(removedLine());
     // What a buddy is waiting on you for (an ask, an invitation, the checks),
     // then each pact as a card of its own. buddies.js draws nothing without
     // a server.
     if (buddies()) { buddies().head(host); if (buddies().hero) buddies().hero(host); }
+    var hasPact = !!host.querySelector('.card.pact');
 
-    var city = plan[0].cityName;
-    host.appendChild(el('div', { class: 'home-sub' }, [
-      el('h3', { text: 'Saved places' }),
-      el('button', { class: 'linkish', type: 'button', onclick: function () { showTab('find'); } },
-        [city ? 'Find more in ' + city : 'Find more'])
-    ]));
-    var grid = el('div', { class: 'saved-grid' });
-    host.appendChild(grid);
+    if (!hasPact) {
+      var next = nextUp();
+      var quiet = !!host.querySelector('.btn:not(.ghost)');
+      if (next) host.appendChild(placeHero(null, next.item, next, quiet));
+      else if (!plan.length && sug && sug.orgs.length) {
+        host.appendChild(placeHero(sug.orgs[0], null, null, quiet));
+        host.appendChild(el('h3', { class: 'list-head', text: 'More like this' }));
+        host.appendChild(placeRows(sug.orgs.slice(1, 4), function (org) { openInExplore(org.id); }));
+      } else if (!plan.length) {
+        host.appendChild(el('div', { class: 'empty' }, [
+          sceneFor('saved'),
+          el('h2', { text: 'Three questions, then a place to start.' }),
+          el('div', { class: 'actions' }, [
+            el('button', { class: quiet ? 'btn ghost' : 'btn', type: 'button', onclick: function () { showTab('find'); } }, ['Start'])
+          ])
+        ]));
+      }
+    }
+    if (!plan.length) return;
+
+    host.appendChild(el('h3', { class: 'list-head', text: 'Saved' }));
+    var list = el('div', { class: 'list saved-list' });
+    host.appendChild(list);
 
     plan.forEach(function (item, idx) {
       var steps = PLAN_STEPS.map(function (s, i) { return i === 1 ? item.stepLabel : s; });
       var doneCount = item.done.filter(Boolean).length;
       var finished = doneCount === item.done.length;
-      var bar = el('i');
-      // Out of the steps there are, not out of a literal four sitting beside
-      // item.done.length two lines up.
-      bar.style.width = (doneCount / item.done.length * 100) + '%';
-
-      var list = el('ul', { class: 'steps' }, steps.map(function (label, i) {
+      var at = item.done.indexOf(false);
+      var stepList = el('ul', { class: 'steps' }, steps.map(function (label, i) {
         var cbId = 'plan-' + idx + '-' + i;
         var span = el('span', { class: item.done[i] ? 'done' : '', text: label });
         var cb = el('input', { type: 'checkbox', id: cbId });
@@ -1162,29 +1270,27 @@
         return el('li', {}, [cb, el('label', { for: cbId }, [span])]);
       }));
 
-      grid.appendChild(el('article', { class: 'card plan-item' + (finished ? ' done' : '') }, [
-        el('div', { class: 'plan-top' }, [
+      list.appendChild(el('details', { class: 'cell-fold plan-item' + (finished ? ' done' : ''), open: !!rowOpen[item.id],
+        ontoggle: function (e) { rowOpen[item.id] = e.currentTarget.open; } }, [
+        el('summary', { class: 'cell' }, [
           placePic(item),
-          el('div', { class: 'plan-title' }, [
-            el('h3', { text: item.name }),
-            el('p', { class: 'where', text: [item.cityName, item.when].filter(Boolean).join(' · ') })
+          el('span', { class: 'cell-text' }, [
+            el('span', { text: item.name }),
+            el('small', { text: finished ? 'You went' : at === 1 ? item.stepLabel : steps[at] })
           ]),
-          // Four ticks is the whole point of the list, so finishing it gets
-          // a drawing rather than a bar that has quietly reached the end.
-          finished ? el('span', { class: 'plan-done', title: 'You went.' }, [
-            art() ? art().guide('cheer') : null
-          ]) : null
+          el('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })
         ]),
-        el('div', { class: 'progress' }, [bar]),
-        list,
-        involvesFold(item),
-        buddies() ? buddies().slot(item) : null,
-        el('div', { class: 'actions' }, [
-          el('a', { class: 'btn ghost sm', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page →']),
-          el('button', {
-            class: 'linkish', type: 'button',
-            onclick: function () { removeFromPlan(idx); }
-          }, ['Remove'])
+        el('div', { class: 'cell-body' }, [
+          stepList,
+          involvesFold(item),
+          buddies() ? buddies().slot(item) : null,
+          el('div', { class: 'actions' }, [
+            el('a', { class: 'btn ghost sm', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page']),
+            el('button', {
+              class: 'linkish', type: 'button',
+              onclick: function () { removeFromPlan(idx); }
+            }, ['Remove'])
+          ])
         ])
       ]));
     });
@@ -1273,6 +1379,22 @@
         if (a && host.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
         renderYou();
       });
+    }
+
+    // The start asks three questions; the other seventeen live here, for
+    // whoever wants sharper suggestions (One outing, 2026-12-15).
+    if (session && session.city) {
+      var more = !I.done(session);
+      host.appendChild(el('article', { class: 'card you-tune' }, [
+        el('h3', { text: 'Suggestions' }),
+        el('p', { class: 'hint', text: more
+          ? 'From ' + session.asked.length + ' answers. A few more make them sharper.'
+          : 'From all your answers.' }),
+        el('div', { class: 'actions' }, [
+          el('button', { class: 'btn ghost sm', type: 'button', onclick: more ? tune : function () { showTab('find'); reask('city'); } },
+            [more ? 'Tune my suggestions' : 'Change my answers'])
+        ])
+      ]));
     }
 
     // What it has picked up, folded away — and only once there is something
@@ -1450,7 +1572,7 @@
   // One title for every screen meant that browser history, the tab strip and
   // the app switcher all read 'Community Finder' five times over, and a
   // screen reader announced nothing on a tab change.
-  var TAB_TITLE = { find: '', plan: 'Home', you: 'You', circles: 'Circles', messages: 'Chats', people: 'People' };
+  var TAB_TITLE = { find: '', plan: 'Up next', you: 'You', circles: 'Circles', messages: 'Chats', people: 'People' };
   var BASE_TITLE = 'Community Finder';
 
   function setTitle(part) {
@@ -1518,7 +1640,7 @@
      the system. From then on the page is dark and the browser's own chrome
      around it is not, which is the one place the choice visibly fails to
      take. A third, unscoped tag wins over both and is removed on auto. */
-  var BAR = { light: '#faf7f2', dark: '#1b1814' };
+  var BAR = { light: '#f2f2f7', dark: '#000000' };
   function paintBrowserChrome(t) {
     var tag = document.getElementById('theme-color-pick');
     if (t === 'auto') { if (tag) tag.remove(); return; }
@@ -1725,11 +1847,23 @@
       items: function () { return plan.slice(); },
       add: addToPlan,
       live: liveOrg,
+      heroArt: heroArt,
       paintCount: paintPlanCount,
       showTab: showTab
     };
 
     document.addEventListener('keydown', intakeKeys);
+    // A saved place's steps sit in a closed row, which would print as its
+    // name alone: open every row for the printout, then put them back.
+    var printed = [];
+    window.addEventListener('beforeprint', function () {
+      printed = $$('#plan-body details.cell-fold:not([open])');
+      printed.forEach(function (d) { d.open = true; });
+    });
+    window.addEventListener('afterprint', function () {
+      printed.forEach(function (d) { d.open = false; });
+      printed = [];
+    });
     window.addEventListener('popstate', onPop);
     D.wireTablist(document.querySelector('.tabs'));
 
@@ -1738,6 +1872,7 @@
     // arrow was the only way out.
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
+      if (document.querySelector('dialog[open]') || $('#view-find').hidden) return;
       var open = document.querySelector('.browse.on-detail');
       if (!open) return;
       var back = open.querySelector('.back-btn');

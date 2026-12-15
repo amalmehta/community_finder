@@ -37,8 +37,8 @@
 
     {
       id: 'pull', kind: 'many', max: 3, base: 95,
-      prompt: 'Which of these pulls hardest right now?',
-      hint: 'Up to three. Everything after this adapts to what you choose.',
+      prompt: 'What sounds good on a free afternoon?',
+      hint: 'Pick up to three. You can change these later.',
       // Each group also seeds its two most representative interests, lightly.
       // Without this, answering only this question and pressing "enough" gives
       // the matcher nothing to work with.
@@ -102,7 +102,7 @@
 
     {
       id: 'when', kind: 'many', max: 4, base: 70,
-      prompt: 'When are you actually free?',
+      prompt: 'When are you usually free?',
       options: [
         pick('weekday-day', 'Weekday daytimes', { when: ['weekday-day'] }),
         pick('weekday-eve', 'Weekday evenings', { when: ['weekday-eve'] }),
@@ -538,6 +538,19 @@
     TOTAL: TOTAL,
     back: back,
     byId: byId,
+    /**
+     * The start (One outing, 2026-12-15): three questions, always these, in
+     * this order — where, what, when — and then a suggestion, not a list.
+     * The other seventeen are still here, asked only when someone chooses
+     * "Tune my suggestions" (state.tuning), and adapt as they always did.
+     */
+    QUICK: ['city', 'pull', 'when'],
+    quickNext: function (state) {
+      for (var k = 0; k < intake.QUICK.length; k++) {
+        if (state.asked.indexOf(intake.QUICK[k]) === -1) return byId(intake.QUICK[k]);
+      }
+      return null;
+    },
     canGoBack: function (state) { return state.asked.length > 0; },
     QUESTIONS: QUESTIONS,
     blankState: blankState,

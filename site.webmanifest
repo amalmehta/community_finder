@@ -14,7 +14,7 @@
   "id": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#faf7f2",
+  "background_color": "#f2f2f7",
   "theme_color": "#a8481f",
   "icons": [
     {

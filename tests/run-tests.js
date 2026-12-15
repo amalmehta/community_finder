@@ -611,8 +611,8 @@ group('front-end wiring', function () {
   var btnColourRules = (css.match(/\.btn(?!\.ghost|:not)[^{,]*\{[^}]*\bcolor:/g) || [])
     .filter(function (r) { return !/^\.btn \{/.test(r.trim()); });
   eq(btnColourRules.length, 0, 'and no other rule recolours every button at once');
-  ok(/\.btn\.ghost \{[^}]*color: var\(--ink-soft\)/.test(css),
-     'while the ghost one keeps its own');
+  ok(/\.btn\.ghost \{[^}]*color: var\(--accent-ink\)/.test(css),
+     'while the ghost one keeps its own: tinted text on grey, as the system draws it');
   ok(css.indexOf('--t-body') !== -1 && css.indexOf('--s4') !== -1,
      'type and spacing scales are defined as tokens');
   ok(css.indexOf(':root:not([data-theme="light"])') !== -1,
@@ -929,7 +929,7 @@ group('polish: the type, the colour and the motion', function () {
      'and started with a reflow, not requestAnimationFrame, which a background tab throttles');
 
   // 7. It used to offer results from the first question, where there were none.
-  ok(/if \(enough\) \{[\s\S]{0,200}See results now/.test(app), 'the escape hatch is conditional');
+  ok(/if \(enough && !quick\(\)\) \{[\s\S]{0,200}See results now/.test(app), 'the escape hatch is conditional');
   ok(app.indexOf('var enough = !!(sofar.location && sofar.interests.length)') !== -1,
      'on there being something to show');
 
@@ -1145,7 +1145,7 @@ group('browse: the list, the pane, and the facts that stopped being chips', func
   // was worth asking are out of the question set itself.
   var intake = fs.readFileSync(path.join(root, 'src/intake.js'), 'utf8');
   ok(app.indexOf("class: 'hint', text: q.hint") !== -1, 'a question can still say how to answer it');
-  ok(intake.indexOf('Up to three.') !== -1, 'and the ones that do are still there');
+  ok(intake.indexOf('up to three.') !== -1, 'and the ones that do are still there');
   ok(!/hint: '(You said|It is the most reliable|Worth saying)/.test(intake),
      'but none of them argues for the question');
 
@@ -1431,8 +1431,10 @@ group('the pass over the whole thing: the interface', function () {
   ok(css.indexOf('.row[aria-current="true"]::before') !== -1, 'the open row has an edge');
 
   // 16. Four ticks is the whole point of a saved item.
-  ok(app.indexOf("art().guide('cheer')") !== -1, 'finishing one is drawn, not just a full bar');
-  ok(css.indexOf('.plan-item.done') !== -1, 'and the card says so');
+  // One outing (2026-12-15): a saved place is a row, and a finished one
+  // says so in place of its next step.
+  ok(/text: finished \? 'You went'/.test(app), 'finishing one is said on its row');
+  ok(css.indexOf('.plan-item.done') !== -1, 'and the row is styled for it');
 
   // 17. The step box is the thing you actually do; it leads with the subject.
   ok(app.indexOf("class: 'step-head'") !== -1, 'the step box leads with the drawing');
@@ -1478,7 +1480,7 @@ group('the pass over the whole thing: using it', function () {
 
   // 24. An empty screen that only says it is empty leaves you to find the
   //     way out yourself.
-  ok(app.indexOf("}, ['Find something'])") !== -1, 'the empty Saved screen carries the door');
+  ok(/Three questions, then a place to start\.[\s\S]{0,200}\['Start'\]/.test(app), 'the empty Up next carries the door');
   ok(css.indexOf('.empty .actions') !== -1, 'and the row is styled');
 
   // 25. Under the breakpoint the detail pane is a whole screen; Escape is
@@ -1887,8 +1889,8 @@ group('one copy of each helper, and a back button', function () {
   ok(/if \(early && !session\.early\)/.test(app), 'leaving the form early is remembered');
   ok(/if \(\(I\.done\(session\) \|\| wasEarly\) && session\.city\) finish\(false\);/.test(app),
      'so a reload opens on the results rather than the next question');
-  eq((app.match(/session\.early = false/g) || []).length, 3,
-     'and Back, re-asking and Change answers each put you back in the form');
+  eq((app.match(/session\.early = false/g) || []).length, 4,
+     'and Back, re-asking, Change answers and Tune my suggestions each put you back in the form');
 
   // --- 3. the title -------------------------------------------------------
   ok(app.indexOf('function setTitle(') !== -1, 'the page is named after the screen');
@@ -1963,7 +1965,7 @@ group('one copy of each helper, and a back button', function () {
      'the one city field left in the account screens says what it is');
   // A bare number inside a button that says 'Saved' was announced as
   // 'Saved 3', a count of nothing stated.
-  ok(/'Home, ' \+ n/.test(app) && /setAttribute\('aria-label', said\)/.test(app),
+  ok(/'Up next, ' \+ n/.test(app) && /setAttribute\('aria-label', said\)/.test(app),
      'the saved count says what it counts, in words only');
 
   // --- 10. the new file is part of the app --------------------------------
@@ -2899,8 +2901,8 @@ group('a saved place keeps up with the data', function () {
   eq(gone.name, 'Kept as it was', 'and so does one that has left the dataset');
   ok(!refresh(), 'running it again changes nothing, so it does not write on every paint');
 
-  // The progress bar counts the steps there are.
-  ok(/doneCount \/ item\.done\.length \* 100/.test(app), 'the bar is out of the steps, not out of four');
+  // A row counts the steps there are: finished is every one of them.
+  ok(/var finished = doneCount === item\.done\.length;/.test(app), 'finished is out of the steps, not out of four');
 });
 
 group('four more, where the data meets the interface', function () {
@@ -3053,19 +3055,15 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // weight, and for the words people wrote themselves. Never for a label, a
   // button, a list name or anything small. So what is pinned is where it
   // may go, not that it is absent.
-  ok(/--serif: "New York", ui-serif/.test(bare), 'the serif is a system face, nothing downloaded');
-  ok(/--font: ui-sans-serif, system-ui/.test(bare), 'and the sans is the plain system one');
-  var serifRules = [];
-  bare.replace(/([^{}]+)\{([^}]*var\(--serif\)[^}]*)\}/g, function (m, sel) {
-    serifRules.push(sel.trim().replace(/\s+/g, ' '));
-  });
-  var allowed = /^(\.intro-head h2|\.screen-head h2|\.quoted|\.q-prompt|\.gate-title|\.home-head h2|\.buddy-side \.plan|\.card\.pact \.buddy-note)$/;
-  ok(serifRules.length >= 6, 'it is used (' + serifRules.length + ' rules)');
-  serifRules.forEach(function (sel) {
-    ok(allowed.test(sel), 'only on a title or on what someone wrote: ' + sel);
-  });
-  ok(!/\.(btn|tab|row-name|pill|choice|field)[^{]*\{[^}]*var\(--serif\)/.test(bare),
-     'and never on a control or a list name');
+  //
+  // One outing (2026-12-15) went fully native and took the serif out again:
+  // the system's own face everywhere, and a title is large and bold rather
+  // than set in a second face.
+  ok(/--font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui/.test(bare),
+     'the system face, nothing downloaded');
+  ok(!/--serif|var\(--serif\)/.test(bare), 'and no second face');
+  ok(/\.q-prompt \{[^}]*font-weight: 700/.test(bare) && /\.large-head h2 \{[^}]*font-weight: 700/.test(bare),
+     'titles are bold, not another face');
   ok(/\.browse-bar h2 \{[^}]*font-weight: 700/.test(bare),
      'the city out-weighs the listing names under it');
   ok(/\.row-name \{[^}]*font-weight: 600/.test(bare), 'which are 600');
@@ -3075,15 +3073,15 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // The friendly pass made the filled button a terracotta pill: ink read as
   // cold. There is one per screen, so it is still the only accent fill there.
   ok(/\.btn \{[^}]*background: var\(--accent\)/.test(bare), 'the filled button is the accent');
-  ok(/\.btn \{[^}]*border-radius: var\(--radius-pill\)/.test(bare), 'and a pill');
+  ok(/\.btn \{[^}]*border-radius: 12px/.test(bare), 'and a rounded rectangle, as the system draws one');
   // Field notes (2026-12-15) split the accent's two jobs: terracotta is "do
   // this" (the one filled button), and a muted blue, --mark, is "you are
   // here". Progress and the open listing are where you are.
   ok(/\.progress i \{[^}]*background: var\(--mark\)/.test(bare), 'progress is the mark');
   ok(/\.row\[aria-current="true"\]::before \{[^}]*background: var\(--mark\)/.test(bare),
      'so is the open listing');
-  ok(/\.tab\[aria-selected="true"\] \{[^}]*var\(--mark-soft\)/.test(bare), 'and the section you are in');
-  ok(/:focus-visible \{[^}]*var\(--focus\)/.test(bare) && /--focus: #3d5a80/.test(bare), 'and the focus ring');
+  ok(/\.tab\[aria-selected="true"\] \{[^}]*color: var\(--accent-ink\)/.test(bare), 'and the section you are in is tinted');
+  ok(/:focus-visible \{[^}]*var\(--focus\)/.test(bare) && /--focus: #b5562f/.test(bare), 'and the focus ring');
   ok(!/\.(progress i|tab\[aria-selected="true"\]) \{[^}]*var\(--accent\)/.test(bare),
      'none of which borrows the button colour');
   ok(!/\.row\[aria-current="true"\] \{[^}]*moss/.test(bare), 'which is no longer tinted green');
@@ -3105,7 +3103,9 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   var bg = (light.match(/--bg:\s*(#[0-9a-f]{6})/) || [])[1];
   var raised = (light.match(/--bg-raised:\s*(#[0-9a-f]{6})/) || [])[1];
   var sunk = (light.match(/--bg-sunk:\s*(#[0-9a-f]{6})/) || [])[1];
-  ok(bg && tone(bg) > 4 && tone(bg) <= 16, 'the page ground is a light cream, not grey (' + bg + ', ' + tone(bg) + ')');
+  // One outing (2026-12-15): the grouped-list grey, a hair cool, so white
+  // cells sit on it with no border or shadow.
+  ok(bg === '#f2f2f7', 'the page ground is the grouped-list grey (' + bg + ')');
   ok(sunk && tone(sunk) <= 24, 'and the sunk one is only gently warmer (' + sunk + ', ' + tone(sunk) + ')');
   ok(raised && tone(raised) <= 6, 'raised surfaces are near-white (' + raised + ')');
   // The accent is the one saturated thing, so it has to stay saturated.
@@ -3114,9 +3114,9 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
 
   // Corners and shadow: soft corners and a short warm shadow, well short of
   // the 26px bloom the Nov 7 pass removed.
-  ok(/--radius: 14px/.test(bare) && /--radius-sm: 10px/.test(bare), 'corners are soft');
+  ok(/--radius: 12px/.test(bare) && /--radius-sm: 10px/.test(bare), 'corners are the system’s');
   ok(!/--shadow:[^;]*26px/.test(bare), 'the 26px bloom that lifted white off cream is gone');
-  ok(/--shadow: 0 1px 2px/.test(bare), 'a hairline of a shadow under a short soft one');
+  ok(/--shadow: none/.test(bare), 'and flat: white on grey needs no shadow');
 
   // Skipping is a control, not a word.
   var app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
@@ -3135,7 +3135,7 @@ group('friendly: warmth, motion and something on the first screen', function () 
   // Text on the filled accent flips with the palette through a token, not a
   // dark-mode .btn rule (which once out-specified .btn.ghost).
   ok(/--on-accent: #ffffff/.test(bare), 'white on the accent in light mode');
-  ok(/--d-on-accent: #1b1814/.test(bare), 'near-black on the light accent in dark mode');
+  ok(/--d-on-accent: #000000/.test(bare), 'black on the light accent in dark mode');
   eq((bare.match(/--on-accent: var\(--d-on-accent\)/g) || []).length, 2,
      'and both ways into dark mode assign it');
 
@@ -3180,8 +3180,8 @@ group('the fifteen: what a first visit tripped on (2026-12-10)', function () {
   ok(app.indexOf("'Twenty short questions.") === -1, 'the guide does not promise a fixed twenty');
   ok(app.indexOf('Up to twenty short questions') !== -1, 'it says the most it will ask');
   // 6. Skip on the city only ever produced "A city is needed".
-  ok(/q\.id === 'city' \? null : el\('button', \{\s*class: 'btn ghost q-skip'/.test(app),
-     'there is no Skip on the one question that cannot be skipped');
+  ok(/q\.id === 'city' \|\| \(quick\(\) && q\.id === 'pull'\) \? null : el\('button', \{\s*class: 'btn ghost q-skip'/.test(app),
+     'there is no Skip on the questions that cannot be skipped: the city, and the start\u2019s tiles');
   // 7. Nothing said which cities have a hand-picked list.
   ok(/list: isCity \? 'city-list' : null/.test(app), 'the city field has suggestions');
   ok(/el\('datalist', \{ id: 'city-list' \}, FYC\.cities\.map/.test(app), 'drawn from the curated cities');
@@ -3337,9 +3337,10 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   // 1. Four sections, Home first. Home is what was Saved: same panel, same
   //    ?tab=plan, so every installed shortcut and old link still lands.
   var tabs = (html.match(/<button class="tab" id="tab-[a-z]+"/g) || []).map(function (t) { return t.slice(28, -1); });
-  eq(tabs.join(','), 'plan,find,people,you', 'Home, Find, People, You, in that order');
-  ok(/id="tab-plan"[\s\S]{0,400}<span>Home<\/span>/.test(html), 'the first is called Home');
-  ok(/plan: 'Home'/.test(app) && /messages: 'Chats'/.test(app), 'and the title bar says so');
+  eq(tabs.join(','), 'plan,find,people,you', 'Up next, Explore, People, You, in that order');
+  ok(/id="tab-plan"[\s\S]{0,400}<span>Up next<\/span>/.test(html), 'the first is called Up next');
+  ok(/id="tab-find"[\s\S]{0,400}<span>Explore<\/span>/.test(html), 'and the second Explore');
+  ok(/plan: 'Up next'/.test(app) && /messages: 'Chats'/.test(app), 'and the title bar says so');
   ok(/function tabButton\(which\)/.test(app) && /PEOPLE_VIEWS\[which\] \? '#tab-people'/.test(app),
      'Circles, Chats and Everyone all light the one People tab');
   ok(/if \(which === 'people-tab'\) which = S\.user \? peopleSeg : 'circles';/.test(social),
@@ -3389,21 +3390,23 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
 
   // 4. Two colours with two jobs: terracotta to do, blue to show where.
   var light = bare.slice(bare.indexOf(':root {'), bare.indexOf(':root {', bare.indexOf(':root {') + 10));
-  ok(/--accent: #b5562f;/.test(light) && /--mark: #3d5a80;/.test(light), 'terracotta and a muted blue');
-  ok(/--d-mark: #9fb6d6;/.test(bare), 'and a lighter blue for the dark');
+  // One outing (2026-12-15) folded them into one tint, as a native app has:
+  // --mark stays as a name so nothing that uses it needed touching.
+  ok(/--accent: #b5562f;/.test(light) && /--mark: #b5562f;/.test(light), 'one tint: the mark is the accent');
+  ok(/--d-mark: #ec8a62;/.test(bare) && /--d-accent: #ec8a62;/.test(bare), 'in the dark too');
   eq((bare.match(/--mark: var\(--d-mark\)/g) || []).length, 2, 'assigned both ways into dark mode');
-  ok(/--bg-side: #f5f1ea;/.test(light) && /--bg-side: var\(--d-bg-side\)/.test(bare), 'the sidebar is a shade under the page');
+  ok(/--bg-side: #ebebf0;/.test(light) && /--bg-side: var\(--d-bg-side\)/.test(bare), 'the sidebar is a shade under the page');
 
-  // 5. Home opens on one sentence about what is next, and a buddy outranks
-  //    a list.
-  ok(/function homeLead\(\)[\s\S]{0,200}buddies\(\)\.lead\(\)/.test(app), 'Home asks buddies first');
-  ok(/function nextUp\(\)/.test(app), 'then the first place with a step left');
-  ok(/class: 'home-head'/.test(app) && /class: 'eyebrow', text: homeEyebrow\(\)/.test(app),
-     'under a line of where and when');
-  ok(/class: 'saved-grid'/.test(app) && /function placePic\(item\)/.test(app), 'saved places are cards with a drawing');
-  ok(/Did you make it to ' \+ due\.mine\.orgName/.test(buddies), 'a day gone asks one question');
-  ok(/'By ' \+ longDay\(next\.mine\.due\) \+ ', you and ' \+ them \+ ' go to '/.test(buddies),
-     'a day coming names it, the person and the place');
+  // 5. Up next (One outing, 2026-12-15) opens on one card: a pact if there
+  //    is one, else the next saved place, else the best place to start.
+  ok(/var hasPact = !!host\.querySelector\('\.card\.pact'\);/.test(app), 'a buddy outranks a place');
+  ok(/function nextUp\(\)/.test(app) && /function placeHero\(org, saved, next, quiet\)/.test(app),
+     'then the first place with a step left, as a hero card');
+  ok(/class: 'large-head'/.test(app) && /el\('h2', \{ text: 'Up next' \}\)/.test(app), 'under a large title');
+  ok(/class: 'list saved-list'/.test(app) && /function placePic\(item\)/.test(app),
+     'saved places are a grouped list, each with a drawing');
+  ok(/'Your day was '/.test(buddies) && /b\.mine\.orgName \+ ', with '/.test(buddies),
+     'a pact names the day, the place and the person');
   ok(!/streak|in a row|days left|hurry|don.t miss/i.test(codeOf(app + buddies)), 'and none of it hurries anyone');
 
   // 6. The pact is a card of its own, and says why these two.
@@ -3411,7 +3414,7 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(/function whyLine\(b\)/.test(buddies), 'with a line on why these two');
   ok(/how you both answered the personality questions/.test(buddies), 'which says the questions counted');
   ok(!/scores|\.e\b.*\.a\b.*\.c\b/.test(codeOf(buddies)), 'and never what anyone answered');
-  ok(/class: talk \? 'btn sm' : 'btn ghost sm'/.test(buddies),
+  ok(/class: talk \? 'btn' : 'btn ghost'/.test(buddies),
      'before the day, Message is the one filled button; after it, I went is');
   ok(/if \(!due && !B\.early\[b\.id\]\)/.test(buddies), '"been already" waits behind one quiet button');
   ok(/class: 'buddy-line'/.test(buddies), 'and the place’s own card just points to its pact');
@@ -3447,9 +3450,9 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(/class: B\.primary === b\.id \? 'btn sm' : 'btn ghost sm', type: 'button', onclick: send\(true\)/.test(buddies),
      'I went is filled only on that card too');
   // An ended pact waiting on its private question no longer blocks a new one.
-  ok(/if \(live\) return toCard;/.test(buddies) && /return toCard \? el\('div', \{\}, \[toCard, fold\]\) : fold;/.test(buddies),
+  ok(/if \(live\) return toCard;/.test(buddies) && /return toCard \? el\('div', \{\}, \[toCard, start\]\) : start;/.test(buddies),
      'a place whose pact has ended can start another');
-  ok(/card\.focus\(\{ preventScroll: true \}\)/.test(buddies) && /class: 'card pact', id: 'pact-' \+ b\.id, tabindex: '-1'/.test(buddies),
+  ok(/card\.focus\(\{ preventScroll: true \}\)/.test(buddies) && /class: 'card hero pact', id: 'pact-' \+ b\.id, tabindex: '-1'/.test(buddies),
      'the link to a pact takes focus there');
   // Focus survives the redraws.
   ok(/segFocus = \{ seg: pair\[0\], at: Date\.now\(\) \};/.test(social), 'the People bar remembers the click');
@@ -3457,6 +3460,95 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
      'Next and Back land on the part heading');
   ok(/@media \(min-width: 900px\) and \(max-width: 1199px\) \{\n\s*:root \{ --side: 188px; \}/.test(bare),
      'a narrower sidebar where Find needs the room');
+});
+
+group('one outing: three questions, one place, who comes with you (2026-12-15)', function () {
+  var fs = require('fs');
+  var css = fs.readFileSync(path.join(root, 'assets/styles.css'), 'utf8');
+  var bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  var app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  var buddies = fs.readFileSync(path.join(root, 'src/buddies.js'), 'utf8');
+  var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  var I = FYC.intake;
+
+  // 1. The start is three questions, always the same three, in order.
+  eq(I.QUICK.join(','), 'city,pull,when', 'where, what, when');
+  var s = I.blankState(), seen = [];
+  for (var n = 0, q; (q = I.quickNext(s)) && n < 5; n++) {
+    seen.push(q.id);
+    var o = q.options || [];
+    var v = q.kind === 'text' ? 'Portland' : q.kind === 'many' ? [o[o.length - 2].id, o[o.length - 1].id] : o[o.length - 1].id;
+    I.answer(s, q, v);
+  }
+  eq(seen.join(','), 'city,pull,when', 'asked in that order, and then nothing');
+  ok(I.quickNext(s) === null, 'three answers is the whole start');
+  var p = I.toProfile(s);
+  ok(p.location === 'Portland' && p.interests.length > 0, 'and they are enough for a profile (' + p.interests.length + ' interests)');
+  var m = FYC.match(p);
+  ok((m.cityMatched ? m.results : m.universal).length > 0, 'and for a place to start');
+  ok(!I.done(s), 'the other questions are still there to be asked');
+  ok(I.nextQuestion(s) && I.QUICK.indexOf(I.nextQuestion(s).id) === -1,
+     'and tuning picks up after the three, never asking one of them again');
+
+  // 2. The app runs the three unless someone chose to tune.
+  ok(/function quick\(\) \{ return !session\.tuning; \}/.test(app), 'quick unless tuning');
+  ok(/var first = I\.quickNext\(session\);\s*if \(!first\) return finishQuick\(\);/.test(app),
+     'three answered goes straight on');
+  ok(/function finishQuick\(\)[\s\S]{0,300}showTab\('plan'\)/.test(app), 'to Up next, not to a list');
+  ok(/class: 'q-dots', role: 'img'/.test(app) && /\.q-dots i\.now/.test(bare), 'counted in dots, not a bar');
+  ok(/class: 'card question q-' \+ q\.id/.test(app) && /\.q-pull \.pills \{[^}]*grid-template-columns/.test(bare),
+     'the interests are tiles');
+  ok(/function tune\(\)[\s\S]{0,200}session\.tuning = true;/.test(app) && /'Tune my suggestions'/.test(app),
+     'the rest is "Tune my suggestions", on You');
+
+  // 3. Up next: one card, one filled button, and going with someone first.
+  ok(/function suggestions\(\)/.test(app) && /placeHero\(sug\.orgs\[0\], null, null, quiet\)/.test(app),
+     'with nothing saved, the best match is the card');
+  ok(/'More like this'/.test(app) && /placeRows\(sug\.orgs\.slice\(1, 4\)/.test(app), 'three more under it, as rows');
+  ok(/withBuddy \? el\('button', \{ class: fill/.test(app) && /class: withBuddy \? 'plain-btn' : fill/.test(app),
+     'one filled button: the buddy when there can be one, otherwise saving it');
+  ok(/var quiet = !!host\.querySelector\('\.btn:not\(\.ghost\)'\);/.test(app) && /var fill = quiet \? 'btn ghost' : 'btn';/.test(app),
+     'and none when an ask, an invite or the checks above already has it');
+  ok(/next && next\.at >= 2 \? next\.step : saved\.stepLabel/.test(app), 'the card says the step that is next, not always the first');
+  ok(/if \(quick\(\)\) \{\s*var said = session\.answers;\s*session = I\.blankState\(\);/.test(app),
+     '"Change answers" after the start asks the three again, holding what was said');
+  ok(/if \(document\.querySelector\('dialog\[open\]'\) \|\| \$\('#view-find'\)\.hidden\) return;/.test(app),
+     'Escape leaves Explore\u2019s listing only on Explore, and never from under the sheet');
+  ok(/if \(!openDetailById \|\| \$\('#results'\)\.hidden\)/.test(app), 'a row with no list behind it opens the place itself');
+  ok(/if \(opener && document\.body\.contains\(opener\)\) \{ opener\.focus\(\); return; \}/.test(buddies),
+     'closing the sheet gives focus back, or to the card it made');
+  ok(/so you can be paired as soon as someone turns up/.test(buddies), 'and "then you are paired" only when someone is there');
+  ok(/if \(!saved\) addToPlan\(org\);\s*goWithBuddy/.test(app), 'going with a buddy saves the place first');
+  ok(/<span>Up next<\/span>/.test(html) && /<span>Explore<\/span>/.test(html), 'Up next and Explore');
+
+  // 4. "Who comes with you?": one sheet, three rows, one line each.
+  ok(/function sheet\(item\)/.test(buddies) && /el\('dialog', \{ class: 'sheet'/.test(buddies), 'a sheet, as a dialog');
+  ok(/'Who comes with you\?'/.test(buddies), 'that asks one question');
+  ok(/label: function \(\) \{ return 'Someone nearby'; \}/.test(buddies) &&
+     /label: function \(\) \{ return 'A friend'; \}/.test(buddies) &&
+     /label: function \(\) \{ return 'Someone from a circle'; \}/.test(buddies), 'three ways, a few words each');
+  ok(!/hint: 'Someone in the same city/.test(buddies), 'the paragraph about how matching works is gone from it');
+  ok(/Before you see who it is, you both confirm you are real: LinkedIn and a selfie\. About a minute\./.test(buddies),
+     'it says what the checks are and when, in one line');
+  ok(/go: 'Find my buddy'/.test(buddies), 'and the button says what happens');
+  ok(/function closeSheet\(\)/.test(buddies) && /function showChecks\(\) \{ closeSheet\(\);/.test(buddies),
+     'the checks, drawn on the page, close it first');
+  ok(/dialog\.sheet::backdrop/.test(bare) && /\.way:has\(input:checked\)/.test(bare), 'and it looks like one');
+
+  // 5. The checks come once you are waiting, and nobody is shown before.
+  ok(/vetting\(\)\.needs\.pair/.test(buddies) && /'Do the checks'/.test(buddies), 'a waiting card asks for them');
+  ok(/b\.nearby > 0/.test(buddies) && /Someone nearby is looking too\./.test(buddies),
+     'and says, without a name, that someone fits');
+  ok(!/\d+ (people|person) (waiting|matched)/.test(buddies), 'a number of people, never a score');
+
+  // 6. A pact is a hero too: the place, your two faces, the next thing.
+  ok(/P\.heroArt\(item \|\|/.test(buddies) && /banner\.appendChild\(faces\)/.test(buddies), 'faces on the place');
+  ok(/el\('details', \{ class: 'pact-more' \}/.test(buddies), 'plans and who they are, one tap down');
+
+  // 7. Native: the system face, grouped lists, one tint.
+  ok(/\.list > \* \+ \*::before \{[^}]*left: 58px/.test(bare), 'hairlines start where the text does');
+  ok(/\.cell-fold\[open\] > summary \.chev \{[^}]*rotate\(90deg\)/.test(bare), 'a row opens like a disclosure');
+  ok(!/#3d5a80|#9fb6d6/.test(bare), 'and the blue is gone');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
