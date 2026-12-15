@@ -75,9 +75,10 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `server/app.js` | 2825 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
+| `server/app.js` | 2829 | One HTTP server: routes, sessions, rate limits, security headers, static files. No framework, no dependencies. |
 | `server/db.js` | 1715 | The schema and every query, on `node:sqlite`. Prepared statements, `tx()` for atomic writes, the export and the account deletion. |
-| `server/mail.js` | 60 | Verification mail. The default transport writes to `server/data/outbox/`. |
+| `server/mail.js` | 116 | Verification mail. The default transport writes to `server/data/outbox/`; `resend` sends through Resend's HTTP API. |
+| `server/preflight.js` | 124 | The production settings: what the server takes from the environment (`serverOptions`), and the check run at startup under `SECURE=1` and by `npm run preflight`. |
 | `server/README.md` | — | The API, the safety rules, and how to change the limits. |
 | `server/data/` | — | **Not in git.** The database, its backups, the outbox, the pid file and the log. |
 
@@ -86,7 +87,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | Path | Lines | What it is |
 |---|---:|---|
 | `tests/run-tests.js` | 3559 | ~9,700 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
-| `tests/run-server-tests.js` | 2771 | ~700 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
+| `tests/run-server-tests.js` | 2924 | ~750 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs
 
@@ -96,7 +97,19 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `tools/backup.js` | 74 | A consistent SQLite snapshot with `VACUUM INTO`, verified before older ones are pruned. Keeps 14. |
 | `tools/moderate.js` | 156 | The moderation console: reports, users, suspensions, circles. |
 | `tools/server-daemon.js` | 127 | Start, stop, status and log for a detached server. Checks the pid is actually this server before signalling it. |
+| `tools/preflight.js` | 22 | Prints the production check for the current environment; exits 1 if anything would leave a deployment broken. |
 | `tools/stamp.js` | 80 | Stamps the shell digest into `sw.js`. `--check` is what the test suite runs. |
+
+## `deploy/` — production on one VPS
+
+| Path | What it is |
+|---|---|
+| `deploy/compose.yaml` | The app and Caddy. `SECURE=1` and `TRUST_PROXY=1` fixed, port 4000 unpublished, read-only filesystem, rotating logs, restarts. |
+| `deploy/Caddyfile` | HTTPS for `PUBLIC_URL`, certificates fetched and renewed by Caddy, proxying to the app. |
+| `deploy/.env.example` | Every production setting, explained. Copied to `deploy/.env`, which is **not in git**. |
+| `deploy/up.sh` | The deploy and every update: checks the settings, backs up, builds, starts, waits for healthy. |
+| `deploy/backup.sh` | The nightly cron: a snapshot, then `rclone copy` to an encrypted off-site remote. |
+| `deploy/data/` | **Not in git.** The live database and its backups on the server. |
 
 ## `mac/` — the native wrapper
 
@@ -118,12 +131,12 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `docs/FILE-STRUCTURE.md` | This file. |
 | `docs/PROMPTS.md` | What was asked for in each session, word for word, and what it led to. |
 | `docs/images/` | The screenshots the README uses. Not shipped with the app. |
-| `DEPLOY.md` | The Docker image, environment variables, TLS, and the checklist before letting anyone in. |
-| `package.json` | Thirteen scripts and `engines: node >= 22`. No dependencies, so no lock file. |
-| `Dockerfile`, `.dockerignore` | The image: non-root, data on a volume, health check on `/api/health`. |
+| `DEPLOY.md` | The production runbook: what to sign up for, the server, `deploy/up.sh`, the preflight, environment variables, backups and restore, monitoring, and the checklist before letting anyone in. |
+| `package.json` | Fourteen scripts and `engines: node >= 22`. No dependencies, so no lock file. |
+| `Dockerfile`, `.dockerignore` | The image: non-root, data on a volume, health check on `/api/health`. `deploy/` stays out of the build context. |
 | `.github/workflows/check-links.yml` | Both suites on every push; the link checker weekly, opening one issue when the world moves on. |
 | `CLAUDE.md`, `Shortcuts.md` | Project conventions. |
-| `.gitignore` | `server/data/`, `mac/build/`, `mac/dist/`, `.claude/`, and the project brief. |
+| `.gitignore` | `server/data/`, `deploy/.env`, `deploy/data/`, `mac/build/`, `mac/dist/`, `.claude/`, and the project brief. |
 
 ## What is deliberately absent
 

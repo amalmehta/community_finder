@@ -325,3 +325,26 @@ first step; dead CSS and code; `nearby` as a count anyone could probe; and
 two docs lines. All fixed, and the server ones pinned (a lifted block now
 pairs on the next load). Suites green at 9,753 and 701.
 
+
+## 2026-12-15 — production on one VPS
+
+Started from another session, which relayed the request:
+
+> i want to productionize this
+
+Answers to the first batch of questions: one VPS with Docker; a subdomain of
+amalmehta.com; never charge money; the user sets up and pays for the
+LinkedIn OpenID app, email sending, off-site backups and uptime monitoring.
+Then, on the audit and plan: build all eight items, with Resend for email.
+
+Led to: `PUBLIC_URL`, so verification links stop coming from the `Host`
+header the caller writes; a Resend transport over `fetch`; `server/preflight.js`
+and `npm run preflight`, which a `SECURE=1` server runs at startup and refuses
+to start on; `deploy/` with Compose, Caddy, `.env.example`, `up.sh` and an
+encrypted off-site `backup.sh`; DEPLOY.md rewritten as the runbook; one line
+on the privacy page naming Resend; a `production` test group. A fresh
+reviewer then found five things that would have broken a real deploy (IPv6
+visitors sharing one rate limit, `up.sh` failing for a user that is not uid
+1000, a restore into a folder that did not exist yet, a decrypted copy left
+where `git add` could take it, two spellings of the backup remote) and five
+smaller ones; all fixed. Suites green at 9,753 and 751.
