@@ -219,8 +219,9 @@ a { color: var(--mark-ink); }
 .wrap { max-width: var(--maxw); margin: 0 auto; padding: 0 20px; }
 
 /* ---------- the app bar ----------
-   One row, translucent, always there. On a phone the tab strip leaves it and
-   becomes a bottom bar; the buttons are the same elements either way. */
+   A sidebar down the left above 720px. On a phone the bar is a thin row at
+   the top and the tab strip leaves it to become a bottom bar; the buttons are
+   the same elements either way. */
 .appbar {
   position: sticky; top: 0; z-index: 30;
   /* A shadow, not a border: Find's panes subtract a 56px bar, and a 1px
@@ -268,7 +269,7 @@ a { color: var(--mark-ink); }
      block for its fixed-position descendants, so with it on the app bar the
      tab strip's `bottom: 0` resolved against the bar itself and the bottom
      bar rendered across the top of the screen. The bottom bar keeps the blur;
-     the thin top bar does not need it. */
+     the thin row at the top does not need it. */
   .appbar {
     background: var(--bg);
     -webkit-backdrop-filter: none; backdrop-filter: none;
@@ -300,8 +301,10 @@ a { color: var(--mark-ink); }
 /* The sidebar (Field notes, 2026-12-15). On a wide screen — the Mac app,
    a laptop browser — the sections are a column down the left, the way a
    Mac app lays out its places, and the page gets the whole height. Same
-   buttons; only the frame moves. The theme control sits at the foot. */
-@media (min-width: 900px) {
+   buttons; only the frame moves. The theme control sits at the foot.
+   It starts where the phone's bottom bar stops (721px), so a narrow Mac
+   window or a tablet never falls back to a strip of tabs across the top. */
+@media (min-width: 721px) {
   :root { --side: 224px; --bar: 0px; }
   body { padding-left: var(--side); }
   .appbar {
@@ -1748,12 +1751,14 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 
 /* Wider screens give the page more side room; the sidebar is the frame. */
 @media (min-width: 900px) { .wrap { padding: 0 var(--s7); } }
-/* Between 900 and 1200 the sidebar costs Find's detail pane most of its
-   width (228px at 900), so the sidebar, the margins and the list all give a
-   little. The Mac app opens at 1040. */
-@media (min-width: 900px) and (max-width: 1199px) {
+/* Below 1200 the sidebar narrows to 188px. Between 900 and 1200 it costs
+   Find's detail pane most of its width, so the margins and the list give a
+   little too. The Mac app opens at 1040. */
+@media (min-width: 721px) and (max-width: 1199px) {
   :root { --side: 188px; }
   .brand { font-size: 14.5px; }
+}
+@media (min-width: 900px) and (max-width: 1199px) {
   .wrap { padding: 0 var(--s5); }
   .browse { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
 }
@@ -2020,7 +2025,7 @@ dialog.sheet::backdrop { background: rgba(0, 0, 0, .32); }
   .tab { font-size: 10.5px; font-weight: 500; }
   .tab[aria-selected="true"] { color: var(--accent-ink); font-weight: 600; }
 }
-@media (min-width: 900px) {
+@media (min-width: 721px) {
   .appbar { background: color-mix(in srgb, var(--bg-side) 92%, transparent); box-shadow: .5px 0 0 var(--line-strong); }
   .tab { border-radius: 8px; font-size: var(--t-meta); }
   .tab[aria-selected="true"], .tab[aria-selected="true"]:hover {

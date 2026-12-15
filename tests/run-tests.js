@@ -1113,7 +1113,7 @@ group('browse: the list, the pane, and the facts that stopped being chips', func
      'each scrolling on its own');
   ok(/height: calc\(100dvh - var\(--bar\) - var\(--s6\) - var\(--s7\)\)/.test(css),
      'and together filling the frame under the bar');
-  ok(/--bar: 56px;/.test(css) && /@media \(min-width: 900px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}/.test(css),
+  ok(/--bar: 56px;/.test(css) && /@media \(min-width: 721px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}/.test(css),
      'which is no bar at all once the sections move to the sidebar');
 
   // 2. Below the breakpoint there is room for one, so choosing is navigating.
@@ -3381,10 +3381,11 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(dot.hidden === true && !('aria-label' in tabAttrs), 'and goes, with its words, when neither has');
   ok(D.flag('nowhere', 'x', 3) === false, 'a missing dot is not an error');
 
-  // 3. The frame: a sidebar where there is room, the bar between, the
-  //    bottom bar on a phone.
-  ok(/@media \(min-width: 900px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}\n\s*body \{ padding-left: var\(--side\); \}/.test(bare),
-     'a sidebar from 900px, and the page moves over for it');
+  // 3. The frame: a sidebar wherever a phone's bottom bar is not, so no
+  //    width falls back to a strip of tabs across the top.
+  ok(/@media \(max-width: 720px\) \{/.test(bare), 'the bottom bar up to 720px');
+  ok(/@media \(min-width: 721px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}\n\s*body \{ padding-left: var\(--side\); \}/.test(bare),
+     'a sidebar from 721px, and the page moves over for it');
   ok(/\.appbar \{\n\s*position: fixed; top: 0; bottom: 0; left: 0; width: var\(--side\);/.test(bare), 'pinned down the left');
   ok(/\.theme-btn \{ margin-top: auto;/.test(bare), 'with the theme control at its foot');
 
@@ -3458,8 +3459,8 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(/segFocus = \{ seg: pair\[0\], at: Date\.now\(\) \};/.test(social), 'the People bar remembers the click');
   ok(/function toPart\(\)/.test(vetting) && /id: 'vet-part-head', tabindex: '-1'/.test(vetting),
      'Next and Back land on the part heading');
-  ok(/@media \(min-width: 900px\) and \(max-width: 1199px\) \{\n\s*:root \{ --side: 188px; \}/.test(bare),
-     'a narrower sidebar where Find needs the room');
+  ok(/@media \(min-width: 721px\) and \(max-width: 1199px\) \{\n\s*:root \{ --side: 188px; \}/.test(bare),
+     'a narrower sidebar below 1200px, where the page needs the room');
 });
 
 group('one outing: three questions, one place, who comes with you (2026-12-15)', function () {

@@ -13,8 +13,8 @@ and **nothing is built** — what is in the repository is what runs.
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `index.html` | 212 | The whole frame: the app bar (a sidebar from 900px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 2093 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 900px. The dark values are declared once as `--d-*` and assigned twice. |
+| `index.html` | 212 | The whole frame: the app bar (a sidebar from 721px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
+| `assets/styles.css` | 2098 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 721px. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -86,7 +86,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `tests/run-tests.js` | 3559 | ~9,700 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-tests.js` | 3560 | ~9,700 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
 | `tests/run-server-tests.js` | 2924 | ~750 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs
