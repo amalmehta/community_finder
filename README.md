@@ -1,21 +1,24 @@
 # Community Finder
 
-For the problem of *"I live here and I don't know anyone."* It asks up to twenty
-short questions and returns real local groups — each with the one thing you
-cannot get without ringing round: **the concrete first step, what it costs,
-what the commitment is, and what actually happens when you turn up.**
+For the problem of *"I live here and I don't know anyone."* It asks three
+questions and gives you one good place to start, and someone to go with —
+each place with the one thing you cannot get without ringing round: **the
+concrete first step, what it costs, what the commitment is, and what actually
+happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![Find, beside the sidebar of four sections: Portland's matches in a column, with SCRAP Creative Reuse open beside it, its first step and a terracotta Open the page button](docs/images/results.png)
+![Up next after three questions: a card for Friends of Trees with its first step, Saturday mornings, a filled Go with a buddy button and a plain Go on my own, then three more places as a grouped list](docs/images/upnext.png)
 
-Twenty questions, chosen one at a time. What you have already said decides what
-comes next: pick "Give" and it asks what kind of useful; say a room of
-strangers is hard and it asks what would make it easier. Once your chosen areas
-are drilled out it probes the ones you skipped, at half weight — which is where
-the surprises come from.
+Where you are, what sounds good on a free afternoon, and when you are free.
+Then one card: the best place to start, its first step, and **Go with a buddy**
+(or, with no server behind the app, **Save it**).
+Seventeen more questions are there when you want sharper suggestions (**Tune
+my suggestions**, on You), chosen one at a time: what you have already said
+decides what comes next, and once your chosen areas are drilled out it probes
+the ones you skipped, at half weight — which is where the surprises come from.
 
-![The first question: the guide beside a speech bubble, then "Where are you?" set in a serif, with a terracotta Continue button](docs/images/intake.png)
+![The second question, "What sounds good on a free afternoon?", as six tiles with Grow and Give ticked, three dots above it](docs/images/intake.png)
 
 It assumes you are capable. It does not write your messages for you, reassure
 you, or tell you it's okay to leave early. It tells you that the bird walk
@@ -47,32 +50,38 @@ worth your Saturday.
   there; after the day, each of you says once whether you went. Matched with
   someone in your city who wants something similar, a link sent to a friend,
   or someone you have both spoken with in a circle. No streaks, no scores.
-  Everyone is vetted first, friends included: LinkedIn linked through
-  LinkedIn's own sign-in, and a live selfie in a pose the app picks, which your
-  buddy sees beside the LinkedIn photo once you are paired. Being matched
-  with someone new also takes twenty Big Five questions, which pick who among
-  the people nearby you are matched with. After the day, each of you is asked
-  privately whether anything felt off, and only a moderator sees the answer.
+  Everyone is vetted before they are paired, friends included: LinkedIn
+  linked through LinkedIn's own sign-in, and a live selfie in a pose the app
+  picks, which your buddy sees beside the LinkedIn photo once you are paired.
+  For a match you join the queue first and do the checks while you wait,
+  about a minute. Twenty Big Five questions, if you answer them, pick who
+  among the people nearby you are matched with. After the day, each of you is
+  asked privately whether anything felt off, and only a moderator sees the
+  answer.
   [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
 
-![Home: "Did you make it to Growing Gardens?" above a card for you and your buddy, both plans side by side, one line on why you were matched, and an I went button](docs/images/buddy.png)
+![The Who comes with you? sheet over Up next: Someone nearby, A friend and Someone from a circle as three rows, the day, a one-line plan, a line on the checks, and Find my buddy](docs/images/sheet.png)
 
-It opens on **Home**: one sentence about what is next for you, then your
-buddy, then what you saved. The other sections are **Find**, **People**
-(circles, chats, everyone) and **You**. The look is a warm paper ground, a
-serif for titles and for what people wrote, a muted blue for where you are,
-and terracotta for the one thing to do on each screen
-([why](docs/SYSTEM-DESIGN.md#the-look)).
+![Up next with a buddy: Growing Gardens with sol_test, the place's drawing with both faces on it, the day, the plan, I went, and Message sol_test](docs/images/buddy.png)
+
+It opens on **Up next**: one card, your buddy if you have one, else the next
+place you saved, else the best place to start. The other sections are
+**Explore**, **People** (circles, chats, everyone) and **You**. It is meant to
+look like the system it runs on: SF Pro, large bold titles, white grouped
+lists on grey, one terracotta tint, a tab bar on a phone and a sidebar on a
+Mac ([why](docs/SYSTEM-DESIGN.md#the-look)).
 
 Dark mode is checked on every component:
 
-![The same results screen in dark mode](docs/images/results-dark.png)
+![Explore in dark mode: Portland's places in a column, with SCRAP Creative Reuse open beside it](docs/images/results-dark.png)
+
+![Explore in light mode, the same listing open](docs/images/results.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["Twenty adaptive<br/>questions"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when"]
+    A["Three questions<br/>(seventeen more<br/>to tune, adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when"]
     B --> C{"Is this city<br/>curated?"}
     C -->|yes| D["305 hand-written<br/>listings"]
     C -->|no| E["27 recipes →<br/>real directory links"]

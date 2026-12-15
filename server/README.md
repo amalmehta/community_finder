@@ -312,10 +312,17 @@ with no answer. A buddy checking in is not counted.
 
 Every pact asks the same of everyone in it, friends answering a link included:
 a LinkedIn account linked through LinkedIn's sign-in, and a selfie taken live
-in a pose this server picked, under 30 days old. A match also needs the twenty
-Mini-IPIP answers, and goes to the fitting waiter whose Big Five is nearest
-(oldest on a tie). A confirmed email is still asked of everyone but a friend
-answering a link. Refusals are 403 with `needs: [...]`. Once paired, each sees
+in a pose this server picked, under 30 days old. An invite or a circle ask
+needs them before it starts. A match does not: it is created waiting, and is
+only paired once both sides are vetted, either by the other side's search or
+by `pairWaiting`, which runs when a selfie is saved and when LinkedIn comes
+back linked. `GET /api/vetting` says what is left as `needs.pair`. The twenty
+Mini-IPIP answers are optional; with them a match goes to the fitting waiter
+whose Big Five is nearest, without them (or on a tie) to the oldest. A
+confirmed email is still asked of everyone but a friend answering a link.
+Refusals are 403 with `needs: [...]`. A waiting pact of yours carries
+`nearby`: 1 if a vetted person fits it now, else 0. Never how many, never who.
+`GET /api/buddies` retries pairing your waiting matches on every load. Once paired, each sees
 the other's selfie, its pose, and their LinkedIn name and photo, through the
 pact. Once both days have gone (or both have said how it went), each is asked once,
 privately, whether anything felt off; a yes is a `buddy-concern` report, and

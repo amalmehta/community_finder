@@ -273,3 +273,55 @@ the People bar and between the parts of the questions; Find's detail pane
 squeezed to 228px at 900px by the sidebar; a fixed aria-controls on People;
 and three docs lines still naming the old tabs. All fixed and pinned. Suites
 green at 9,711 and 676.
+
+## 2026-12-15 — one outing: rethinking the flow, Apple-native
+
+> add that taste-profile line
+
+> open the PR
+
+> yes, update the PR description
+
+> update the PR title too
+
+> still not good enough. ask away
+
+> **Which part feels off?** → Both (app + PR text)
+> **What's off?** → Still looks generic, Too much text, Home doesn't pull me
+> in, Flows take too many steps
+> **How far?** → Rethink the product flow
+> **Benchmark?** → Apple-native polish
+
+Three journeys mocked up as phone and Mac screens on one page (A · one outing,
+B · a weekly digest, C · a feed of people), then:
+
+> **Which journey?** → A · One outing (Recommended)
+> **Type?** → Go fully native (Recommended)
+> **Three-screen start?** → Yes, 3 screens (Recommended)
+
+Led to: a start of three questions (city, six tiles, when free) and straight
+to **Up next**, which opens on one card: the best place to start with *Go
+with a buddy* filled and *Go on my own* plain, and three more as rows; the
+other seventeen questions behind *Tune my suggestions* on You. *Who comes
+with you?* as one sheet of three rows, a day, a one-line plan and one line on
+the checks. On the server, a match no longer waits on the checks to start:
+it queues, pairs nobody until both sides are vetted, and pairs on the spot
+when the checks are finished; the Big Five became optional. A pact is a hero
+card with both faces on the place's picture and its details folded. Saved
+places became a grouped list. Home → Up next, Find → Explore. SF Pro
+everywhere, the serif and the blue gone, one terracotta tint, the
+grouped-list grey ground with white cells, no shadows, true black in the
+dark. The look tests were moved to it and a `one outing` group added on each
+side. README screenshots retaken.
+
+Then a fresh reviewer read the change and found twelve things: *Change
+answers* after the start skipped straight to Up next; two filled buttons
+when an ask, an invite or the checks sat above the card; Escape under the
+sheet could navigate Explore instead; "then you are paired" with nobody
+there; a match kept apart by a block or a pause never retried once it
+lifted; pairing not in one transaction; *More like this* leading nowhere
+mid-tuning; focus lost when the sheet closed; the card always naming the
+first step; dead CSS and code; `nearby` as a count anyone could probe; and
+two docs lines. All fixed, and the server ones pinned (a lifted block now
+pairs on the next load). Suites green at 9,753 and 701.
+
