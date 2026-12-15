@@ -41,7 +41,8 @@
     vetOpen: Object.create(null), // pact id → is "who they are" unfolded
     thanked: Object.create(null), // pact id → just answered the private question
     early: Object.create(null),   // pact id → said "been already" before the day
-    invite: null          // { token, info?, error? } from a #buddy= link
+    invite: null,         // { token, info?, error? } from a #buddy= link
+    localFree: Object.create(null) // city → is a local welcomer free there (yes or no only)
   };
 
   var INVITE_KEY = 'fyc.buddyInvite.v1';
@@ -300,11 +301,16 @@
     { id: 'invite', label: function () { return 'A friend'; },
       sub: function () { return 'Send them a link'; }, icon: 'link', go: 'Make the link' },
     { id: 'circle', label: function () { return 'Someone from a circle'; },
-      sub: function () { return 'Someone you have both talked with'; }, icon: 'people', go: 'Ask them' }
+      sub: function () { return 'Someone you have both talked with'; }, icon: 'people', go: 'Ask them' },
+    // A first triage (2026-12-15): someone who has lived in the city a year
+    // or more and offered to welcome people new to it. First for a newcomer.
+    { id: 'local', label: function () { return 'A local who knows the city'; },
+      sub: function () { return 'Lived there a year or more, and offered'; }, icon: 'home', go: 'Ask a local' }
   ];
   var WAY_ICON = {
     pin: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z',
     link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    home: 'M4 11l8-7 8 7M6 9.5V20h12V9.5M10 20v-5h4v5',
     people: 'M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M17 12a2.8 2.8 0 1 0 0-5.6M15.5 14.6c2.8-.2 5.3 1.3 6 4.4'
   };
   function wayIcon(name) {
@@ -324,8 +330,33 @@
   var TRUST = {
     match: 'Before you see who it is, you both confirm you are real: LinkedIn and a selfie. About a minute.',
     invite: 'Your friend sees your LinkedIn name and photo and a selfie, so those come first.',
-    circle: 'They see your LinkedIn name and photo and a selfie, so those come first.'
+    circle: 'They see your LinkedIn name and photo and a selfie, so those come first.',
+    local: 'A local checked the same way as you. You see who once they say yes. Somewhere public, the first time.'
   };
+
+  /** Is anyone free to welcome someone in this city? Asked once a visit
+   *  per city; the answer is a yes or a no, never who or how many. */
+  function localKey(city) { return String(city || '').trim().toLowerCase(); }
+  function localFree(city) {
+    var k = localKey(city);
+    if (!k) return false;
+    if (k in B.localFree) return B.localFree[k];
+    B.localFree[k] = null;
+    api('GET', '/api/buddies/local?city=' + encodeURIComponent(city)).then(function (r) {
+      B.localFree[k] = !!r.free;
+      B.sig = '';
+      redraw();
+    }, function () { B.localFree[k] = false; });
+    return null;
+  }
+
+  /** The way a newcomer starts on: a local, when one is free. Someone
+   *  settled, or with nobody free, starts on someone nearby as before. */
+  function firstWay(item) {
+    var p = plan() && plan().profile ? plan().profile() : null;
+    var fresh = !!(window.FYC && window.FYC.triage && window.FYC.triage.early(p));
+    return fresh && localFree(item.cityName) === true ? 'local' : 'match';
+  }
 
   function startForm(item, opts) {
     opts = opts || {};
@@ -341,7 +372,7 @@
     }
 
     var err = errLine();
-    var way = draft(key, 'way', 'match');
+    var way = draft(key, 'way', firstWay(item));
     var who = el('div', { class: 'buddy-who' });
     var pickSlot = el('div');
     var go = el('button', { class: 'btn sm', type: 'button' }, ['']);
@@ -355,9 +386,18 @@
       go.hidden = !!needs.length;
       fields.hidden = !!needs.length;
       pickSlot.innerHTML = '';
+      // What you have to do comes first: someone yet to confirm their email
+      // is told that, not that nobody is free.
+      var none = !needs.length && way === 'local' && localFree(item.cityName) === false;
       if (needs.length) pickSlot.appendChild(needsLine(needs));
+      else if (none) {
+        go.hidden = true; fields.hidden = true;
+        pickSlot.appendChild(el('p', { class: 'hint', text: 'Nobody is free to welcome someone in ' +
+          (item.cityName || 'this city') + ' right now. Someone nearby who is looking too works as well.' }));
+      }
       else if (way === 'circle') pickSlot.appendChild(circlePicker(key));
       trust.textContent = TRUST[way];
+      trust.hidden = none;
     }
 
     WAYS.forEach(function (w) {
@@ -384,7 +424,20 @@
         body.userId = Number(draft(key, 'person', ''));
         if (!body.userId) throw new Error('Pick who to ask.');
       }
-      var out = await api('POST', '/api/buddies', body);
+      var out;
+      try {
+        out = await api('POST', '/api/buddies', body);
+      } catch (e) {
+        // The answer changed since the sheet asked: say so where it was asked.
+        if (way === 'local' && /^Nobody is free/.test(e.message)) {
+          B.localFree[localKey(item.cityName)] = false;
+          paintWay();
+          return;
+        }
+        throw e;
+      }
+      // This ask has taken a welcomer's slot; ask again next time.
+      if (way === 'local') delete B.localFree[localKey(item.cityName)];
       if (out.token) B.links[out.id] = linkFor(out.token);
       delete B.drafts[key];
       await reload();
@@ -462,6 +515,8 @@
   function whyLine(b) {
     var them = b.them ? b.them.display : 'They';
     if (b.via === 'circle') return 'From ' + (b.circleName || 'a circle') + ', where you have both spoken.';
+    if (b.via === 'local') return b.startedByMe ? them + ' has lived here a year or more and offered to welcome people new to it.'
+      : them + ' is new here and asked for someone who knows the city.';
     if (b.via === 'invite') return b.startedByMe ? 'A friend you invited.' : 'You came in on ' + them + '’s link.';
     var mine = plan() && b.mine ? plan().live(b.mine.orgId) : null;
     var theirs = plan() && b.theirs ? plan().live(b.theirs.orgId) : null;
@@ -702,8 +757,10 @@
     } else if (b.status === 'invited') {
       kids.push(linkBox(b));
     } else if (b.status === 'asked') {
-      kids.push(el('p', { class: 'hint', text: 'Asked ' + b.them.display +
-        (b.circleName ? ' from ' + b.circleName : '') + '. It is theirs to answer.' }));
+      kids.push(el('p', { class: 'hint', text: b.via === 'local'
+        ? 'Asked a local who offered to welcome people new to ' + (b.mine.cityName || 'the city') +
+          '. You see who once they say yes, by ' + dayText(b.expiresAt) + '.'
+        : 'Asked ' + b.them.display + (b.circleName ? ' from ' + b.circleName : '') + '. It is theirs to answer.' }));
       kids.push(el('div', { class: 'actions' }, [endButton(b, 'Call it off')]));
     } else if (b.status === 'active') {
       // The card says what to do next; the plans side by side, why you two,
@@ -739,8 +796,10 @@
           b.bothWent ? null : b.them.display + ' will see that you stepped back. Nothing else is said.')])
       ]));
     } else {
-      var why = b.status === 'declined' ? (b.them ? b.them.display : 'They') + ' said not this time.'
+      var why = b.status === 'declined' ? (b.via === 'local' && b.startedByMe ? 'The local you asked could not this time; asking again goes to someone else.'
+          : (b.them ? b.them.display : 'They') + ' said not this time.')
         : b.status === 'lapsed' ? (b.via === 'invite' ? 'Nobody used the link before it ran out.'
+          : b.via === 'local' ? 'The local you asked could not this week.'
           : b.via === 'circle' ? (b.them ? b.them.display : 'They') + ' did not answer within a week.'
           : 'Nobody nearby was looking before your day.')
         : b.endedByMe ? 'You stepped back from this.'
@@ -754,6 +813,9 @@
   /** Why a pact that is over is over, for the place's own card. */
   function overText(b) {
     var them = b.them ? b.them.display : 'They';
+    if (b.via === 'local' && b.startedByMe && (b.status === 'declined' || b.status === 'lapsed')) {
+      return 'The local you asked could not this time.';
+    }
     if (b.status === 'declined') return them + ' said not this time.';
     if (b.status === 'lapsed') return b.via === 'invite' ? 'Nobody used the link before it ran out.'
       : b.via === 'circle' ? them + ' did not answer within a week.' : 'Nobody nearby was looking before your day.';
@@ -817,7 +879,8 @@
     if (b.status === 'active') return 'Buddy: ' + b.them.display;
     if (b.status === 'waiting') return 'Finding a buddy';
     if (b.status === 'invited') return 'Buddy invite sent';
-    if (b.status === 'asked') return 'Asked ' + b.them.display;
+    // A local is not named until they say yes.
+    if (b.status === 'asked') return b.them ? 'Asked ' + b.them.display : 'Asked a local';
     return 'Buddy';
   }
 
@@ -948,8 +1011,12 @@
   function askCard(b) {
     var err = errLine();
     var needs = (vetting() && vetting().needs.accept) || [];
+    var local = b.via === 'local';
     return el('article', { class: 'card buddy-ask' }, [
-      el('h3', { text: b.them.display + ' asked you to be their buddy' }),
+      el('h3', { text: local ? b.them.display + ' is new here and asked for a local'
+        : b.them.display + ' asked you to be their buddy' }),
+      local ? el('p', { class: 'hint', text: 'You offered to welcome people new to ' + (b.theirs.cityName || 'the city') +
+        '. Go along with them, or say not this time; either is fine.' }) : null,
       el('p', { class: 'where', text: (b.circleName ? 'From ' + b.circleName + '. ' : '') +
         'They are going to ' + b.theirs.orgName + ' by ' + dayText(b.theirs.due) + '.' }),
       b.theirs.plan ? el('p', { class: 'hint plan', text: '“' + b.theirs.plan + '”' }) : null,
@@ -1029,6 +1096,76 @@
         } }, [all ? 'Review them' : 'Finish them'])
       ])
     ]);
+  }
+
+  /**
+   * Welcome a newcomer (2026-12-15). Someone who has lived in their city a
+   * year or more can offer to go along with a newcomer's first outing. It
+   * rests on their word about the year — nothing can check that, and the
+   * card says so — and on the same checks as every buddy, which can.
+   */
+  function welcomeCard() {
+    var st = vetting(), w = B.data && B.data.welcomer;
+    if (!B.on || !B.user || !st || !w) return null;
+    // The server's word on the city, not the copy from sign-in: saving the
+    // profile above changes it without signing in again.
+    var city = w.city !== undefined ? w.city : ((B.user && B.user.city) || '');
+    var err = errLine();
+    var kids = [el('h3', { text: 'Welcome a newcomer' })];
+    var checks = function () {
+      return el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+        if (plan()) plan().showTab('plan');
+        showChecks();
+      } }, ['Do the checks']);
+    };
+    if (w.on) {
+      kids.push(el('p', { text: 'People new to ' + (city || 'your city') + ' can ask you along to a first outing: ' +
+        'a walk, a coffee, the place they picked. At most ' + w.max + ' at a time, each yours to say yes or no to.' }));
+      // Still offering, but a selfie has aged out: nobody is sent to them
+      // until it is retaken, and they should hear that from here.
+      var stale = !w.findable && st.needs.welcome.length;
+      if (stale) kids.push(el('p', { class: 'hint', text: 'Nobody new is sent to you while your checks are out of date. ' +
+        'Still needed: ' + needText(st.needs.welcome) + '.' }));
+      kids.push(err);
+      var row = [];
+      if (stale) row.push(checks());
+      row.push(el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+        await api('PATCH', '/api/me', { welcomer: false });
+        await reload();
+        refreshYou();
+      }) }, ['Stop offering']));
+      kids.push(el('div', { class: 'actions' }, row));
+      return el('article', { class: 'card you-welcome' }, kids);
+    }
+    kids.push(el('p', { text: 'If you have lived in ' + (city || 'your city') + ' a year or more, you could be the first ' +
+      'person someone new meets there. They ask; you say yes or not this time.' }));
+    if (!city) {
+      kids.push(el('p', { class: 'hint', text: 'Add your city above first.' }));
+      return el('article', { class: 'card you-welcome' }, kids);
+    }
+    if (st.needs.welcome.length) {
+      kids.push(el('p', { class: 'hint', text: 'First: ' + needText(st.needs.welcome) + ', the same checks as every buddy.' }));
+      kids.push(el('div', { class: 'actions' }, [checks()]));
+      return el('article', { class: 'card you-welcome' }, kids);
+    }
+    var yes = el('input', { type: 'checkbox', id: 'welcome-year' });
+    kids.push(el('label', { class: 'check', for: 'welcome-year' }, [yes,
+      el('span', { text: 'I have lived in ' + city + ' for a year or more' })]));
+    kids.push(el('p', { class: 'hint', text: 'Nobody can check that, so it rests on your word.' }));
+    kids.push(err);
+    kids.push(el('div', { class: 'actions' }, [el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+      if (!yes.checked) throw new Error('Tick that you have lived there a year or more.');
+      await api('PATCH', '/api/me', { welcomer: true, yearHere: true });
+      await reload();
+      refreshYou();
+    }) }, ['Offer to welcome'])]));
+    return el('article', { class: 'card you-welcome' }, kids);
+  }
+
+  /** Draw You again, unless someone is typing on it. */
+  function refreshYou() {
+    var you = document.getElementById('view-you');
+    if (you && !you.hidden && window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
   }
 
   function needsMe() {
@@ -1112,6 +1249,7 @@
     head: head,
     hero: hero,
     checks: checksSummary,
+    welcome: welcomeCard,
     slot: slot,
     needsMe: needsMe
   };

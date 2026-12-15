@@ -339,3 +339,31 @@ had stopped. This branch already had the sidebar from 900px, but between
 across the top. Led to: the sidebar from 721px, 188px wide below 1200px; the
 bottom bar on a phone unchanged; no width with top tabs. Layout tests moved
 to the new breakpoint.
+
+---
+
+## 2026-12-15 — a first triage for people new to a city
+
+> this should be like a first triage for folks moving to a city for the
+> first time. a way to help folks
+
+Asked back, four questions, answered:
+
+> **Scope?** → People first, setup light
+> **Who for?** → Moved for work, alone · Students and grads · From another country · Couples and families
+> **Triage?** → Size up, then one step
+> **Helpers?** → Yes, a local welcomer
+
+Led to: two questions in the start, *How long have you been there?* and
+*Which of these is you?*, and the tiles asking *What do you miss doing, or
+want to start?* (four screens; *when* moved to tuning). The answers ride on
+the profile, add only the interests a situation brings (languages from
+abroad, parents with kids), and pull towards easy, newcomer-friendly places
+through a bounded bonus in the matcher rather than through the interests,
+after a first cut put *New in town* above what people had picked. Up next's
+card says why this place first in the person's own terms, using only what is
+true of the place. *Your first week*, under it, lists government pages for
+the first six months in the thirteen US cities. And *A local who knows the
+city*: locals offer on You, a newcomer asks from the sheet, the server picks
+one, the name is shared only on a yes, two at a time each. A crash on an
+unnamed ask's card was found in the browser and fixed.

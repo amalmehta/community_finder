@@ -296,7 +296,7 @@ CREATE INDEX IF NOT EXISTS idx_verif_used ON verifications(used_at);
 --         declined | lapsed | ended
 CREATE TABLE IF NOT EXISTS buddies (
   id          INTEGER PRIMARY KEY,
-  via         TEXT NOT NULL,                       -- match | invite | circle
+  via         TEXT NOT NULL,                       -- match | invite | circle | local
   status      TEXT NOT NULL,
   a_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- who started it
   b_id        INTEGER REFERENCES users(id) ON DELETE CASCADE,            -- NULL until there is one
@@ -416,6 +416,9 @@ const BOTH_WENT_NOT = `NOT (b.status = 'active' AND
 // Columns added after the first release. Existing databases are migrated in
 // place rather than rebuilt, so nobody loses their messages to an upgrade.
 const ADDED_COLUMNS = [
+  // A local welcomer (2026-12-15): when they offered to welcome people new to
+  // their city, 0 when they are not offering. Self-declared a year or more.
+  ['users', 'welcomer', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'email', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'open_to_direct', 'INTEGER NOT NULL DEFAULT 1'],
@@ -535,6 +538,30 @@ function createStore(db) {
     },
     touch(id) {
       q('UPDATE users SET last_seen = ? WHERE id = ?').run(now(), id);
+    },
+    setWelcomer(id, on) {
+      q('UPDATE users SET welcomer = ? WHERE id = ?').run(on ? now() : 0, id);
+    },
+    /** Everyone offering to welcome newcomers, longest-offering first, each
+     *  with how many welcomes they have open (`open_welcomes`). Which city
+     *  they are in is the caller's to decide: a profile city is typed freely,
+     *  and app.js reads it against the curated cities. One sweep of lapsed
+     *  asks, then one query, however many there are. */
+    welcomers(exceptUserId) {
+      S.lapseBuddies();
+      return q(`SELECT u.*, (SELECT COUNT(*) FROM buddies b
+                             WHERE b.via = 'local' AND b.b_id = u.id AND b.status IN ('asked', 'active')
+                               AND ${BOTH_WENT_NOT}) AS open_welcomes
+                FROM users u WHERE u.welcomer > 0 AND u.email_verified = 1 AND u.id != ?
+                ORDER BY u.welcomer ASC LIMIT 5000`).all(exceptUserId);
+    },
+    /** Newcomers a welcomer has said yes to, or is being asked by, that are
+     *  still going: what the cap on welcomes counts. */
+    openWelcomes(userId) {
+      S.lapseBuddies();
+      return q(`SELECT COUNT(*) AS n FROM buddies b
+                WHERE b.via = 'local' AND b.b_id = ? AND b.status IN ('asked', 'active')
+                  AND ${BOTH_WENT_NOT}`).get(userId).n;
     },
     updateProfile(id, { city, bio, discoverable }) {
       q('UPDATE users SET city = ?, bio = ?, discoverable = ? WHERE id = ?')
@@ -1594,6 +1621,7 @@ function createStore(db) {
           username: u.username, display: u.display, city: u.city, bio: u.bio,
           email: u.email || null, emailVerified: !!u.email_verified,
           discoverable: !!u.discoverable, openToDirect: !!u.open_to_direct,
+          welcomer: u.welcomer ? new Date(u.welcomer).toISOString() : null,
           createdAt: new Date(u.created_at).toISOString(),
           lastSeen: new Date(u.last_seen).toISOString()
         },
@@ -1619,10 +1647,13 @@ function createStore(db) {
         attendance: all('SELECT occurrence_id, attended, at FROM attendance WHERE user_id = ?', userId),
         buddies: all(`SELECT b.id, b.via, b.status, b.created_at, b.paired_at, b.ended_at,
                              b.a_id = ? AS startedByMe,
-                             u.username AS other
+                             -- A local you asked is not named until they say yes,
+                             -- here any more than on the card.
+                             CASE WHEN b.via = 'local' AND b.a_id = ? AND b.paired_at IS NULL
+                                  THEN NULL ELSE u.username END AS other
                       FROM buddies b
                       LEFT JOIN users u ON u.id = CASE WHEN b.a_id = ? THEN b.b_id ELSE b.a_id END
-                      WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId),
+                      WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId, userId),
         buddyPromises: all(`SELECT buddy_id, org_id, org_name, city_name, due, plan, outcome, note, checked_at
                             FROM buddy_sides WHERE user_id = ?`, userId),
         // The images themselves are encrypted here; the API's own routes

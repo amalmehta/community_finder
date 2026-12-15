@@ -1,24 +1,33 @@
 # Community Finder
 
-For the problem of *"I live here and I don't know anyone."* It asks three
-questions and gives you one good place to start, and someone to go with —
+For the problem of *"I live here and I don't know anyone."* — most of all
+the first months after a move. It asks four questions and gives you one good
+place to start, and someone to go with —
 each place with the one thing you cannot get without ringing round: **the
 concrete first step, what it costs, what the commitment is, and what actually
 happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![Up next after three questions: a card for Friends of Trees with its first step, Saturday mornings, a filled Go with a buddy button and a plain Go on my own, then three more places as a grouped list](docs/images/upnext.png)
+![Up next after four questions, for someone under a month in Portland from another country: Multnomah County Library's first step, a line saying why: free and easy to walk into alone, and language exchanges are full of people who are new here too; a filled Go with a buddy and a plain Go on my own, then three more places](docs/images/upnext.png)
 
-Where you are, what sounds good on a free afternoon, and when you are free.
-Then one card: the best place to start, its first step, and **Go with a buddy**
-(or, with no server behind the app, **Save it**).
+Where you are, how long you have been there, which kind of newcomer you are
+(on your own, here for work or to study, from another country, with a partner
+or kids), and what you miss doing. It is a first triage: those answers pick
+**one first step** and say why — something free, one-off and easy to walk into
+alone in your first weeks, among people who are new too — and **Go with a
+buddy** (or, with no server behind the app, **Save it**). Under it, for your
+first months, a short **first week** list of practical basics, each a
+government page: forwarding mail, a library card, your state ID, registering
+to vote, health cover, and from abroad or with kids the pages those need. And
+a newcomer can ask **a local who knows the city**: someone who has lived there
+a year or more, offered to welcome people, and done the same checks.
 Seventeen more questions are there when you want sharper suggestions (**Tune
 my suggestions**, on You), chosen one at a time: what you have already said
 decides what comes next, and once your chosen areas are drilled out it probes
 the ones you skipped, at half weight — which is where the surprises come from.
 
-![The second question, "What sounds good on a free afternoon?", as six tiles with Grow and Give ticked, three dots above it](docs/images/intake.png)
+![The third question, "Which of these is you?", with I do not know anyone there yet and From another country picked, four dots above it](docs/images/intake.png)
 
 It assumes you are capable. It does not write your messages for you, reassure
 you, or tell you it's okay to leave early. It tells you that the bird walk
@@ -81,7 +90,7 @@ Dark mode is checked on every component:
 
 ```mermaid
 flowchart LR
-    A["Three questions<br/>(seventeen more<br/>to tune, adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when"]
+    A["Four questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
     B --> C{"Is this city<br/>curated?"}
     C -->|yes| D["305 hand-written<br/>listings"]
     C -->|no| E["27 recipes →<br/>real directory links"]

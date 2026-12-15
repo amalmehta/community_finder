@@ -409,6 +409,90 @@ retired people, anyone outside office work) do not. If the share of people who
 open the checks and never finish them is high, the LinkedIn step is what to
 look at first. Nothing records that yet.
 
+## A first triage for someone new to a city (2026-12-15)
+
+The ask: *"this should be like a first triage for folks moving to a city for
+the first time. a way to help folks."* Four choices were put back and
+answered: people first with practical setup kept light; for every kind of
+newcomer (moved for work and alone, students and graduates, from another
+country, couples and families); size someone up with a few questions, then
+one step with the reason; and a local welcomer.
+
+- *Two questions in the start.* After the city: **How long have you been
+  there?** (not moved yet, under a month, a few months, over six months), then
+  **Which of these is you?** (I do not know anyone there yet, moved for work,
+  here to study, from another country, with a partner or kids; any or none).
+  The tiles became **What do you miss doing, or want to start?** — the "what
+  you miss" of the brief. *When are you free* moved to tuning. The start is
+  four screens, not three: a deliberate trade against "flows take too many
+  steps", since both new ones are a single tap (the first) or optional (the
+  second), and they are what decides the step. The old "how new are you"
+  belonging question is skipped for anyone who answered the first.
+- *What they change, and what they do not.* Each answer keeps its own value
+  on the profile (`profile.newcomer`). A first month or not moved yet leans to
+  one-off; a few months, to weekly; for work, evenings and weekends; to study,
+  cheap. From abroad adds language exchanges and with kids adds parents, at
+  the weight of one picked interest. Nothing else is added to the interests:
+  a version that added *New in town* and *Low-key hangs* at strength put them
+  above what the person had picked, which is the opposite of people-first
+  done well. Instead `match.js` adds a bounded bonus (`newcomerFit`, at most
+  0.08 of a score) for places made for newcomers or for meeting people, and
+  for places easy to walk into alone. It tips close calls; it never outranks
+  what someone said they miss.
+- *One step, and why.* Up next's card gains one line when the person is new
+  or knows nobody: where they are in the move, then only what is true of the
+  place (free, a one-off, easy to walk into alone), then one clause on who it
+  suits when the place answers their situation (language exchanges from
+  abroad, kids welcome with a family, made for meeting people when alone).
+  `triage.js` writes it; a settled person who knows people gets no line. It
+  goes once a step on the place is ticked.
+- *Setup light.* **Your first week**, at the foot of Up next, for the first
+  six months and only in the thirteen hand-picked cities, all in the US: five
+  basics (forward your mail, a library card, a state ID or driver's license,
+  register to vote, health cover) plus the settling-in guide and a Social
+  Security number from abroad, and the school finder with kids. National,
+  government pages only, each opened and read on Dec 15 (several refuse
+  scripted requests, so a 403 from `curl` is not a dead link). Nothing curated
+  per city: that would rot, and the brief said light. Ticks and **Hide** are
+  in `localStorage`, with no count.
+- *A local welcomer.* A fourth way in **Who comes with you?**, **A local who
+  knows the city**, and the way it opens on for a newcomer when one is free.
+  Locals offer on You. It is the circle ask's shape (`asked`, theirs to
+  answer, the same `/accept`) with the server choosing who, so there is no
+  list of welcomers to browse and the newcomer learns the name only on a
+  yes. Two at a time per welcomer, so the generous few are not swamped.
+  Whether one is free is a yes or a no, like `nearby`. Cities are typed
+  freely on a profile, so both sides are read against the curated cities
+  (a welcomer in Oakland welcomes to the Bay Area). Moving city ends the
+  offer, since the year was about the old one; checks that lapse leave it on
+  but stop the asks, and the card says so.
+- *What it rests on.* "A year or more" is self-declared and the card says so.
+  What can be checked is: the same LinkedIn and selfie as anyone a stranger
+  meets, on both sides, the private question after the day, blocks, pauses,
+  and the 30-day gap after a no. Both are meeting a stranger; the first time
+  is somewhere public, as the sheet says.
+
+Tests: client `a first triage: newcomers, one step, the first week, a local`
+(the questions and profile, the bonus and its ceiling, the why line against
+the place's facts, the list's links and who gets them, the sheet's fourth
+way); server `a local welcomer: offered on You, asked from the sheet`
+(opting in and its refusals, yes-or-no availability, asking, anonymity
+until a yes, the cap of two, a no freeing the slot and not re-pairing, and
+stopping).
+
+#### Manual review: a first triage
+
+- [ ] Cleared storage, Portland, *Under a month*, *I do not know anyone* and
+      *From another country*: is the first place a good first week, and does
+      the why line say true things about it?
+- [ ] *Over six months* and nothing ticked: no why line, no first-week list.
+- [ ] A city outside the thirteen: no first-week list.
+- [ ] Each first-week link opens the right official page.
+- [ ] As a newcomer with a welcomer free: the sheet opens on *A local who
+      knows the city*; with none free, it says so and hides the form.
+- [ ] As the welcomer: the ask card, then yes; the newcomer's card names
+      them only after it. *Stop offering* and offering again on You.
+
 ## Security and privacy
 
 ### The threat model
@@ -437,6 +521,7 @@ Who we are defending against, and what stops them.
 | Someone who makes meetings feel unsafe carrying on | The private question after the day; two people saying so pauses their buddies until a moderator has looked. Unlinking or a new account does not shed the pause: the LinkedIn is held. |
 | Pausing somebody on purpose | A concern counts only through the question after a pact both sides were in, which opens only once both days have gone or both have said how it went. The ordinary report route refuses the reason. |
 | A buddy who is no longer vetted by the time of pairing | The other side is checked again when a link is joined or an ask accepted, and a waiter's selfie must still be fresh to be matched. |
+| Finding or targeting the people who welcome newcomers | No list: the server picks one welcomer per ask, and availability is a yes or a no. The newcomer sees who only after a yes and never who said no, on the card or in their export. Asking whether anyone is free is 30 cities an hour; asking counts against the day's new conversations, and both sides are vetted. |
 | Someone unvetted waiting in the match queue | A waiting pact shows nobody anything. It is only paired, by either side's search or by `pairWaiting` when its owner finishes the checks, if both sides are vetted at that moment. |
 | The development stand-in for LinkedIn left on | `LINKEDIN_FAKE` refuses to start with `SECURE=1`, and `createApp` throws if both are set. |
 | Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. |
@@ -517,7 +602,8 @@ flows took too many steps. The ask was to rethink the flow, not restyle it,
 and to aim for Apple-native polish. Three journeys were mocked up (one
 outing, a weekly digest, a feed of people); this is the first.
 
-- *Three questions, then one place.* The start is city, what sounds good
+- *Three questions, then one place* (four since the first triage, above).
+  The start is city, what sounds good
   (six tiles), and when you are free: `QUICK` in intake.js, asked in that
   order, counted in three dots. Then straight to Up next, which opens on one
   card: the best place to start, with its first step, its day, and two ways

@@ -18,6 +18,7 @@ require(path.join(root, 'src/data/universal.js'));
 require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/preferences.js'));
 require(path.join(root, 'src/match.js'));
+require(path.join(root, 'src/triage.js'));
 var FYC = globalThis.FYC;
 
 var pass = 0, fail = 0, failures = [];
@@ -370,13 +371,13 @@ group('adaptive intake', function () {
   var nav = I.blankState();
   I.answer(nav, I.nextQuestion(nav), 'Boston');
   I.answer(nav, I.nextQuestion(nav), ['give']);
-  I.answer(nav, I.nextQuestion(nav), 'low');
+  I.answer(nav, I.byId('comfort'), 'low');
   eq(nav.asked.length, 3, 'three questions answered');
   eq(I.canGoBack(nav), true, 'back is available once something is answered');
 
   var stepped = I.back(nav);
   eq(stepped.asked.length, 2, 'back removes exactly one question');
-  eq(I.nextQuestion(stepped).id, 'comfort', 'and re-asks the one you just answered');
+  eq(stepped.asked.indexOf('comfort'), -1, 'and the one you just answered is open again');
   eq(stepped.answers.comfort, 'low', 'while remembering what you said, so it can be prefilled');
   ok((stepped.group.give || 0) > 0, 'earlier answers survive the replay');
 
@@ -579,7 +580,7 @@ group('front-end wiring', function () {
    'src/data/city-philadelphia.js', 'src/data/city-dc.js', 'src/data/city-la.js',
    'src/data/city-sandiego.js', 'src/data/city-denver.js', 'src/data/city-portland.js',
    'src/data/city-minneapolis.js', 'src/data/universal.js',
-   'src/preferences.js', 'src/intake.js', 'src/match.js', 'src/art.js', 'src/app.js',
+   'src/preferences.js', 'src/intake.js', 'src/match.js', 'src/triage.js', 'src/art.js', 'src/app.js',
    'src/social.js', 'src/circles.js', 'src/vetting.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
     ok(html.indexOf(f) !== -1, 'index.html loads ' + f);
     ok(fs.existsSync(path.join(root, f)), f + ' exists on disk');
@@ -1480,7 +1481,7 @@ group('the pass over the whole thing: using it', function () {
 
   // 24. An empty screen that only says it is empty leaves you to find the
   //     way out yourself.
-  ok(/Three questions, then a place to start\.[\s\S]{0,200}\['Start'\]/.test(app), 'the empty Up next carries the door');
+  ok(/Four questions, then a place to start\.[\s\S]{0,200}\['Start'\]/.test(app), 'the empty Up next carries the door');
   ok(css.indexOf('.empty .actions') !== -1, 'and the row is styled');
 
   // 25. Under the breakpoint the detail pane is a whole screen; Escape is
@@ -3472,8 +3473,9 @@ group('one outing: three questions, one place, who comes with you (2026-12-15)',
   var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   var I = FYC.intake;
 
-  // 1. The start is three questions, always the same three, in order.
-  eq(I.QUICK.join(','), 'city,pull,when', 'where, what, when');
+  // 1. The start is four questions, always the same four, in order: the
+  //    three-question start became four with the newcomer triage.
+  eq(I.QUICK.join(','), 'city,arrived,who,pull', 'where, how long, which newcomer, what you miss');
   var s = I.blankState(), seen = [];
   for (var n = 0, q; (q = I.quickNext(s)) && n < 5; n++) {
     seen.push(q.id);
@@ -3481,8 +3483,8 @@ group('one outing: three questions, one place, who comes with you (2026-12-15)',
     var v = q.kind === 'text' ? 'Portland' : q.kind === 'many' ? [o[o.length - 2].id, o[o.length - 1].id] : o[o.length - 1].id;
     I.answer(s, q, v);
   }
-  eq(seen.join(','), 'city,pull,when', 'asked in that order, and then nothing');
-  ok(I.quickNext(s) === null, 'three answers is the whole start');
+  eq(seen.join(','), 'city,arrived,who,pull', 'asked in that order, and then nothing');
+  ok(I.quickNext(s) === null, 'four answers is the whole start');
   var p = I.toProfile(s);
   ok(p.location === 'Portland' && p.interests.length > 0, 'and they are enough for a profile (' + p.interests.length + ' interests)');
   var m = FYC.match(p);
@@ -3550,6 +3552,90 @@ group('one outing: three questions, one place, who comes with you (2026-12-15)',
   ok(/\.list > \* \+ \*::before \{[^}]*left: 58px/.test(bare), 'hairlines start where the text does');
   ok(/\.cell-fold\[open\] > summary \.chev \{[^}]*rotate\(90deg\)/.test(bare), 'a row opens like a disclosure');
   ok(!/#3d5a80|#9fb6d6/.test(bare), 'and the blue is gone');
+});
+
+group('a first triage: newcomers, one step, the first week, a local (2026-12-15)', function () {
+  var fs = require('fs');
+  var read = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var app = read('src/app.js'), buddies = read('src/buddies.js'), css = read('assets/styles.css');
+  var I = FYC.intake, T = FYC.triage;
+  var run = function (answers) {
+    var s = I.blankState();
+    I.QUICK.forEach(function (id) { if (answers[id] !== undefined) I.answer(s, I.byId(id), answers[id]); });
+    return I.toProfile(s);
+  };
+
+  // 1. The start asks how long and which newcomer, and remembers both.
+  var p = run({ city: 'Portland', arrived: 'month', who: ['alone', 'abroad'], pull: ['move', 'think'] });
+  eq(p.newcomer.arrived, 'month', 'how long is kept on the profile');
+  eq(p.newcomer.who.join(','), 'alone,abroad', 'and which newcomer');
+  ok(p.interests.indexOf('language') !== -1, 'from abroad brings language exchanges in');
+  eq(p.commitment, 'one-off', 'a first month leans to one visit');
+  ok(p.interests.indexOf('newcomer') === -1 && p.interests.indexOf('social') === -1,
+     'but a move adds no interests of its own: what you miss still leads');
+  var settled = run({ city: 'Portland', arrived: 'settled', who: [], pull: ['move'] });
+  eq(T.early(settled), false, 'six months in is not new');
+  eq(T.early(p), true, 'a month is');
+  ok(I.byId('belong-new').when(I.blankState()) === true, 'the old "how new" question still runs for whoever skipped the start');
+  var asked = I.blankState(); I.answer(asked, I.byId('arrived'), 'months');
+  ok(I.byId('belong-new').when(asked) === false, 'and not again for whoever answered it');
+  eq(I.byId('pull').prompt, 'What do you miss doing, or want to start?', 'the tiles ask what you miss');
+
+  // 2. A bounded pull towards easy, newcomer-friendly places.
+  var X = FYC._internals;
+  var org = { id: 'x', interests: ['newcomer', 'books'], solo: 5, gentleness: 5, cost: 0, commitment: 'one-off' };
+  eq(X.newcomerFit(org, p.newcomer), 1, 'a place for newcomers that is easy alone fits a first month fully');
+  eq(X.newcomerFit(org, settled.newcomer), 0, 'and is no bonus to someone settled');
+  eq(X.newcomerFit(org, null), 0, 'or to anyone who did not say');
+  var hard = { id: 'y', interests: ['books'], solo: 2, gentleness: 2, cost: 2, commitment: 'seasonal' };
+  eq(X.newcomerFit(hard, p.newcomer), 0, 'a full-on place gets nothing');
+  var a = X.scoreOrg(org, p).score - X.scoreOrg(org, Object.assign({}, p, { newcomer: null })).score;
+  ok(a > 0 && a <= 0.08 + 1e-9, 'the bonus is at most 0.08 of a score (' + a.toFixed(3) + ')');
+
+  // 3. Why this first, in their terms, and only what is true of the place.
+  var why = T.why(p, org);
+  ok(/^For your first weeks: free, a one-off and easy to walk into alone\./.test(why), 'it leads with where they are (' + why + ')');
+  ok(/Most people there are new to the city too\.|It is for meeting people/.test(why), 'and says who it suits');
+  ok(!/free/.test(T.why(p, hard) || ''), 'never calls a paid place free');
+  eq(T.why(settled, org), null, 'nothing to say to someone settled who knows people');
+  ok(/^Since you do not know anyone yet/.test(T.why({ newcomer: { arrived: 'settled', who: ['alone'] } }, org)),
+     'but knowing nobody is a reason on its own');
+  ok(/Kids are welcome/.test(T.why({ newcomer: { arrived: 'month', who: ['family'] } },
+     { interests: ['parents'], cost: 0 })), 'with kids, says kids are welcome where they are');
+  ok(/el\('p', \{ class: 'hero-why', text: why \}\)/.test(app), 'the line sits on the card');
+  ok(/!saved \|\| !saved\.done\.some\(Boolean\)/.test(app), 'and goes once a step is ticked');
+
+  // 4. The first week: official pages only, and only for the new.
+  var fw = T.firstWeek(p);
+  ok(fw && fw.length === 7, 'five basics and two from abroad (' + (fw && fw.length) + ')');
+  ok(fw.every(function (x) { return /^https:\/\/([a-z0-9-]+\.)*(gov|usps\.com)\//.test(x.url); }),
+     'every link a government page');
+  eq(T.firstWeek(settled), null, 'nothing for someone settled');
+  eq(T.firstWeek(Object.assign({}, p, { location: 'Lisbon' })), null, 'nor for a city outside the US list');
+  ok(T.firstWeek({ location: 'Boston', newcomer: { arrived: 'notyet', who: ['family'] } })
+     .some(function (x) { return x.id === 'schools'; }), 'with kids, the school finder');
+  ok(/fyc\.firstweek\.v1/.test(app) && /st\.hidden = true/.test(app), 'ticks and Hide stay in this browser');
+  ok(!/first-week[\s\S]{0,400}\d+ of \d+/.test(app), 'and nothing counts them');
+  ok(/\.fw-row input \{/.test(css), 'drawn as a grouped list of ticks');
+
+  // 5. A local who knows the city, as a fourth way in the sheet.
+  ok(/id: 'local', label: function \(\) \{ return 'A local who knows the city'; \}/.test(buddies), 'the fourth way');
+  ok(/function firstWay\(item\)/.test(buddies) && /fresh && localFree\(item\.cityName\) === true \? 'local' : 'match'/.test(buddies),
+     'chosen first for a newcomer when someone is free');
+  ok(/\/api\/buddies\/local\?city=/.test(buddies), 'asked as a yes or a no');
+  ok(/Nobody is free to welcome someone in/.test(buddies), 'and says so when nobody is');
+  ok(/b\.them \? 'Asked ' \+ b\.them\.display : 'Asked a local'/.test(buddies), 'not named before they say yes');
+  ok(/function welcomeCard\(\)/.test(buddies) && /Nobody can check that, so it rests on your word\./.test(buddies),
+     'offered on You, honest about what is checked');
+  ok(/\.way-home \{/.test(css), 'with its own tile');
+  ok(/var none = !needs\.length && way === 'local'/.test(buddies), 'what you have to do is said before that nobody is free');
+  ok(/B\.localFree\[localKey\(item\.cityName\)\] = false;/.test(buddies) &&
+     /if \(way === 'local'\) delete B\.localFree\[localKey\(item\.cityName\)\];/.test(buddies),
+     'and the yes-or-no is asked again once it may have changed');
+  ok(/!w\.findable && st\.needs\.welcome\.length/.test(buddies), 'a welcomer whose checks lapsed is told so');
+  ok(/var city = w\.city !== undefined \? w\.city/.test(buddies) &&
+     /window\.FYC_BUDDIES\.enable\(S\);\n            saved\.hidden = false;/.test(read('src/social.js')),
+     'and the card follows a saved city');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

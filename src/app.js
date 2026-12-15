@@ -50,7 +50,7 @@
   // ---------- storage ----------
   var KEY = {
     plan: 'fyc.plan.v1', profile: 'fyc.profile.v1', feedback: 'fyc.feedback.v1',
-    intake: 'fyc.intake.v1', tab: 'fyc.tab.v1'
+    intake: 'fyc.intake.v1', tab: 'fyc.tab.v1', firstweek: 'fyc.firstweek.v1'
   };
   function load(key, fallback) {
     try {
@@ -136,7 +136,7 @@
       // run you are on. Twenty is the most it will ever ask, so say that.
       box.appendChild(el('div', { class: 'intake-guide' }, [
         art().guide('wave'),
-        el('p', { text: quick() ? 'Three quick questions, then one good place to start.'
+        el('p', { text: quick() ? 'Four quick questions, then a first step.'
           : 'Up to twenty short questions. Skip any after this one.' })
       ]));
     }
@@ -852,8 +852,8 @@
           // Asking to change an answer is asking to be in the form, so the
           // escape that put these results on screen is spent.
           session.early = false;
-          // From the three-question start every question has been asked, so
-          // the form would end at once: begin the three again, each holding
+          // From the four-question start every question has been asked, so
+          // the form would end at once: begin the four again, each holding
           // what was said, as Back does.
           if (quick()) {
             var said = session.answers;
@@ -1171,12 +1171,17 @@
     var fill = quiet ? 'btn ghost' : 'btn';
     var meta = saved ? saved.cityName
       : [org.area || org.cityName, COST_LABEL[org.cost] || '', COMMIT_LABEL[org.commitment] || ''].filter(Boolean).join(' · ');
+    // Why this first, for someone new to the city (triage.js). Only before
+    // anything is ticked: once they have begun, it has done its job.
+    var why = FYC.triage && (!saved || !saved.done.some(Boolean))
+      ? FYC.triage.why(load(KEY.profile, null), org || liveOrg(saved.id)) : null;
     return el('article', { class: 'card hero', tabindex: '-1' }, [
       heroArt(item),
       el('div', { class: 'hero-body' }, [
         when ? el('p', { class: 'hero-eyebrow', text: when }) : null,
         el('h3', { text: step.replace(/[.\s]+$/, '') }),
         el('p', { class: 'hero-meta' }, [el('b', { text: item.name }), meta ? ' · ' + meta : '']),
+        why ? el('p', { class: 'hero-why', text: why }) : null,
         el('div', { class: 'hero-actions' }, [
           withBuddy ? el('button', { class: fill, type: 'button', onclick: function () {
             if (!saved) addToPlan(org);
@@ -1238,14 +1243,14 @@
       } else if (!plan.length) {
         host.appendChild(el('div', { class: 'empty' }, [
           sceneFor('saved'),
-          el('h2', { text: 'Three questions, then a place to start.' }),
+          el('h2', { text: 'Four questions, then a place to start.' }),
           el('div', { class: 'actions' }, [
             el('button', { class: quiet ? 'btn ghost' : 'btn', type: 'button', onclick: function () { showTab('find'); } }, ['Start'])
           ])
         ]));
       }
     }
-    if (!plan.length) return;
+    if (!plan.length) { firstWeek(host); return; }
 
     host.appendChild(el('h3', { class: 'list-head', text: 'Saved' }));
     var list = el('div', { class: 'list saved-list' });
@@ -1294,6 +1299,47 @@
         ])
       ]));
     });
+    firstWeek(host);
+  }
+
+  /**
+   * The practical basics of a move, under the step and the saved places:
+   * people first, setup light. Only for someone in their first months in a
+   * city the app knows (triage.js decides), each line a government page.
+   * Ticks stay in this browser; there is no count of them, and the whole
+   * list can be put away.
+   */
+  function firstWeek(host) {
+    var items = FYC.triage ? FYC.triage.firstWeek(load(KEY.profile, null)) : null;
+    var st = load(KEY.firstweek, { hidden: false, done: {} });
+    if (!items || st.hidden) return;
+    host.appendChild(el('div', { class: 'list-head-row' }, [
+      el('h3', { class: 'list-head', text: 'Your first week' }),
+      el('button', { class: 'linkish', type: 'button', onclick: function () {
+        st.hidden = true;
+        save(KEY.firstweek, st);
+        renderPlan();
+      } }, ['Hide'])
+    ]));
+    host.appendChild(el('ul', { class: 'list first-week' }, items.map(function (it) {
+      var id = 'fw-' + it.id;
+      var cb = el('input', { type: 'checkbox', id: id });
+      cb.checked = !!st.done[it.id];
+      cb.addEventListener('change', function () {
+        if (cb.checked) st.done[it.id] = true; else delete st.done[it.id];
+        save(KEY.firstweek, st);
+        row.classList.toggle('done', cb.checked);
+      });
+      var row = el('li', { class: 'cell fw-row' + (cb.checked ? ' done' : '') }, [
+        cb,
+        el('span', { class: 'cell-text' }, [
+          el('a', { href: it.url, target: '_blank', rel: 'noopener noreferrer', text: it.label }),
+          el('small', { text: it.sub })
+        ])
+      ]);
+      cb.setAttribute('aria-label', it.label);
+      return row;
+    })));
   }
 
   // ---------- the You tab: what has been learned, and the controls for it ----
@@ -1369,7 +1415,12 @@
     // Where your buddy checks stand. Drawn by buddies.js, and only with an
     // account on a server that has them.
     var checks = buddies() && buddies().checks ? buddies().checks() : null;
-    if (checks) host.insertBefore(checks, host.children[2] || null);
+    if (checks) {
+      host.insertBefore(checks, host.children[2] || null);
+      // Offering to welcome a newcomer sits under the checks it rests on.
+      var welcome = buddies().welcome ? buddies().welcome() : null;
+      if (welcome) host.insertBefore(welcome, checks.nextSibling);
+    }
     else if (buddies() && buddies().checks && buddies().refresh) {
       // Not loaded yet: draw them in once they are, unless someone has
       // started typing into the profile meanwhile.
@@ -1381,7 +1432,7 @@
       });
     }
 
-    // The start asks three questions; the other seventeen live here, for
+    // The start asks four questions; the rest live here, for
     // whoever wants sharper suggestions (One outing, 2026-12-15).
     if (session && session.city) {
       var more = !I.done(session);
@@ -1849,7 +1900,8 @@
       live: liveOrg,
       heroArt: heroArt,
       paintCount: paintPlanCount,
-      showTab: showTab
+      showTab: showTab,
+      profile: function () { return load(KEY.profile, null); }
     };
 
     document.addEventListener('keydown', intakeKeys);
