@@ -20,6 +20,7 @@
     wanted: false,       // the person asked to do the checks
     items: null,         // the twenty statements, from the server
     answers: [],         // what has been picked so far, kept across redraws
+    part: 0,             // which five of the twenty are showing
     redoBigFive: false,
     msg: null,           // [kind, text] after coming back from LinkedIn
     cam: null,           // { node, video, stream, pose, shot, err }
@@ -176,6 +177,18 @@
   }
 
   function paintAgain() { if (V.onChange) V.onChange(null); }
+  // Next and Back redraw the whole of Home, which drops focus to <body> and
+  // leaves the page scrolled to where the old button was. Land on "Part N of
+  // 4" instead, which is also what a screen reader then says.
+  function toPart() {
+    paintAgain();
+    setTimeout(function () {
+      var head = document.getElementById('vet-part-head');
+      if (!head) return;
+      head.focus({ preventScroll: true });
+      head.scrollIntoView({ block: 'center' });
+    }, 0);
+  }
 
   // ---------- the steps ----------
   function mark(done, n) {
@@ -278,8 +291,25 @@
       if (V.itemsErr) kids.push(el('p', { class: 'err', text: V.itemsErr }));
       return step(false, n, 'Twenty personality questions', kids);
     }
+    // Twenty on one screen read as a test with no end (the complaint people
+    // make most about long matching questionnaires), so they come five at a
+    // time: four short parts, a marker for where you are, and Back. What you
+    // have picked is kept while this window is open, so leaving between
+    // parts loses nothing.
+    var PER = 5;
+    var parts = Math.ceil(V.items.length / PER);
+    V.part = Math.min(V.part, parts - 1);
+    var from = V.part * PER, to = Math.min(V.items.length, from + PER);
+    var marks = el('div', { class: 'vet-parts', 'aria-hidden': 'true' });
+    for (var p = 0; p < parts; p++) {
+      marks.appendChild(el('i', { class: p < V.part ? 'done' : p === V.part ? 'now' : '' }));
+    }
+    kids.push(el('div', { class: 'vet-part-head', id: 'vet-part-head', tabindex: '-1' }, [
+      marks, el('span', { text: 'Part ' + (V.part + 1) + ' of ' + parts })
+    ]));
     var list = el('ul', { class: 'vet-items' });
     V.items.forEach(function (text, i) {
+      if (i < from || i >= to) return;
       var name = 'bf-' + i;
       list.appendChild(el('li', {}, [
         el('fieldset', { class: 'vet-item' }, [
@@ -296,14 +326,28 @@
     });
     kids.push(list);
     kids.push(err);
-    kids.push(el('div', { class: 'actions' }, [el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
-      var missing = [];
-      for (var i = 0; i < V.items.length; i++) if (!V.answers[i]) missing.push(i + 1);
-      if (missing.length) throw new Error('Still to answer: ' + missing.join(', ') + '.');
-      var st2 = await api('POST', '/api/vetting/bigfive', { answers: V.answers.slice(0, V.items.length) });
-      V.answers = [];
-      changed(st2);
-    }) }, ['Save my answers'])]));
+    function unanswered(a, b) {
+      var out = [];
+      for (var i = a; i < b; i++) if (!V.answers[i]) out.push(i + 1);
+      return out;
+    }
+    var last = V.part === parts - 1;
+    kids.push(el('div', { class: 'actions' }, [
+      V.part > 0 ? el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+        V.part--; toPart();
+      } }, ['Back']) : null,
+      el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+        var missing = unanswered(from, to);
+        if (missing.length) throw new Error('Still to answer: ' + missing.join(', ') + '.');
+        if (!last) { V.part++; toPart(); return; }
+        missing = unanswered(0, V.items.length);
+        if (missing.length) throw new Error('Still to answer: ' + missing.join(', ') + '.');
+        var st2 = await api('POST', '/api/vetting/bigfive', { answers: V.answers.slice(0, V.items.length) });
+        V.answers = [];
+        V.part = 0;
+        changed(st2);
+      }) }, [last ? 'Save my answers' : 'Next'])
+    ]));
     return step(false, n, 'Twenty personality questions', kids);
   }
 
@@ -361,6 +405,6 @@
     want: want,
     wanted: function () { return V.wanted || !!(V.cam && (V.cam.stream || V.cam.shot)); },
     busy: function () { return !!(V.cam && (V.cam.stream || V.cam.shot)); },
-    reset: function () { dropCamera(); V.wanted = false; V.msg = null; V.answers = []; V.items = null; }
+    reset: function () { dropCamera(); V.wanted = false; V.msg = null; V.answers = []; V.items = null; V.part = 0; }
   };
 })();

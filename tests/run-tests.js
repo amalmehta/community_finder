@@ -633,8 +633,10 @@ group('circles: the chat-first wiring', function () {
   var appjs = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
 
   ok(html.indexOf('id="view-circles"') !== -1, 'the circles view is in the page');
-  ok(html.indexOf('id="tab-circles"') !== -1, 'with a tab to reach it');
-  ok(html.indexOf('id="circles-count"') !== -1, 'and an unread badge on that tab');
+  // Field notes (2026-12-15): circles are reached through People, and what
+  // is waiting there is a dot, not a number.
+  ok(html.indexOf('id="tab-people"') !== -1, 'with a tab to reach it');
+  ok(html.indexOf('id="people-dot"') !== -1, 'and a quiet dot on that tab');
 
   ok(FYC.PROMPTS.length >= 10, 'there are enough icebreakers to keep a circle going');
   FYC.PROMPTS.forEach(function (t) {
@@ -657,9 +659,9 @@ group('circles: the chat-first wiring', function () {
   ok(social.indexOf("window.FYC_CIRCLES.render()") !== -1, 'social.js routes the circles tab');
   // Circles used to be hidden until you had an account, which meant the only
   // mention of circles was behind a sign-up asking you to join one.
-  ok(/var t = document\.getElementById\('tab-messages'\);\s*\n\s*if \(t\) t\.hidden = !S\.user;/.test(social),
-     'the inbox tab waits for an account');
-  ok(!/\['circles', 'messages'\]/.test(social), 'and circles no longer waits with it');
+  ok(/function segBar\(active, action\) \{\n\s*if \(!S\.user\) return null;/.test(social),
+     'Chats and Everyone wait for an account');
+  ok(!/\['circles', 'messages'\]/.test(social), 'and circles no longer waits with them');
   ok(/tab\.hidden = false;/.test(circles), 'the circles tab shows for anyone with a server to talk to');
   ok(appjs.indexOf('FYC_CIRCLES.resultsStrip') !== -1,
      'the finder offers circles alongside the places to go alone');
@@ -970,10 +972,13 @@ group('the shell: one frame, and nothing explaining itself', function () {
   ok(html.indexOf('real groups, real first steps') === -1, 'the tagline is gone');
   ok(html.indexOf('>Community Finder<') !== -1, 'the name is set as a name, not a path');
 
-  // 2. Five tabs, each with an icon, and the two that were not sections are out.
-  ok((html.match(/role="tab"/g) || []).length === 5, 'five tabs');
-  ok((html.match(/class="ti"/g) || []).length === 5, 'each one carries an icon');
-  ok(html.indexOf('id="tab-people"') === -1, 'People is no longer a tab of its own');
+  // 2. Four sections (Field notes, 2026-12-15), each with an icon: Home,
+  //    Find, People, You. Circles and the inbox are views behind People.
+  ok((html.match(/role="tab"/g) || []).length === 4, 'four tabs');
+  ok((html.match(/class="ti"/g) || []).length === 4, 'each one carries an icon');
+  ok(html.indexOf('id="tab-messages"') === -1 && html.indexOf('id="tab-circles"') === -1,
+     'Circles and Inbox are no longer tabs of their own');
+  ok(/class="count"/.test(html) === false, 'and no tab carries a number');
   ok(html.indexOf('id="tab-signout"') === -1, 'and signing out is not a section');
   ok(social.indexOf("} }, ['Sign out'])") !== -1, 'sign out lives on the You tab');
 
@@ -988,9 +993,12 @@ group('the shell: one frame, and nothing explaining itself', function () {
      'the app bar drops its blur there, or the bar is not fixed to the viewport');
   ok(css.indexOf('env(safe-area-inset-bottom)') !== -1, 'and it clears the home indicator');
 
-  // 4. People and Chats are two halves of one tab.
-  ok(social.indexOf('function segBar(') !== -1, 'the inbox has a segmented control');
-  ok(social.indexOf("var inboxSeg = 'chats'") !== -1, 'which half is showing is remembered');
+  // 4. Circles, Chats and Everyone are three views of one tab.
+  ok(social.indexOf('function segBar(') !== -1, 'People has a segmented control');
+  ok(social.indexOf("var peopleSeg = 'circles'") !== -1, 'which view is showing is remembered');
+  ok(/\['circles', 'Circles'\], \['chats', 'Chats'\], \['people', 'Everyone'\]/.test(social),
+     'and it names all three');
+  ok(circles.indexOf("window.FYC_PEOPLE_BAR('circles', startBtn)") !== -1, 'the circles list wears it too');
   ok(css.indexOf('.seg-btn') !== -1, 'and it is styled as one control');
 
   // 5. A circle is three panes, opening on the conversation.
@@ -1103,8 +1111,10 @@ group('browse: the list, the pane, and the facts that stopped being chips', func
      'two columns above the breakpoint');
   ok(/\.browse-list, \.browse-detail \{[^}]*overflow-y: auto/.test(css),
      'each scrolling on its own');
-  ok(/height: calc\(100dvh - 56px - var\(--s6\) - var\(--s7\)\)/.test(css),
+  ok(/height: calc\(100dvh - var\(--bar\) - var\(--s6\) - var\(--s7\)\)/.test(css),
      'and together filling the frame under the bar');
+  ok(/--bar: 56px;/.test(css) && /@media \(min-width: 900px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}/.test(css),
+     'which is no bar at all once the sections move to the sidebar');
 
   // 2. Below the breakpoint there is room for one, so choosing is navigating.
   ok(/\.browse\.on-detail \.browse-list \{ display: none; \}/.test(css),
@@ -1953,8 +1963,8 @@ group('one copy of each helper, and a back button', function () {
      'the one city field left in the account screens says what it is');
   // A bare number inside a button that says 'Saved' was announced as
   // 'Saved 3', a count of nothing stated.
-  ok(/'Saved, ' \+ n/.test(app) && /setAttribute\('aria-label', said\)/.test(app),
-     'the saved count says what it counts');
+  ok(/'Home, ' \+ n/.test(app) && /setAttribute\('aria-label', said\)/.test(app),
+     'the saved count says what it counts, in words only');
 
   // --- 10. the new file is part of the app --------------------------------
   ok(html.indexOf('src="src/dom.js"') !== -1, 'the page loads dom.js');
@@ -2023,8 +2033,10 @@ group('the quiet pass: polling, announcements and an icon iOS will take', functi
   ok((circles.match(/guard\(/g) || []).length >= 4, 'and so does circles.js');
 
   // 3. Same fault as the Saved badge, left in two places when that was fixed.
-  ok(/aria-label', 'Circles, ' \+ n \+ ' waiting'/.test(circles), 'the circles badge says what it counts');
-  ok(/aria-label', 'Inbox, ' \+ n \+ ' waiting'/.test(social), 'and the inbox badge');
+  // Field notes: the two are one dot on People now, said in words by flag().
+  ok(/D\.flag\('people-dot', 'circles', r\.circles \+ r\.pending\)/.test(circles), 'circles light the People dot');
+  ok(/D\.flag\('people-dot', 'msgs', n\)/.test(social), 'and so does the inbox');
+  ok(/'People, ' \+ bits\.join\(' and '\) \+ ' waiting'/.test(dom), 'which says what is waiting');
 
   // 4. Swapping a panel for a spinner said nothing.
   eq((social.match(/class: 'card loading', role: 'status'/g) || []).length, 1, 'a loading panel announces itself');
@@ -2035,12 +2047,12 @@ group('the quiet pass: polling, announcements and an icon iOS will take', functi
   //    saying app.js remembered the last tab could not be true for either.
   ok(app.indexOf('function noteTab(which)') !== -1, 'what a tab change owes is written once');
   ok(app.indexOf('window.FYC_NAV = { noteTab: noteTab }') !== -1, 'and reachable from the file that owns the extra tabs');
-  ok(/FYC_NAV\.noteTab\(inbox \? 'messages' : which\)/.test(social), 'which calls it');
+  ok(/FYC_NAV\.noteTab\(which\)/.test(social), 'which calls it');
   ok(/function showTab\(which\) \{[\s\S]{0,220}noteTab\(which\);/.test(app), 'and showTab goes through the same path');
 
   // 6 + 7. Robustness around those two badges.
-  ok(/var badge = document\.getElementById\('msg-count'\);\n[\s\S]{0,200}if \(!badge\) return;/.test(social),
-     'the msg-count lookup is guarded, as the circles one already was');
+  ok(/var dot = document\.getElementById\(id\);\n\s*if \(!dot\) return false;/.test(dom),
+     'a missing dot is no reason to throw');
 
   // 8. Declarations that have never had any effect: same selector, same
   //    property, overridden further down the file. Checked by diffing the
@@ -2995,11 +3007,9 @@ group('the front door: no wall, and three fields behind it', function () {
      'and it says the finder needs none of it');
 
   // The inbox has nothing in it without an account, so it still waits.
-  ok(/var t = document\.getElementById\('tab-messages'\);\s*\n\s*if \(t\) t\.hidden = !S\.user;/.test(social),
-     'the inbox tab waits for one');
-  ok(/id="tab-messages"[^>]*hidden/.test(html), 'and starts hidden in the markup');
-  ok(/id="tab-circles"[^>]*hidden/.test(html),
-     'as does circles, until there is a server to talk to');
+  ok(/if \(!S\.user\) return null;/.test(social), 'Chats and Everyone wait for one');
+  ok(/id="tab-people"[^>]*hidden/.test(html),
+     'and People starts hidden, until there is a server to talk to');
 
   // Signing out leaves the app standing, so whatever is on screen has to be
   // repainted — it used to be covered by the gate instead.
@@ -3037,11 +3047,25 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // 22px heading read lighter than the 14px bold sans in the list below it —
   // the hierarchy was upside down at identical full-strength ink, so no
   // colour could fix it.
-  eq((bare.match(/var\(--serif\)/g) || []).length, 0, 'nothing asks for the serif');
-  ok(bare.indexOf('--serif:') === -1, 'and the token is gone rather than left dangling');
-  // Rounded where the system has it, the plain sans where it does not: still
-  // one family, nothing downloaded (friendly pass, 2026-11-19).
-  ok(/--font: ui-rounded, "SF Pro Rounded", ui-sans-serif/.test(bare), 'one family is declared');
+  //
+  // Field notes (2026-12-15) brought a serif back, on that lesson's terms:
+  // only for the title of a screen and the question, set large at a medium
+  // weight, and for the words people wrote themselves. Never for a label, a
+  // button, a list name or anything small. So what is pinned is where it
+  // may go, not that it is absent.
+  ok(/--serif: "New York", ui-serif/.test(bare), 'the serif is a system face, nothing downloaded');
+  ok(/--font: ui-sans-serif, system-ui/.test(bare), 'and the sans is the plain system one');
+  var serifRules = [];
+  bare.replace(/([^{}]+)\{([^}]*var\(--serif\)[^}]*)\}/g, function (m, sel) {
+    serifRules.push(sel.trim().replace(/\s+/g, ' '));
+  });
+  var allowed = /^(\.intro-head h2|\.screen-head h2|\.quoted|\.q-prompt|\.gate-title|\.home-head h2|\.buddy-side \.plan|\.card\.pact \.buddy-note)$/;
+  ok(serifRules.length >= 6, 'it is used (' + serifRules.length + ' rules)');
+  serifRules.forEach(function (sel) {
+    ok(allowed.test(sel), 'only on a title or on what someone wrote: ' + sel);
+  });
+  ok(!/\.(btn|tab|row-name|pill|choice|field)[^{]*\{[^}]*var\(--serif\)/.test(bare),
+     'and never on a control or a list name');
   ok(/\.browse-bar h2 \{[^}]*font-weight: 700/.test(bare),
      'the city out-weighs the listing names under it');
   ok(/\.row-name \{[^}]*font-weight: 600/.test(bare), 'which are 600');
@@ -3052,13 +3076,20 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // cold. There is one per screen, so it is still the only accent fill there.
   ok(/\.btn \{[^}]*background: var\(--accent\)/.test(bare), 'the filled button is the accent');
   ok(/\.btn \{[^}]*border-radius: var\(--radius-pill\)/.test(bare), 'and a pill');
-  ok(/\.progress i \{[^}]*background: var\(--accent\)/.test(bare), 'progress is the accent');
-  ok(/\.row\[aria-current="true"\]::before \{[^}]*background: var\(--accent\)/.test(bare),
+  // Field notes (2026-12-15) split the accent's two jobs: terracotta is "do
+  // this" (the one filled button), and a muted blue, --mark, is "you are
+  // here". Progress and the open listing are where you are.
+  ok(/\.progress i \{[^}]*background: var\(--mark\)/.test(bare), 'progress is the mark');
+  ok(/\.row\[aria-current="true"\]::before \{[^}]*background: var\(--mark\)/.test(bare),
      'so is the open listing');
+  ok(/\.tab\[aria-selected="true"\] \{[^}]*var\(--mark-soft\)/.test(bare), 'and the section you are in');
+  ok(/:focus-visible \{[^}]*var\(--focus\)/.test(bare) && /--focus: #3d5a80/.test(bare), 'and the focus ring');
+  ok(!/\.(progress i|tab\[aria-selected="true"\]) \{[^}]*var\(--accent\)/.test(bare),
+     'none of which borrows the button colour');
   ok(!/\.row\[aria-current="true"\] \{[^}]*moss/.test(bare), 'which is no longer tinted green');
   ok(/\.notice \{[^}]*background: var\(--bg-sunk\)/.test(bare), 'a notice is not an achievement');
   ok(/\.step-box \{[^}]*background: var\(--bg-sunk\)/.test(bare), 'nor is the step you have yet to take');
-  ok(/\.ladder li\.now::before \{[^}]*var\(--accent\)/.test(bare), 'nor the rung you are on');
+  ok(/\.ladder li\.now::before \{[^}]*var\(--mark\)/.test(bare), 'nor the rung you are on, which is the mark');
   // Moss is still there, doing its one job.
   ok(/\.ready-list li\.done \.tick \{[^}]*var\(--moss\)/.test(bare), 'a met condition is still moss');
   ok(/\.plan-item\.done \{[^}]*var\(--moss\)/.test(bare), 'and so is a finished plan');
@@ -3209,7 +3240,8 @@ group('accountability buddies (2026-12-13)', function () {
      'buddies.js loads after circles.js');
   ok(sw.indexOf("'src/buddies.js'") !== -1, 'and is in the offline copy');
   ok(/buddies\(\) \? buddies\(\)\.slot\(item\) : null/.test(app), 'each saved card asks for its buddy slot');
-  ok(/if \(buddies\(\)\) buddies\(\)\.head\(host\)/.test(app), 'and the list for anything waiting on you');
+  ok(/if \(buddies\(\)\) \{ buddies\(\)\.head\(host\); if \(buddies\(\)\.hero\) buddies\(\)\.hero\(host\); \}/.test(app),
+     'and Home for anything waiting on you, then each pact as a card');
   ok(/if \(!B\.on\) return null;/.test(buddies), 'with no server, a card has no buddy slot at all');
   ok(/window\.FYC_BUDDIES\.enable\(S\)/.test(social), 'social.js turns it on with the account tabs');
 
@@ -3226,7 +3258,7 @@ group('accountability buddies (2026-12-13)', function () {
   ok(!/streak|in a row|points|score/i.test(buddies.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '')),
      'no streaks, points or scores in anything it says');
   ok(/class="dot" id="buddy-dot"/.test(html) && /\.tab \.dot \{/.test(css),
-     'what waits on you is a dot on Saved, not a second number');
+     'what waits on you is a dot on Home, not a number');
 
   // The rules the UI describes are the server's.
   ok(/maxLive: 3/.test(server) && /inviteDays: 7/.test(server) && /maxAheadDays: 90/.test(server),
@@ -3286,6 +3318,145 @@ group('vetting a buddy (2026-12-14)', function () {
   ok(/requestMediaCapturePermissionFor/.test(mac), 'and grants it to its own pages only');
   ok(/linkedin\.com/.test(mac), 'and lets LinkedIn’s sign-in open inside the window');
   ok(/\.vet-video \{ transform: scaleX\(-1\); \}/.test(css), 'the camera preview is mirrored, like a mirror');
+});
+
+
+var codeOf = function (src) { return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''); };
+group('field notes: a Home, four sections, a quieter look (2026-12-15)', function () {
+  var fs = require('fs');
+  var vm = require('vm');
+  var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  var css = fs.readFileSync(path.join(root, 'assets/styles.css'), 'utf8');
+  var bare = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  var app = fs.readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  var social = fs.readFileSync(path.join(root, 'src/social.js'), 'utf8');
+  var buddies = fs.readFileSync(path.join(root, 'src/buddies.js'), 'utf8');
+  var vetting = fs.readFileSync(path.join(root, 'src/vetting.js'), 'utf8');
+  var dom = fs.readFileSync(path.join(root, 'src/dom.js'), 'utf8');
+
+  // 1. Four sections, Home first. Home is what was Saved: same panel, same
+  //    ?tab=plan, so every installed shortcut and old link still lands.
+  var tabs = (html.match(/<button class="tab" id="tab-[a-z]+"/g) || []).map(function (t) { return t.slice(28, -1); });
+  eq(tabs.join(','), 'plan,find,people,you', 'Home, Find, People, You, in that order');
+  ok(/id="tab-plan"[\s\S]{0,400}<span>Home<\/span>/.test(html), 'the first is called Home');
+  ok(/plan: 'Home'/.test(app) && /messages: 'Chats'/.test(app), 'and the title bar says so');
+  ok(/function tabButton\(which\)/.test(app) && /PEOPLE_VIEWS\[which\] \? '#tab-people'/.test(app),
+     'Circles, Chats and Everyone all light the one People tab');
+  ok(/if \(which === 'people-tab'\) which = S\.user \? peopleSeg : 'circles';/.test(social),
+     'which reopens on whichever of them was open last');
+
+  // 2. A dot, never a number, and the dot is the blue of "here", not a red.
+  ok(!/id="(plan|msg|circles)-count"/.test(html), 'no tab carries a count');
+  ok(/\.tab \.dot \{[^}]*background: var\(--mark\)/.test(bare), 'the dot is the mark colour');
+  var sandbox = { window: {}, document: null };
+  var attrs = {};
+  var dot = {
+    hidden: true,
+    setAttribute: function (k, v) { attrs[k] = String(v); },
+    removeAttribute: function (k) { delete attrs[k]; },
+    getAttribute: function (k) { return k in attrs ? attrs[k] : null; },
+    get attributes() { return Object.keys(attrs).map(function (k) { return { name: k }; }); }
+  };
+  var tabAttrs = {};
+  var tab = {
+    setAttribute: function (k, v) { tabAttrs[k] = v; },
+    removeAttribute: function (k) { delete tabAttrs[k]; }
+  };
+  sandbox.document = {
+    addEventListener: function () {},
+    getElementById: function (id) { return id === 'people-dot' ? dot : id === 'tab-people' ? tab : null; }
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(dom, sandbox, { filename: 'dom.js' });
+  var D = sandbox.FYC_DOM;
+  D.flag('people-dot', 'circles', 2);
+  ok(dot.hidden === false, 'one source with something lights the dot');
+  D.flag('people-dot', 'msgs', 1);
+  eq(tabAttrs['aria-label'], 'People, 2 in your circles and 1 introduction waiting', 'and it is said in words');
+  D.flag('people-dot', 'circles', 0);
+  ok(dot.hidden === false, 'it stays on while the other source still has something');
+  D.flag('people-dot', 'msgs', 0);
+  ok(dot.hidden === true && !('aria-label' in tabAttrs), 'and goes, with its words, when neither has');
+  ok(D.flag('nowhere', 'x', 3) === false, 'a missing dot is not an error');
+
+  // 3. The frame: a sidebar where there is room, the bar between, the
+  //    bottom bar on a phone.
+  ok(/@media \(min-width: 900px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}\n\s*body \{ padding-left: var\(--side\); \}/.test(bare),
+     'a sidebar from 900px, and the page moves over for it');
+  ok(/\.appbar \{\n\s*position: fixed; top: 0; bottom: 0; left: 0; width: var\(--side\);/.test(bare), 'pinned down the left');
+  ok(/\.theme-btn \{ margin-top: auto;/.test(bare), 'with the theme control at its foot');
+
+  // 4. Two colours with two jobs: terracotta to do, blue to show where.
+  var light = bare.slice(bare.indexOf(':root {'), bare.indexOf(':root {', bare.indexOf(':root {') + 10));
+  ok(/--accent: #b5562f;/.test(light) && /--mark: #3d5a80;/.test(light), 'terracotta and a muted blue');
+  ok(/--d-mark: #9fb6d6;/.test(bare), 'and a lighter blue for the dark');
+  eq((bare.match(/--mark: var\(--d-mark\)/g) || []).length, 2, 'assigned both ways into dark mode');
+  ok(/--bg-side: #f5f1ea;/.test(light) && /--bg-side: var\(--d-bg-side\)/.test(bare), 'the sidebar is a shade under the page');
+
+  // 5. Home opens on one sentence about what is next, and a buddy outranks
+  //    a list.
+  ok(/function homeLead\(\)[\s\S]{0,200}buddies\(\)\.lead\(\)/.test(app), 'Home asks buddies first');
+  ok(/function nextUp\(\)/.test(app), 'then the first place with a step left');
+  ok(/class: 'home-head'/.test(app) && /class: 'eyebrow', text: homeEyebrow\(\)/.test(app),
+     'under a line of where and when');
+  ok(/class: 'saved-grid'/.test(app) && /function placePic\(item\)/.test(app), 'saved places are cards with a drawing');
+  ok(/Did you make it to ' \+ due\.mine\.orgName/.test(buddies), 'a day gone asks one question');
+  ok(/'By ' \+ longDay\(next\.mine\.due\) \+ ', you and ' \+ them \+ ' go to '/.test(buddies),
+     'a day coming names it, the person and the place');
+  ok(!/streak|in a row|days left|hurry|don.t miss/i.test(codeOf(app + buddies)), 'and none of it hurries anyone');
+
+  // 6. The pact is a card of its own, and says why these two.
+  ok(/function pactCard\(b\)/.test(buddies) && /function hero\(host\)/.test(buddies), 'each pact is a card on Home');
+  ok(/function whyLine\(b\)/.test(buddies), 'with a line on why these two');
+  ok(/how you both answered the personality questions/.test(buddies), 'which says the questions counted');
+  ok(!/scores|\.e\b.*\.a\b.*\.c\b/.test(codeOf(buddies)), 'and never what anyone answered');
+  ok(/class: talk \? 'btn sm' : 'btn ghost sm'/.test(buddies),
+     'before the day, Message is the one filled button; after it, I went is');
+  ok(/if \(!due && !B\.early\[b\.id\]\)/.test(buddies), '"been already" waits behind one quiet button');
+  ok(/class: 'buddy-line'/.test(buddies), 'and the place’s own card just points to its pact');
+
+  // 7. The twenty questions come five at a time.
+  ok(/var PER = 5;/.test(vetting) && /'Part ' \+ \(V\.part \+ 1\) \+ ' of ' \+ parts/.test(vetting),
+     'four parts of five, and it says which');
+  ok(/if \(!last\) \{ V\.part\+\+; toPart\(\); return; \}/.test(vetting), 'each part is checked before the next');
+  ok(/V\.part > 0 \? el\('button', \{ class: 'btn ghost sm'/.test(vetting), 'with a way back');
+  ok(/\.vet-parts i\.now \{ background: var\(--mark\); \}/.test(bare), 'and the part you are on is the mark');
+
+  // 8. You is laid out as settings, and shows where the checks stand.
+  ok(/function checksSummary\(\)/.test(buddies) && /checks: checksSummary/.test(buddies), 'the checks, at a glance');
+  ok(/host\.insertBefore\(checks, host\.children\[2\] \|\| null\)/.test(app), 'right under the profile');
+  ok(/#you-body > \.card \{\n\s*display: grid; grid-template-columns: 200px minmax\(0, 1fr\);/.test(bare),
+     'each section a row: its name, then what you can change');
+  ok(/class: u\.emailVerified \? 'btn ghost sm' : 'btn sm'/.test(social), 'one filled button on the screen');
+
+  // 9. Back from Circles to Everyone left the title blank: closing Find's
+  //    listing pane, which Back always does, reset whatever title was up.
+  ok(/function closeDetail\(\) \{[\s\S]{0,400}if \(!\$\('#view-find'\)\.hidden\) setTitle\(''\);/.test(app),
+     'closing the listing only clears the title on Find');
+
+  // 10. From the fresh review. Signed out, Back could land on Chats, because
+  //     the guard in app.js asks whether the tab is hidden and People is not.
+  ok(/if \(!S\.user && \(which === 'messages' \|\| which === 'people'\)\) which = 'circles';/.test(social),
+     'signed out, Chats and Everyone fall back to Circles');
+  ok(/peopleTab\.setAttribute\('aria-controls', 'view-' \+ which\)/.test(social), 'People controls the view it shows');
+  // One filled button across every pact on Home, not one per card.
+  ok(/B\.primary = !taken && cards\[0\] \? cards\[0\]\.id : null;/.test(buddies), 'only the first pact card gets the filled button');
+  ok(/var talk = B\.primary === b\.id && b\.mine\.stage === 'before' && !B\.early\[b\.id\]/.test(buddies),
+     'and not Message once Been already has opened I went');
+  ok(/class: B\.primary === b\.id \? 'btn sm' : 'btn ghost sm', type: 'button', onclick: send\(true\)/.test(buddies),
+     'I went is filled only on that card too');
+  // An ended pact waiting on its private question no longer blocks a new one.
+  ok(/if \(live\) return toCard;/.test(buddies) && /return toCard \? el\('div', \{\}, \[toCard, fold\]\) : fold;/.test(buddies),
+     'a place whose pact has ended can start another');
+  ok(/card\.focus\(\{ preventScroll: true \}\)/.test(buddies) && /class: 'card pact', id: 'pact-' \+ b\.id, tabindex: '-1'/.test(buddies),
+     'the link to a pact takes focus there');
+  // Focus survives the redraws.
+  ok(/segFocus = \{ seg: pair\[0\], at: Date\.now\(\) \};/.test(social), 'the People bar remembers the click');
+  ok(/function toPart\(\)/.test(vetting) && /id: 'vet-part-head', tabindex: '-1'/.test(vetting),
+     'Next and Back land on the part heading');
+  ok(/@media \(min-width: 900px\) and \(max-width: 1199px\) \{\n\s*:root \{ --side: 188px; \}/.test(bare),
+     'a narrower sidebar where Find needs the room');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

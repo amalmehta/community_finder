@@ -2132,7 +2132,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const plan = String(body.plan || '').trim();
     const interests = (Array.isArray(body.interests) ? body.interests : [])
       .filter((id) => typeof id === 'string' && INTERESTS[id]).slice(0, 8);
-    if (!orgId || orgName.length < 2) return { error: 'Pick a place from your Saved list.' };
+    if (!orgId || orgName.length < 2) return { error: 'Pick a place you have saved.' };
     if (!Number.isFinite(due) || due <= 0) return { error: 'Pick the day you will have done the first step by.' };
     if (due < Date.now()) return { error: 'Pick a day that has not gone yet.' };
     if (due > Date.now() + BUDDY.maxAheadDays * DAY) {

@@ -11,26 +11,39 @@
      now, and so is every neutral built on it, so the cards sit on it with a
      soft shadow rather than fighting it. Contrast was measured, not assumed:
      every text tier below clears 4.5:1 on all three surfaces. */
-  --bg: #fbf6ee;
+  /* Field notes (2026-12-15): a paper ground rather than cream — warm, but
+     quiet enough that the one terracotta button and the blue "you are here"
+     are the only colour on a screen. */
+  --bg: #faf7f2;
   --bg-raised: #fffdf9;
-  --bg-sunk: #f4ece0;
-  --ink: #2b2622;
-  --ink-soft: #5c534a;
+  --bg-sunk: #f2ede5;
+  /* The sidebar on a wide screen: a shade under the page, so the page reads
+     as the thing and the sidebar as the frame around it. */
+  --bg-side: #f5f1ea;
+  --ink: #24211d;
+  --ink-soft: #50483f;
   /* The faint tier carries real text — timestamps, counts, the line under the
      readiness gate — at 13px, so it has to clear 4.5:1 on every surface it
      lands on. The old #8a8176 measured 3.83:1 on a white card and 3.24:1 on
      the moss panel. Faintness is carried by size and weight as well as this. */
-  --ink-faint: #6f655a;
-  --line: #ece3d6;
-  --line-strong: #dccfbd;
+  --ink-faint: #6b6258;
+  --line: #ebe5dc;
+  --line-strong: #d9d0c3;
   /* The one accent. It marks what you are doing and where you are — the
      progress through the form, the listing you have open, a link, the focus
      ring. It is no longer the fill on every button: a page where the only
      saturated thing is the primary action does not need the primary action
      to be saturated. */
-  --accent: #a8481f;
-  --accent-soft: #f8e8df;
-  --accent-ink: #8c3d1f;
+  /* Field notes: the terracotta is now only "do this" — the one filled
+     button on a screen, and an error. "You are here" moved to --mark. */
+  --accent: #b5562f;
+  --accent-soft: #f7e9e1;
+  --accent-ink: #93421f;
+  /* A muted blue for where you are: the section you are in, the option you
+     chose, the listing you opened, progress, links and the focus ring. */
+  --mark: #3d5a80;
+  --mark-soft: #e8eef5;
+  --mark-ink: #2f4a6d;
   /* Moss is not a second accent. It means one thing — earned, confirmed,
      done — and appears only on ticks, met conditions and completed steps.
      It used to also colour the selected listing and the progress bar, which
@@ -41,7 +54,7 @@
      accent goes light. A token rather than a dark-mode .btn rule, which once
      out-specified .btn.ghost and left ghost text unreadable. */
   --on-accent: #ffffff;
-  --focus: #a8481f;
+  --focus: #3d5a80;
   /* 18/12 read as something soft to pick up, which suited the cream. On a
      near-neutral ground the same corners read as a toy. These are tight
      enough to be a surface and round enough not to be a box. */
@@ -53,7 +66,10 @@
      hairline alone; on cream that read flat, so a little lift is back,
      well short of the old 26px brown bloom. */
   --shadow: 0 1px 2px rgba(90, 60, 30, .05), 0 8px 22px -14px rgba(90, 60, 30, .22);
-  --maxw: 880px;
+  --maxw: 920px;
+  /* What the frame takes off the top of the page: the 56px bar, or nothing
+     once the sections move into the sidebar. */
+  --bar: 56px;
   /* Find is two panes, so it gets more room than a column of prose needs. */
   --maxw-wide: 1120px;
 
@@ -78,7 +94,15 @@
      weight in one family say it without the argument. */
   /* Rounded where the system has it (Safari and the Mac app get SF Pro
      Rounded), the plain system sans everywhere else. Nothing downloaded. */
-  --font: ui-rounded, "SF Pro Rounded", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+  /* Field notes (2026-12-15): the plain system sans for everything you
+     operate, and a serif for two things only — the title of a screen, set
+     large, and the words people wrote themselves (a plan, a note, a circle's
+     question). The Nov 7 lesson still holds: a serif at 22px under a 14px
+     bold sans reads upside down, so it is never used small or for a label.
+     Both are system faces: New York on a Mac and in the app, Iowan or
+     Charter after that. Nothing downloaded. */
+  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+  --serif: "New York", ui-serif, "Iowan Old Style", Charter, Georgia, serif;
 }
 
 /* Dark theme.
@@ -102,6 +126,10 @@
   --d-accent-soft: #3a261c;
   --d-on-accent: #1b1814;
   --d-accent-ink: #f0a582;
+  --d-mark: #9fb6d6;
+  --d-mark-soft: #1f2834;
+  --d-mark-ink: #b9cce6;
+  --d-bg-side: #171511;
   --d-moss: #79b79c;
   --d-moss-soft: #1c2b25;
   --d-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 8px 22px -14px rgba(0, 0, 0, .6);
@@ -121,10 +149,14 @@
     --accent: var(--d-accent);
     --accent-soft: var(--d-accent-soft);
     --accent-ink: var(--d-accent-ink);
+    --mark: var(--d-mark);
+    --mark-soft: var(--d-mark-soft);
+    --mark-ink: var(--d-mark-ink);
+    --bg-side: var(--d-bg-side);
     --on-accent: var(--d-on-accent);
     --moss: var(--d-moss);
     --moss-soft: var(--d-moss-soft);
-    --focus: var(--d-accent);
+    --focus: var(--d-mark);
     --shadow: var(--d-shadow);
   }
 }
@@ -142,10 +174,14 @@
   --accent: var(--d-accent);
   --accent-soft: var(--d-accent-soft);
   --accent-ink: var(--d-accent-ink);
+  --mark: var(--d-mark);
+  --mark-soft: var(--d-mark-soft);
+  --mark-ink: var(--d-mark-ink);
+  --bg-side: var(--d-bg-side);
   --on-accent: var(--d-on-accent);
   --moss: var(--d-moss);
   --moss-soft: var(--d-moss-soft);
-  --focus: var(--d-accent);
+  --focus: var(--d-mark);
   --shadow: var(--d-shadow);
 }
 
@@ -162,7 +198,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-a { color: var(--accent-ink); }
+a { color: var(--mark-ink); }
 
 :focus-visible {
   outline: 2.5px solid var(--focus);
@@ -210,13 +246,11 @@ a { color: var(--accent-ink); }
   stroke-linecap: round; stroke-linejoin: round;
 }
 .tab:hover { background: var(--bg-sunk); color: var(--ink); }
-.tab[aria-selected="true"] { color: var(--accent-ink); font-weight: 600; background: var(--accent-soft); }
-.tab[aria-selected="true"] .ti { stroke-width: 2; }
-.tab .count {
-  font-size: 11px; font-style: normal; background: var(--accent); color: var(--bg-raised);
-  border-radius: 999px; min-width: 17px; height: 17px; padding: 0 5px;
-  display: inline-grid; place-items: center; font-weight: 700;
+.tab[aria-selected="true"] { color: var(--mark-ink); font-weight: 600; background: var(--mark-soft); }
+@media (min-width: 721px) {
+  .tab[aria-selected="true"]:hover { background: var(--mark-soft); color: var(--mark-ink); }
 }
+.tab[aria-selected="true"] .ti { stroke-width: 2; }
 
 /* Bottom bar. A phone reaches the thumb, not the top of the screen. */
 @media (max-width: 720px) {
@@ -249,12 +283,39 @@ a { color: var(--accent-ink); }
   .tab:hover { background: none; }
   .tab[aria-selected="true"] { background: none; }
   .tab .ti { width: 23px; height: 23px; }
-  .tab .count {
-    position: absolute; top: 2px; left: 50%; margin-left: 5px;
-    font-size: 10px; min-width: 15px; height: 15px;
-  }
+  .tab .dot { position: absolute; top: 6px; left: 50%; margin-left: 9px; }
   body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
 }
+
+/* The sidebar (Field notes, 2026-12-15). On a wide screen — the Mac app,
+   a laptop browser — the sections are a column down the left, the way a
+   Mac app lays out its places, and the page gets the whole height. Same
+   buttons; only the frame moves. The theme control sits at the foot. */
+@media (min-width: 900px) {
+  :root { --side: 224px; --bar: 0px; }
+  body { padding-left: var(--side); }
+  .appbar {
+    position: fixed; top: 0; bottom: 0; left: 0; width: var(--side);
+    box-shadow: 1px 0 0 var(--line);
+    background: var(--bg-side);
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .appbar-in {
+    max-width: none; height: 100%; margin: 0;
+    flex-direction: column; align-items: stretch; gap: 0;
+    padding: var(--s5) var(--s3) var(--s4);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; margin-bottom: var(--s6); }
+  .tabs { flex-direction: column; gap: 2px; }
+  .tab {
+    justify-content: flex-start; gap: 11px;
+    padding: 9px 12px; border-radius: 9px; font-size: 14.5px; color: var(--ink-soft);
+  }
+  .tab .ti { width: 18px; height: 18px; }
+  .tab .dot { margin: 0 0 0 auto; align-self: center; }
+  .theme-btn { margin-top: auto; align-self: flex-start; margin-left: 4px; }
+}
+
 
 /* ---------- form ---------- */
 .card {
@@ -280,20 +341,20 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
   font: inherit; font-size: 14.5px; padding: 8px 13px; border-radius: 999px; cursor: pointer;
   transition: background .12s, border-color .12s;
 }
-.pill:hover { border-color: var(--accent); }
+.pill:hover { border-color: var(--mark); }
 .pill[aria-pressed="true"] {
-  background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); font-weight: 600;
+  background: var(--mark-soft); border-color: var(--mark); color: var(--mark-ink); font-weight: 600;
 }
 .choices { display: grid; gap: 9px; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
 .choice {
   text-align: left; border: 1px solid var(--line-strong); background: var(--bg-raised);
   border-radius: var(--radius-sm); padding: 12px 14px; cursor: pointer; font: inherit; color: var(--ink);
 }
-.choice:hover { border-color: var(--accent); }
-.choice[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.choice:hover { border-color: var(--mark); }
+.choice[aria-pressed="true"] { border-color: var(--mark); background: var(--mark-soft); }
 .choice b { display: block; font-size: 15px; margin-bottom: 2px; }
 .choice span { font-size: 13.5px; color: var(--ink-soft); }
-.choice[aria-pressed="true"] span { color: var(--accent-ink); }
+.choice[aria-pressed="true"] span { color: var(--mark-ink); }
 
 /* The filled button is a terracotta pill. Nov 7 made it ink so the accent
    would only mean "here"; that was tidy and cold. There is one filled button
@@ -361,7 +422,7 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .progress { height: 5px; background: var(--bg-sunk); border-radius: 999px; overflow: hidden; margin: 12px 0 14px; }
 /* The accent, not moss: this is where you are, which is the accent's job.
    Moss means earned, and being on question four is not an achievement. */
-.progress i { display: block; height: 100%; background: var(--accent); border-radius: 999px; transition: width .25s; }
+.progress i { display: block; height: 100%; background: var(--mark); border-radius: 999px; transition: width .25s; }
 
 .empty { text-align: center; padding: 50px 20px; color: var(--ink-soft); }
 .empty h2 { font-size: var(--t-h3); margin: 0 0 8px; color: var(--ink); font-weight: 650; letter-spacing: -.015em; }
@@ -431,7 +492,7 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .chart .bar.neg { fill: var(--line-strong); }
 .chart .axis { stroke: var(--line-strong); stroke-width: 1; }
 .chart .track { stroke: var(--bg-sunk); stroke-width: 8; stroke-linecap: round; }
-.chart .dot { fill: var(--accent); }
+.chart .dot { fill: var(--mark); }
 
 .leaning { margin-top: 14px; }
 .leaning h4 { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--ink); }
@@ -463,7 +524,9 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 }
 
 .thread { cursor: pointer; }
-.thread:hover { border-color: var(--accent); }
+/* Conversations are a list of separate things, so they sit apart. */
+.card.thread + .card.thread { margin-top: var(--s2); }
+.thread:hover { border-color: var(--mark); }
 .thread:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 2px; }
 
 /* No scroll-behavior here on purpose: it would also apply to the jump to the
@@ -486,8 +549,8 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .msg { max-width: 78%; padding: 9px 13px; border-radius: 14px; }
 .msg p { margin: 0; font-size: 15px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg-time { font-size: 11.5px; color: var(--ink-faint); display: block; margin-top: 3px; }
-.msg.mine { justify-self: end; background: var(--accent-soft); color: var(--accent-ink); }
-.msg.mine .msg-time { color: var(--accent-ink); opacity: .75; }
+.msg.mine { justify-self: end; background: var(--mark-soft); color: var(--mark-ink); }
+.msg.mine .msg-time { color: var(--mark-ink); opacity: .75; }
 .msg.theirs { justify-self: start; background: var(--bg-sunk); }
 
 .composer { display: flex; gap: 9px; align-items: flex-end; margin-top: 12px; }
@@ -506,15 +569,15 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .glink { stroke: var(--line-strong); stroke-width: 1; }
 .glink.strong { stroke: var(--line-strong); stroke-width: 1.6; }
 .gnode circle { fill: var(--bg-sunk); stroke: var(--line-strong); stroke-width: 1.5; }
-.gnode.gme circle { fill: var(--accent); stroke: var(--accent); }
+.gnode.gme circle { fill: var(--mark); stroke: var(--mark); }
 .gnode.ginterest circle { fill: var(--moss); stroke: var(--moss); }
 .gnode.gperson circle { fill: var(--bg-raised); stroke: var(--ink-faint); stroke-width: 2; cursor: pointer; }
-.gnode.gperson.gdirect circle { stroke: var(--accent); stroke-width: 3.5; }
-.gnode.gperson:hover circle, .gnode.gperson:focus-visible circle { stroke: var(--accent); }
+.gnode.gperson.gdirect circle { stroke: var(--mark); stroke-width: 3.5; }
+.gnode.gperson:hover circle, .gnode.gperson:focus-visible circle { stroke: var(--mark); }
 .glabel { font: 500 11px var(--font); fill: var(--ink-soft); }
 .gnode.gme .glabel { fill: var(--ink); font-weight: 700; }
 
-.person.flash { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.person.flash { border-color: var(--mark); box-shadow: 0 0 0 3px var(--mark-soft); }
 .notice.bad { background: var(--accent-soft); border-left-color: var(--accent); }
 .notice.bad b { color: var(--accent-ink); }
 .field input[type="email"] {
@@ -527,8 +590,11 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .question {}
 .q-head { display: flex; align-items: center; gap: 14px; }
 .q-head .progress { flex: 1; margin: 0; }
+/* The question is what you are reading, so it is set like a title: the
+   serif, large, a medium weight. Its options stay in the sans. */
 .q-prompt {
-  margin: 0 0 6px; font-weight: 650; letter-spacing: -.02em; text-wrap: balance;
+  margin: 0 0 6px; font-family: var(--serif); font-weight: 500;
+  letter-spacing: -.012em; text-wrap: balance;
 }
 .question .hint { margin: 0 0 16px; }
 .question input[type="text"] { margin-bottom: 4px; }
@@ -569,7 +635,7 @@ body { font-size: var(--t-body); }
 /* Intake: give the question room, and stop the summary line overflowing. */
 .question {}
 .q-head { margin-bottom: var(--s5); }
-.q-prompt { font-size: var(--t-h2); line-height: 1.18; margin-bottom: var(--s2); max-width: 24ch; }
+.q-prompt { font-size: var(--t-h1); line-height: 1.12; margin-bottom: var(--s2); max-width: 22ch; }
 .question .choices {}
 .question .choice {}
 .question .actions { margin-top: var(--s5); gap: var(--s2); }
@@ -646,7 +712,7 @@ body { font-size: var(--t-body); }
   font-size: var(--t-micro); font-weight: 700; font-variant-numeric: tabular-nums;
 }
 .choice[aria-pressed="true"] .key, .pill[aria-pressed="true"] .key {
-  background: var(--accent); color: var(--bg-raised);
+  background: var(--mark); color: var(--bg-raised);
 }
 .choice { display: flex; align-items: baseline; gap: 0; flex-wrap: wrap; }
 .choice b { flex: 1 1 auto; }
@@ -667,7 +733,7 @@ body { font-size: var(--t-body); }
 .loading { display: flex; align-items: center; gap: var(--s3); color: var(--ink-soft); font-size: var(--t-meta); }
 .spinner {
   width: 15px; height: 15px; border-radius: 50%; flex: 0 0 auto;
-  border: 2px solid var(--line-strong); border-top-color: var(--accent);
+  border: 2px solid var(--line-strong); border-top-color: var(--mark);
   animation: fyc-spin .7s linear infinite;
 }
 @keyframes fyc-spin { to { transform: rotate(360deg); } }
@@ -751,7 +817,7 @@ main:focus { outline: none; }
    this rule was reaching the whole twenty-question form and rendering its
    labels, inputs and buttons in the serif meant for one quoted line. */
 .quoted {
-  font-size: var(--t-lead); font-style: italic; line-height: 1.4;
+  font-family: var(--serif); font-size: var(--t-lead); font-style: italic; line-height: 1.4;
   margin: var(--s3) 0 var(--s2); padding-left: var(--s3);
   border-left: 3px solid var(--line-strong); color: var(--ink);
 }
@@ -841,9 +907,9 @@ main:focus { outline: none; }
 .ladder-box .ready-head .badge { white-space: nowrap; }
 /* Where you are on the ladder, which is the accent's job. Done rungs above
    it stay moss; this one has not been earned yet. */
-.ladder li.now::before { content: "◉"; color: var(--accent); }
+.ladder li.now::before { content: "◉"; color: var(--mark); }
 .ladder li.now { color: var(--ink); }
-.ladder li.now b { color: var(--accent); }
+.ladder li.now b { color: var(--mark); }
 
 .planbox { margin-top: var(--s3); }
 .planbox .field { margin: var(--s2) 0; }
@@ -916,8 +982,8 @@ main:focus { outline: none; }
 
 /* The gate is a screen of its own, so it carries the name. */
 .gate-title {
-  font-size: var(--t-h1); font-weight: 700;
-  letter-spacing: -.03em; margin: var(--s7) 0 var(--s4); max-width: 16ch;
+  font-family: var(--serif); font-size: var(--t-h1); font-weight: 500;
+  letter-spacing: -.012em; margin: var(--s7) 0 var(--s4); max-width: 16ch;
 }
 .gate-head { margin: 0 0 var(--s4); font-size: var(--t-h3); }
 
@@ -932,7 +998,7 @@ main:focus { outline: none; }
   display: grid; place-items: center;
   transition: border-color .15s ease, color .15s ease;
 }
-.q-back:hover { border-color: var(--accent); color: var(--accent-ink); }
+.q-back:hover { border-color: var(--mark); color: var(--mark-ink); }
 
 /* Ways out of a question. Quiet on purpose: they are escapes, not offers. */
 .q-outs { display: flex; gap: var(--s3); align-items: center; }
@@ -941,7 +1007,7 @@ main:focus { outline: none; }
   font-size: var(--t-meta); color: var(--ink-faint); cursor: pointer;
   text-underline-offset: 3px;
 }
-.linkish:hover { color: var(--accent-ink); text-decoration: underline; }
+.linkish:hover { color: var(--mark-ink); text-decoration: underline; }
 
 /* One line, in the warning colour, for anything true of this listing that
    cuts against what you asked for. */
@@ -964,14 +1030,16 @@ main { padding: var(--s6) 0 var(--s7); }
 }
 /* A title with a sentence under it, rather than an action beside it. */
 .intro-head { margin: 0 0 var(--s4); }
+/* The title of a screen is the one serif on it, set large and at a weight
+   where its stems hold up beside the sans (Field notes, 2026-12-15). */
 .intro-head h2 {
-  font-size: var(--t-h2); margin: 0 0 var(--s1);
-  font-weight: 650; letter-spacing: -.025em; line-height: 1.15;
+  font-family: var(--serif); font-size: var(--t-h1); margin: 0 0 var(--s2);
+  font-weight: 500; letter-spacing: -.012em; line-height: 1.12;
 }
 .intro-head .hint { margin: 0; max-width: 56ch; }
 .screen-head h2 {
-  font-size: var(--t-h2); margin: 0; flex: 1 1 auto;
-  font-weight: 650; letter-spacing: -.025em; line-height: 1.15;
+  font-family: var(--serif); font-size: var(--t-h1); margin: 0; flex: 1 1 auto;
+  font-weight: 500; letter-spacing: -.012em; line-height: 1.12;
 }
 
 /* A detail screen: back, then what you opened. */
@@ -986,7 +1054,7 @@ main { padding: var(--s6) 0 var(--s7); }
   display: grid; place-items: center;
   transition: border-color .15s ease, color .15s ease;
 }
-.back-btn:hover { border-color: var(--accent); color: var(--accent-ink); }
+.back-btn:hover { border-color: var(--mark); color: var(--mark-ink); }
 .detail-title { min-width: 0; flex: 1 1 auto; }
 .detail-title h2 {
   font-size: var(--t-h2); margin: 0 0 2px;
@@ -1053,7 +1121,7 @@ main { padding: var(--s6) 0 var(--s7); }
 }
 .row-text { min-width: 0; flex: 1 1 auto; }
 .row-pic { color: var(--ink-faint); }
-.row[aria-current="true"] .row-pic { color: var(--accent); }
+.row[aria-current="true"] .row-pic { color: var(--mark); }
 .row:hover { background: var(--bg-sunk); }
 .row-name { display: block; font-weight: 600; font-size: var(--t-meta); line-height: 1.35; }
 .row-sub {
@@ -1105,7 +1173,7 @@ main { padding: var(--s6) 0 var(--s7); }
   .browse {
     display: grid; gap: var(--s6);
     grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
-    height: calc(100dvh - 56px - var(--s6) - var(--s7));
+    height: calc(100dvh - var(--bar) - var(--s6) - var(--s7));
     min-height: 430px;
   }
   .browse-list, .browse-detail {
@@ -1161,7 +1229,7 @@ main { padding: var(--s6) 0 var(--s7); }
    of blank space above it. It still fills the frame, so questions do not
    jump, but starts near the top. */
 #intake .question {
-  min-height: calc(100dvh - 56px - var(--s6) - var(--s7));
+  min-height: calc(100dvh - var(--bar) - var(--s6) - var(--s7));
   display: flex; flex-direction: column; justify-content: flex-start;
   padding-top: clamp(24px, 9vh, 88px);
 }
@@ -1299,7 +1367,7 @@ main { padding: var(--s6) 0 var(--s7); }
 .row { position: relative; }
 .row[aria-current="true"]::before {
   content: ""; position: absolute; left: 0; top: 6px; bottom: 6px;
-  width: 3px; border-radius: 3px; background: var(--accent);
+  width: 3px; border-radius: 3px; background: var(--mark);
 }
 
 /* The subject of the listing, at the top of the thing you do about it. */
@@ -1343,7 +1411,7 @@ main { padding: var(--s6) 0 var(--s7); }
 
 /* Dragging across any text in the app produced the browser's own blue, the
    only colour on screen that came from outside the palette. */
-::selection { background: var(--accent-soft); color: var(--accent-ink); }
+::selection { background: var(--mark-soft); color: var(--mark-ink); }
 
 /* The app bar is sticky, so anything scrolled to by an anchor — the skip
    link's target above all — arrived underneath it. */
@@ -1510,7 +1578,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   background: var(--bg-sunk); border-radius: var(--radius-sm);
   font-size: var(--t-meta); color: var(--ink-soft);
 }
-.undo-line .linkish { color: var(--accent-ink); font-weight: 600; text-decoration: underline; }
+.undo-line .linkish { color: var(--mark-ink); font-weight: 600; text-decoration: underline; }
 
 /* Saved is a confirmed state, which is what moss means. The pressed button
    used to differ from Save by its label alone. */
@@ -1560,7 +1628,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   color: var(--ink-soft); font-weight: 600;
 }
-.pw-peek:hover { color: var(--accent-ink); }
+.pw-peek:hover { color: var(--mark-ink); }
 
 /* Deleting the account, asked for on the page rather than in two dialogs. */
 .fold > .delete-box {
@@ -1574,7 +1642,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
    One other person, one first step. The pact lives in a fold on its saved
    card, so the list stays a list; open by default only when it is live. */
 .tab .dot {
-  width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
+  width: 7px; height: 7px; border-radius: 50%; background: var(--mark);
   display: inline-block; margin-left: -2px; align-self: flex-start; margin-top: 2px;
 }
 .tab .dot[hidden] { display: none; }
@@ -1600,7 +1668,6 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 }
 .buddy-side.went { background: var(--moss-soft); border-color: transparent; }
 .buddy-side p { margin: 0 0 var(--s1); }
-.buddy-side .buddy-who-line { font-size: var(--t-meta); color: var(--ink); }
 .buddy-side .hint { margin: 0 0 var(--s1); color: var(--ink-soft); font-size: var(--t-small); }
 .buddy-note {
   font-size: var(--t-meta); color: var(--ink);
@@ -1614,8 +1681,8 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .actions > .buddy-confirm { flex-basis: 100%; order: 2; }
 .buddy-confirm .hint { margin: var(--s2) 0 0; color: var(--ink-soft); font-size: var(--t-small); }
 /* Your turn says something needs you, in the quiet accent: no filled red. */
-.badge.turn { background: var(--accent-soft); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
-.card.buddy-ask { border-left: 3px solid var(--accent); }
+.badge.turn { background: var(--mark-soft); color: var(--mark-ink); border-color: transparent; font-weight: 600; }
+.card.buddy-ask { border-left: 3px solid var(--mark); }
 .card.buddy-ask h3 { margin: 0 0 var(--s1); font-size: var(--t-h3); }
 .card.buddy-ask .where { font-size: var(--t-meta); color: var(--ink-soft); margin: 0 0 var(--s2); }
 .buddy-orphan .where { margin-bottom: var(--s2); }
@@ -1623,7 +1690,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 /* ---------- vetting a buddy ----------
    Three steps in a numbered list, each with its own action. The camera and
    the photos are square and modest: a face to recognise, not a profile. */
-.card.vet { border-left: 3px solid var(--accent); }
+.card.vet { border-left: 3px solid var(--mark); }
 .card.vet h3 { margin: 0 0 var(--s1); font-size: var(--t-h3); }
 .card.vet > .hint { color: var(--ink-soft); font-size: var(--t-meta); margin: 0 0 var(--s3); }
 .card.vet .notice { margin: 0 0 var(--s3); }
@@ -1641,7 +1708,7 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .vet-thumb { width: 64px; height: 64px; border-radius: var(--radius-sm); object-fit: cover; flex: none; }
 .vet-cam { margin: var(--s2) 0; }
 .vet-pose { margin: 0 0 var(--s2); font-size: var(--t-meta); }
-.vet-pose b { color: var(--accent-ink); }
+.vet-pose b { color: var(--mark-ink); }
 /* Mirrored like every front camera, so raising a hand looks right; the
    photo itself is taken the right way round. */
 .vet-video, .vet-shot {
@@ -1658,8 +1725,8 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
   border: 1px solid var(--line-strong); border-radius: var(--radius-pill);
   padding: 4px 10px; font-size: var(--t-small); color: var(--ink-soft); background: var(--bg-raised);
 }
-.vet-pt:has(input:checked) { border-color: var(--accent); color: var(--accent-ink); background: var(--accent-soft); }
-.vet-pt input { margin: 0; accent-color: var(--accent); }
+.vet-pt:has(input:checked) { border-color: var(--mark); color: var(--mark-ink); background: var(--mark-soft); }
+.vet-pt input { margin: 0; accent-color: var(--mark); }
 .buddy-needs .actions { margin-bottom: var(--s2); }
 .buddy-vet { margin: 0 0 var(--s3); }
 .buddy-vet > summary { cursor: pointer; font-size: var(--t-meta); color: var(--ink); font-weight: 600; }
@@ -1674,6 +1741,148 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .buddy-check textarea {
   width: 100%; box-sizing: border-box; padding: 9px 11px; font: inherit; font-size: var(--t-meta);
   border: 1px solid var(--line-strong); border-radius: var(--radius-sm); background: var(--bg-raised); color: var(--ink);
+}
+
+/* =====================================================================
+   Field notes (2026-12-15): Home, the pact card, People's header.
+   ===================================================================== */
+
+/* Wider screens give the page more side room; the sidebar is the frame. */
+@media (min-width: 900px) { .wrap { padding: 0 var(--s7); } }
+/* Between 900 and 1200 the sidebar costs Find's detail pane most of its
+   width (228px at 900), so the sidebar, the margins and the list all give a
+   little. The Mac app opens at 1040. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  :root { --side: 188px; }
+  .wrap { padding: 0 var(--s5); }
+  .browse { grid-template-columns: minmax(220px, 280px) minmax(0, 1fr); }
+}
+.vet-part-head:focus { outline: none; }
+.vet-part-head:focus-visible { outline: 2.5px solid var(--focus); outline-offset: 4px; border-radius: 4px; }
+.card.pact:focus { outline: none; }
+
+/* Home opens on where and when, then one sentence about what is next. */
+.home-head { margin: 0 0 var(--s5); }
+.eyebrow { margin: 0 0 var(--s2); font-size: var(--t-meta); color: var(--ink-faint); }
+.home-head h2 {
+  font-family: var(--serif); font-weight: 500; font-size: var(--t-h1);
+  line-height: 1.15; letter-spacing: -.012em; margin: 0; max-width: 26ch; text-wrap: balance;
+}
+
+/* A section on Home: a quiet label, and the way to more of it on the right. */
+.home-sub {
+  display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3);
+  margin: var(--s6) 0 var(--s3);
+}
+.home-sub h3 { margin: 0; font-size: var(--t-meta); font-weight: 600; color: var(--ink-soft); }
+.home-sub .linkish { color: var(--mark-ink); font-size: var(--t-meta); }
+
+/* Saved places, two across where there is room. Each card is as tall as
+   what is open in it, so rows do not stretch to the tallest. */
+.saved-grid {
+  display: grid; gap: var(--s4); align-items: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+}
+.saved-grid .plan-item { margin: 0; }
+.place-pic {
+  flex: none; width: 44px; height: 44px; border-radius: 11px;
+  display: grid; place-items: center;
+  background: var(--bg-sunk); color: var(--ink-soft);
+}
+.place-pic .pic { width: 24px; height: 24px; }
+.place-pic[data-group="move"]   { background: var(--g-move-bg);   color: var(--g-move-ink); }
+.place-pic[data-group="make"]   { background: var(--g-make-bg);   color: var(--g-make-ink); }
+.place-pic[data-group="think"]  { background: var(--g-think-bg);  color: var(--g-think-ink); }
+.place-pic[data-group="grow"]   { background: var(--g-grow-bg);   color: var(--g-grow-ink); }
+.place-pic[data-group="give"]   { background: var(--g-give-bg);   color: var(--g-give-ink); }
+.place-pic[data-group="belong"] { background: var(--g-belong-bg); color: var(--g-belong-ink); }
+.plan-item .plan-top { margin-bottom: var(--s3); }
+.plan-item .plan-title .where { margin: 0; }
+.plan-item .progress { margin: 0 0 var(--s3); }
+.plan-item .steps { margin-bottom: var(--s3); }
+.plan-item > .actions { justify-content: space-between; margin-top: var(--s3); }
+.buddy-line { margin: 0 0 var(--s2); font-size: var(--t-meta); }
+/* Inside a card a fold is a line to open, not a box within a box. */
+.plan-item .fold.involves, .plan-item .fold.buddy {
+  margin: 0; background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+}
+.plan-item .fold > summary { padding-left: 0; padding-right: 0; }
+.plan-item .fold > :not(summary) { padding-left: 0; padding-right: 0; }
+.plan-item .fold.buddy > summary { font-weight: 500; color: var(--mark-ink); }
+.buddy-line .linkish { color: var(--mark-ink); }
+
+/* The pact. Two people, one place, one day: the faces and the names on top,
+   then each plan in the words its author wrote, set in the serif. */
+.card.pact { margin: 0 0 var(--s4); padding: var(--s5) var(--s5) var(--s4); }
+.pact-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }
+.pact-faces { display: flex; flex: none; }
+.pact-faces .av { width: 40px; height: 40px; box-shadow: 0 0 0 3px var(--bg-raised); }
+.pact-faces .av + .av { margin-left: -12px; }
+.pact-names { flex: 1 1 auto; min-width: 0; }
+.pact-names h3 { margin: 0; font-size: var(--t-lead); font-weight: 600; }
+.pact-names .where { margin: 0; font-size: var(--t-meta); color: var(--ink-faint); }
+.pact-chips { display: flex; gap: var(--s1); flex: none; }
+.pact-head > .badge { flex: none; white-space: nowrap; }
+.pact-chip {
+  font-size: var(--t-micro); font-weight: 600; padding: 3px 9px; border-radius: var(--radius-pill);
+  background: var(--mark-soft); color: var(--mark-ink);
+}
+.card.pact .buddy-pair { gap: 0; margin: 0 0 var(--s3); border-top: 1px solid var(--line); }
+.card.pact .buddy-side {
+  border: 0; border-radius: 0; background: none; padding: var(--s3) var(--s4) var(--s3) 0;
+}
+.card.pact .buddy-side + .buddy-side { border-left: 1px solid var(--line); padding-left: var(--s4); }
+@media (max-width: 560px) {
+  .card.pact .buddy-side + .buddy-side { border-left: 0; border-top: 1px solid var(--line); padding-left: 0; }
+}
+.card.pact .buddy-side.went { background: none; }
+.card.pact .buddy-side.went .hint { color: var(--moss); font-weight: 600; }
+.buddy-side .buddy-who-line { font-size: var(--t-small); color: var(--ink-faint); margin-bottom: var(--s1); }
+.buddy-side .plan {
+  font-family: var(--serif); font-size: var(--t-lead); line-height: 1.4; color: var(--ink);
+  margin: 0 0 var(--s2);
+}
+.card.pact .buddy-note { font-family: var(--serif); font-style: italic; border-left-color: var(--moss); }
+.why-line {
+  margin: 0 0 var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line);
+  font-size: var(--t-meta); color: var(--ink-soft);
+}
+.card.pact .pact-foot { margin-top: var(--s3); }
+.card.pact .planbox { background: var(--bg); border-radius: var(--radius-sm); padding: var(--s3) var(--s4); }
+
+/* People: one title for Circles, Chats and Everyone, and the bar under it. */
+.people-head .screen-head { margin-bottom: var(--s3); }
+.people-head .seg { margin: 0 0 var(--s5); }
+
+/* The twenty questions, five at a time: where you are in four short parts. */
+.vet-part-head { display: flex; align-items: center; gap: var(--s3); margin: var(--s2) 0 var(--s3); font-size: var(--t-small); color: var(--ink-faint); }
+.vet-parts { display: flex; gap: 4px; }
+.vet-parts i { width: 22px; height: 4px; border-radius: 99px; background: var(--line-strong); }
+.vet-parts i.done { background: var(--moss); }
+.vet-parts i.now { background: var(--mark); }
+
+/* You, laid out like settings: on a wide screen each section is a row with
+   its name on the left and what you can change on the right, divided by a
+   hairline rather than boxed. A phone keeps the stacked cards. */
+.check-rows { list-style: none; margin: 0 0 var(--s3); padding: 0; display: grid; gap: var(--s2); }
+.check-rows li { display: grid; grid-template-columns: 18px 11em 1fr; gap: var(--s2); align-items: baseline; font-size: var(--t-meta); }
+.check-rows li b { font-weight: 600; }
+.check-rows li span:last-child { color: var(--ink-soft); }
+.check-rows .tick { color: var(--ink-faint); font-weight: 700; }
+.check-rows li.ok .tick { color: var(--moss); }
+@media (max-width: 560px) { .check-rows li { grid-template-columns: 18px 1fr; } .check-rows li span:last-child { grid-column: 2; } }
+@media (min-width: 900px) {
+  #you-body > .card {
+    display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: var(--s6);
+    background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+    box-shadow: none; padding: var(--s5) 0; margin: 0;
+  }
+  #you-body > .card > * { grid-column: 2; }
+  #you-body > .card > h3 { grid-column: 1; grid-row: 1 / span 30; margin: 0; font-size: var(--t-body); font-weight: 600; }
+  /* The profile's own head (face, name) takes the label column's place. */
+  #you-body > .card > .who-head { grid-column: 1 / -1; margin-bottom: var(--s4); }
+  #you-body > .fold, #you-body > .signout-row, #you-body > .you-legal { margin-left: calc(200px + var(--s6)); }
+  #you-body > .fold { margin-top: var(--s4); }
 }
 
 @media print {

@@ -718,7 +718,10 @@
     var at = 0;                       // which row is open, as a position
 
     function closeDetail() {
-      setTitle('');
+      // Back calls this from every tab, not just Find, and it used to blank
+      // the title of whichever screen Back had just restored ("People" went
+      // back to plain "Community Finder"). Only Find's title is this pane's.
+      if (!$('#view-find').hidden) setTitle('');
       wrap.classList.remove('on-detail');
       var cur = buttons[at];
       if (cur) cur.focus();
@@ -964,14 +967,11 @@
   }
 
   function paintPlanCount() {
-    var c = $('#plan-count');
     var n = plan.length;
-    c.textContent = String(n);
-    c.hidden = n === 0;
-    // The badge is a bare number sitting inside a button that says 'Saved',
-    // so it was announced as 'Saved 3' — a count of nothing stated. The
-    // visible word stays the start of the name, so saying 'Saved' still
-    // reaches it by voice.
+    // Field notes (2026-12-15): Home carries no number. How many places you
+    // have saved is not news, and a count on a tab is the thing the calm
+    // rules ask not to show. It is still said to a screen reader, after the
+    // visible word, so saying 'Home' reaches it by voice.
     var tab = $('#tab-plan');
     // A buddy waiting on you is a dot, not a second number beside the first:
     // it says "something here needs you", which is all it has to say.
@@ -979,8 +979,8 @@
     var dot = $('#buddy-dot');
     if (dot) dot.hidden = !waits;
     if (tab) {
-      var said = n ? 'Saved, ' + n + (n === 1 ? ' place' : ' places') : '';
-      if (waits) said = (said || 'Saved') + ', a buddy waiting on you';
+      var said = n ? 'Home, ' + n + (n === 1 ? ' place saved' : ' places saved') : '';
+      if (waits) said = (said || 'Home') + ', a buddy waiting on you';
       if (said) tab.setAttribute('aria-label', said);
       else tab.removeAttribute('aria-label');
     }
@@ -1042,15 +1042,73 @@
     ]);
   }
 
+  // ---------- Home ----------
+  /**
+   * Field notes (2026-12-15): what was the Saved tab is Home. It opens on one
+   * sentence about what is next — the buddy day, an answer someone is
+   * waiting on, or the first step of the first place not yet done — then the
+   * pacts, then the saved places as cards. Everything the Saved list could do
+   * it still does, in the same order of importance it always had.
+   */
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
+    'August', 'September', 'October', 'November', 'December'];
+  var WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  /** "Tuesday 15 December · Portland": where and when you are reading this. */
+  function homeEyebrow() {
+    var d = new Date();
+    var city = plan.length ? plan[0].cityName : (session && session.city) || '';
+    return [WEEKDAYS[d.getDay()] + ' ' + d.getDate() + ' ' + MONTHS[d.getMonth()], city]
+      .filter(Boolean).join(' · ');
+  }
+
+  /** The first place whose steps are not all ticked, and its next step. */
+  function nextUp() {
+    for (var i = 0; i < plan.length; i++) {
+      var item = plan[i];
+      var at = item.done.indexOf(false);
+      if (at === -1) continue;
+      return { item: item, step: at === 1 ? item.stepLabel : PLAN_STEPS[at], at: at };
+    }
+    return null;
+  }
+
+  /** The one sentence at the top of Home. A buddy outranks a list. */
+  function homeLead() {
+    var said = buddies() && buddies().lead ? buddies().lead() : null;
+    if (said) return said;
+    var next = nextUp();
+    if (!next) return 'Every step on your list is ticked. Find the next thing when you want one.';
+    var step = next.step.replace(/[.\s]+$/, '');
+    if (next.at === 1) return step + ', at ' + next.item.name + '.';
+    if (next.at === 0) return 'Next: read what ' + next.item.name + ' involves.';
+    return (next.at === 2 ? 'Next: go to ' : 'Next: go back to ') + next.item.name + '.';
+  }
+
+  /** One drawing per place: the pictogram of its first interest that has one. */
+  function placePic(item) {
+    var ids = (item.attrs && item.attrs.interests) || [];
+    var pic = null, grp = null;
+    for (var i = 0; i < ids.length && !pic; i++) {
+      pic = art() ? art().pictogram(ids[i]) : null;
+      if (pic) grp = groupOf(ids[i]);
+    }
+    return el('span', { class: 'place-pic', 'data-group': grp || null, 'aria-hidden': 'true' },
+      [pic || (art() ? art().pictogram('social') : null)]);
+  }
+
   function renderPlan() {
     var host = $('#plan-body');
     if (!host) return;
     if (refreshPlan()) save(KEY.plan, plan);
     host.innerHTML = '';
     if (!plan.length) {
-      host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
+      host.appendChild(el('div', { class: 'home-head' }, [
+        el('p', { class: 'eyebrow', text: homeEyebrow() }),
+        el('h2', { text: (buddies() && buddies().lead && buddies().lead()) || 'Home' })
+      ]));
       if (lastRemoved) host.appendChild(removedLine());
-      if (buddies()) buddies().head(host);
+      if (buddies()) { buddies().head(host); if (buddies().hero) buddies().hero(host); }
       host.appendChild(el('div', { class: 'empty' }, [
         sceneFor('saved'),
         el('h2', { text: 'Nothing saved yet.' }),
@@ -1062,11 +1120,24 @@
       return;
     }
 
-    host.appendChild(el('div', { class: 'screen-head' }, [el('h2', { text: 'Saved' })]));
+    host.appendChild(el('div', { class: 'home-head' }, [
+      el('p', { class: 'eyebrow', text: homeEyebrow() }),
+      el('h2', { text: homeLead() })
+    ]));
     if (lastRemoved) host.appendChild(removedLine());
-    // Anything a buddy is waiting on you for, and pacts on places that are
-    // no longer on this list. buddies.js draws nothing without a server.
-    if (buddies()) buddies().head(host);
+    // What a buddy is waiting on you for (an ask, an invitation, the checks),
+    // then each pact as a card of its own. buddies.js draws nothing without
+    // a server.
+    if (buddies()) { buddies().head(host); if (buddies().hero) buddies().hero(host); }
+
+    var city = plan[0].cityName;
+    host.appendChild(el('div', { class: 'home-sub' }, [
+      el('h3', { text: 'Saved places' }),
+      el('button', { class: 'linkish', type: 'button', onclick: function () { showTab('find'); } },
+        [city ? 'Find more in ' + city : 'Find more'])
+    ]));
+    var grid = el('div', { class: 'saved-grid' });
+    host.appendChild(grid);
 
     plan.forEach(function (item, idx) {
       var steps = PLAN_STEPS.map(function (s, i) { return i === 1 ? item.stepLabel : s; });
@@ -1091,8 +1162,9 @@
         return el('li', {}, [cb, el('label', { for: cbId }, [span])]);
       }));
 
-      host.appendChild(el('article', { class: 'card plan-item' + (finished ? ' done' : '') }, [
+      grid.appendChild(el('article', { class: 'card plan-item' + (finished ? ' done' : '') }, [
         el('div', { class: 'plan-top' }, [
+          placePic(item),
           el('div', { class: 'plan-title' }, [
             el('h3', { text: item.name }),
             el('p', { class: 'where', text: [item.cityName, item.when].filter(Boolean).join(' · ') })
@@ -1103,14 +1175,14 @@
             art() ? art().guide('cheer') : null
           ]) : null
         ]),
-        involvesFold(item),
         el('div', { class: 'progress' }, [bar]),
         list,
+        involvesFold(item),
         buddies() ? buddies().slot(item) : null,
         el('div', { class: 'actions' }, [
           el('a', { class: 'btn ghost sm', href: item.url, target: '_blank', rel: 'noopener noreferrer' }, ['Open the page →']),
           el('button', {
-            class: 'btn ghost sm', type: 'button',
+            class: 'linkish', type: 'button',
             onclick: function () { removeFromPlan(idx); }
           }, ['Remove'])
         ])
@@ -1188,6 +1260,20 @@
       var pc = window.FYC_SOCIAL.profileCard();
       if (pc) host.appendChild(pc);
     }
+    // Where your buddy checks stand. Drawn by buddies.js, and only with an
+    // account on a server that has them.
+    var checks = buddies() && buddies().checks ? buddies().checks() : null;
+    if (checks) host.insertBefore(checks, host.children[2] || null);
+    else if (buddies() && buddies().checks && buddies().refresh) {
+      // Not loaded yet: draw them in once they are, unless someone has
+      // started typing into the profile meanwhile.
+      buddies().refresh().then(function () {
+        var a = document.activeElement;
+        if ($('#view-you').hidden || document.querySelector('.you-checks') || !buddies().checks()) return;
+        if (a && host.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+        renderYou();
+      });
+    }
 
     // What it has picked up, folded away — and only once there is something
     // in it. An empty card explaining why it is empty is worse than no card.
@@ -1248,7 +1334,7 @@
    * and nothing on screen says which tab you are on.
    */
   function keepTabInView(which) {
-    var tab = $('#tab-' + which);
+    var tab = tabButton(which);
     var strip = tab && tab.parentElement;
     if (!tab || !strip || strip.scrollWidth <= strip.clientWidth) return;
     var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1279,7 +1365,16 @@
     }
   }
   window.FYC_TAB_IN_VIEW = onTabShown;
-  var TABS = ['find', 'plan', 'you', 'circles', 'messages'];
+  var TABS = ['find', 'plan', 'you', 'circles', 'messages', 'people'];
+  /**
+   * The button for a view. Circles, Chats and the directory are three views
+   * behind one People tab, so their names are not button ids.
+   */
+  var PEOPLE_VIEWS = { circles: 1, messages: 1, people: 1 };
+  function tabButton(which) {
+    return $(PEOPLE_VIEWS[which] ? '#tab-people' : '#tab-' + which);
+  }
+  window.FYC_TAB_BUTTON = tabButton;
   /**
    * Where to open: whatever ?tab= asks for, else where you were when you
    * closed it, else Find. The query form is what the installed app's
@@ -1341,7 +1436,7 @@
       var tab = null;
       try { tab = new URLSearchParams(location.search).get('tab'); } catch (e) { tab = null; }
       tab = tab && TABS.indexOf(tab) !== -1 ? tab : 'find';
-      var btn = $('#tab-' + tab);
+      var btn = tabButton(tab);
       if (btn && !btn.hidden) showTab(tab);
       var org = urlOrg();
       if (org && openDetailById) openDetailById(org);
@@ -1355,7 +1450,7 @@
   // One title for every screen meant that browser history, the tab strip and
   // the app switcher all read 'Community Finder' five times over, and a
   // screen reader announced nothing on a tab change.
-  var TAB_TITLE = { find: '', plan: 'Saved', you: 'You', circles: 'Circles', messages: 'Inbox' };
+  var TAB_TITLE = { find: '', plan: 'Home', you: 'You', circles: 'Circles', messages: 'Chats', people: 'People' };
   var BASE_TITLE = 'Community Finder';
 
   function setTitle(part) {
@@ -1423,7 +1518,7 @@
      the system. From then on the page is dark and the browser's own chrome
      around it is not, which is the one place the choice visibly fails to
      take. A third, unscoped tag wins over both and is removed on auto. */
-  var BAR = { light: '#fbf6ee', dark: '#1b1814' };
+  var BAR = { light: '#faf7f2', dark: '#1b1814' };
   function paintBrowserChrome(t) {
     var tag = document.getElementById('theme-color-pick');
     if (t === 'auto') { if (tag) tag.remove(); return; }
@@ -1671,7 +1766,7 @@
     // not a question this can answer yet. Circles and Inbox stay hidden
     // until an account exists, and social.js reopens those itself.
     var last = openAt();
-    var btn = $('#tab-' + last);
+    var btn = tabButton(last);
     if (last !== 'find' && btn && !btn.hidden) showTab(last);
   }
 

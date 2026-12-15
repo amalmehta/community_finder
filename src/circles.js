@@ -276,30 +276,18 @@
    *  the Circles tab stays visible after signing out, so it carried on
    *  telling a signed-out visitor that three things were waiting for them. */
   function clearBadge() {
-    var badge = document.getElementById('circles-count');
-    if (badge) { badge.textContent = '0'; badge.hidden = true; }
-    var tab = document.getElementById('tab-circles');
-    if (tab) tab.removeAttribute('aria-label');
+    D.flag('people-dot', 'circles', 0);
   }
 
   /** @param {Object} [given] an /api/unread payload the caller already has. */
   async function refreshBadge(given) {
-    var badge = document.getElementById('circles-count');
-    if (!badge) return;
+    if (!document.getElementById('people-dot')) return;
     try {
       // renderList has just fetched this to build the list. Asking again is a
       // third request per render, identical to the second.
       var r = given || await api('GET', '/api/unread');
-      var n = r.circles + r.pending;
-      badge.textContent = String(n);
-      badge.hidden = n === 0;
-      // Same as the Saved badge: a bare number inside a button that says
-      // 'Circles' is announced as 'Circles 3', a count of nothing stated.
-      var tab = document.getElementById('tab-circles');
-      if (tab) {
-        if (n) tab.setAttribute('aria-label', 'Circles, ' + n + ' waiting');
-        else tab.removeAttribute('aria-label');
-      }
+      // A dot on People, shared with the inbox, and said in words by flag().
+      D.flag('people-dot', 'circles', r.circles + r.pending);
     } catch (e) { /* offline */ }
   }
 
@@ -657,7 +645,10 @@
         } }, ['Start a circle'])
       : null;
 
-    host.appendChild(el('div', { class: 'screen-head' }, [
+    // People's title and its bar, with this screen's one action beside the
+    // title. Without a bar (no account), Circles is the title, as before.
+    var bar = window.FYC_PEOPLE_BAR ? window.FYC_PEOPLE_BAR('circles', startBtn) : null;
+    host.appendChild(bar || el('div', { class: 'screen-head' }, [
       el('h2', { text: 'Circles' }),
       startBtn
     ]));
@@ -1363,7 +1354,7 @@
       placeholder: 'Something only worth saying to ' + p.display + '…' });
     var done = el('p', { class: 'hint', hidden: true });
     var box = el('div', { class: 'applybox' }, [
-      el('p', { class: 'hint', text: 'Just the two of you, in your inbox.' }),
+      el('p', { class: 'hint', text: 'Just the two of you, under People, in Chats.' }),
       text, done,
       el('div', { class: 'actions' }, [
         el('button', { class: 'btn sm', type: 'button', onclick: async function (ev) {
@@ -1515,15 +1506,16 @@
   /** Called by social.js once it knows there is a backend and who you are. */
   function enable(state) {
     S.user = state.user;
-    var tab = document.getElementById('tab-circles');
+    var tab = document.getElementById('tab-people');
     if (!tab) return;
     // Shown to everyone once there is a server behind it. Nobody signed out
     // could previously find out circles existed, because the only mention of
-    // them was behind the sign-up that asked them to join one.
+    // them was behind the sign-up that asked them to join one. The tab opens
+    // whichever of Circles, Chats and Everyone you had open last.
     tab.hidden = false;
     if (!tab.dataset.wired) {
       tab.dataset.wired = '1';
-      tab.addEventListener('click', function () { show(); });
+      tab.addEventListener('click', function () { show('people-tab'); });
     }
     if (state.user) refreshBadge();
     else clearBadge();
