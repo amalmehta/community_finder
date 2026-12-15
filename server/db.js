@@ -283,11 +283,142 @@ CREATE INDEX IF NOT EXISTS idx_actions_at ON actions(at);
 CREATE INDEX IF NOT EXISTS idx_sess_exp ON sessions(expires_at);
 CREATE INDEX IF NOT EXISTS idx_verif_exp ON verifications(expires_at);
 CREATE INDEX IF NOT EXISTS idx_verif_used ON verifications(used_at);
+
+-- ---------------------------------------------------------------- buddies
+-- Two people who each hold the other to one first step: a place from their
+-- own Saved list, a day, and an if-then plan. The pair is the row; what each
+-- of them promised is a row in buddy_sides.
+--
+-- status: waiting  (asked to be matched; nobody yet)
+--         invited  (a link is out; nobody has used it yet)
+--         asked    (put to someone from a circle; their answer is due)
+--         active   (two people, each with a side)
+--         declined | lapsed | ended
+CREATE TABLE IF NOT EXISTS buddies (
+  id          INTEGER PRIMARY KEY,
+  via         TEXT NOT NULL,                       -- match | invite | circle | local
+  status      TEXT NOT NULL,
+  a_id        INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,   -- who started it
+  b_id        INTEGER REFERENCES users(id) ON DELETE CASCADE,            -- NULL until there is one
+  city        TEXT NOT NULL DEFAULT '',            -- lowercased, what a match is found on
+  interests   TEXT NOT NULL DEFAULT '',            -- comma-separated ids of the starter's place
+  circle_id   INTEGER REFERENCES circles(id) ON DELETE SET NULL,
+  token       TEXT,                                -- sha256 of an invite link's token, never the token
+  expires_at  INTEGER,                             -- for waiting and invited
+  created_at  INTEGER NOT NULL,
+  paired_at   INTEGER,
+  ended_at    INTEGER,
+  ended_by    INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS buddy_sides (
+  buddy_id   INTEGER NOT NULL REFERENCES buddies(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  org_id     TEXT NOT NULL,
+  org_name   TEXT NOT NULL,
+  city_name  TEXT NOT NULL DEFAULT '',
+  due        INTEGER NOT NULL,                     -- the end of the day you said you would go by
+  plan       TEXT NOT NULL,                        -- shown to your buddy: that is the point of it
+  outcome    TEXT,                                 -- NULL | went | missed
+  note       TEXT NOT NULL DEFAULT '',
+  checked_at INTEGER,
+  PRIMARY KEY (buddy_id, user_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_buddy_a ON buddies(a_id, status);
+CREATE INDEX IF NOT EXISTS idx_buddy_b ON buddies(b_id, status);
+CREATE INDEX IF NOT EXISTS idx_buddy_wait ON buddies(status, city);
+CREATE INDEX IF NOT EXISTS idx_buddy_token ON buddies(token);
+
+-- Vetting a buddy. Everyone starting or joining a pact has linked a LinkedIn
+-- account through LinkedIn's own sign-in and taken a live selfie in a pose
+-- the server picked. Being matched with a stranger also takes the Big Five.
+--
+-- One LinkedIn account per person here: only a hash of LinkedIn's id for it
+-- is kept, which is enough to refuse a second link and no use to anyone else.
+-- The photo is LinkedIn's own, kept so a buddy can set it beside the selfie.
+-- Both images are encrypted before they reach this file (server/app.js).
+CREATE TABLE IF NOT EXISTS linkedin_links (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  sub_hash   TEXT NOT NULL UNIQUE,
+  name       TEXT NOT NULL,
+  photo      BLOB,
+  photo_type TEXT NOT NULL DEFAULT '',
+  linked_at  INTEGER NOT NULL
+);
+
+-- A LinkedIn account let go of, by unlinking it or by deleting the account it
+-- vetted. Kept a while so one LinkedIn cannot vet account after account, nor
+-- carry someone past a pause: 30 days, or a year if they were paused. Only the
+-- hash, and no reference to the account, which may be gone.
+CREATE TABLE IF NOT EXISTS linkedin_released (
+  sub_hash    TEXT PRIMARY KEY,
+  user_id     INTEGER NOT NULL,
+  held        INTEGER NOT NULL DEFAULT 0,
+  released_at INTEGER NOT NULL
+);
+
+-- A LinkedIn sign-in in progress. Both values are hashes: the state goes out
+-- in the URL, the browser value in a cookie, and the return trip has to bring
+-- both back to the browser that set off.
+CREATE TABLE IF NOT EXISTS oauth_states (
+  state      TEXT PRIMARY KEY,
+  browser    TEXT NOT NULL,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+
+-- One selfie per person, and only while it is needed: it is deleted when the
+-- last pact it was shown in ends, or once it is too old to start one with.
+-- used = it has been shown to a buddy.
+CREATE TABLE IF NOT EXISTS selfies (
+  user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  image    BLOB NOT NULL,
+  pose     TEXT NOT NULL,
+  taken_at INTEGER NOT NULL,
+  used     INTEGER NOT NULL DEFAULT 0
+);
+
+-- The pose handed out for the next selfie. Picked here, not by the camera
+-- page, so a photo taken earlier cannot be made to fit.
+CREATE TABLE IF NOT EXISTS selfie_poses (
+  user_id   INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  pose      TEXT NOT NULL,
+  issued_at INTEGER NOT NULL
+);
+
+-- The twenty Mini-IPIP answers (1-5, in item order) and the five trait means
+-- worked out from them. Used to pick who a match goes to; shown to nobody else.
+CREATE TABLE IF NOT EXISTS big_five (
+  user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  answers  TEXT NOT NULL,
+  e REAL NOT NULL, a REAL NOT NULL, c REAL NOT NULL, n REAL NOT NULL, o REAL NOT NULL,
+  taken_at INTEGER NOT NULL
+);
+
+-- The private question after a buddy's day: did anything feel off? Only
+-- whether it was answered is kept here. A yes is a report (reason
+-- 'buddy-concern'), so it reaches moderators by the road every report takes.
+CREATE TABLE IF NOT EXISTS buddy_checks (
+  buddy_id   INTEGER NOT NULL REFERENCES buddies(id) ON DELETE CASCADE,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  off        INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (buddy_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_reports_about ON reports(reported_id, reason);
 `;
+
+// A pact where both sides went is finished, whether or not anyone ended it.
+const BOTH_WENT_NOT = `NOT (b.status = 'active' AND
+  (SELECT COUNT(*) FROM buddy_sides x WHERE x.buddy_id = b.id AND x.outcome = 'went') = 2)`;
 
 // Columns added after the first release. Existing databases are migrated in
 // place rather than rebuilt, so nobody loses their messages to an upgrade.
 const ADDED_COLUMNS = [
+  // A local welcomer (2026-12-15): when they offered to welcome people new to
+  // their city, 0 when they are not offering. Self-declared a year or more.
+  ['users', 'welcomer', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'email', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'open_to_direct', 'INTEGER NOT NULL DEFAULT 1'],
@@ -407,6 +538,30 @@ function createStore(db) {
     },
     touch(id) {
       q('UPDATE users SET last_seen = ? WHERE id = ?').run(now(), id);
+    },
+    setWelcomer(id, on) {
+      q('UPDATE users SET welcomer = ? WHERE id = ?').run(on ? now() : 0, id);
+    },
+    /** Everyone offering to welcome newcomers, longest-offering first, each
+     *  with how many welcomes they have open (`open_welcomes`). Which city
+     *  they are in is the caller's to decide: a profile city is typed freely,
+     *  and app.js reads it against the curated cities. One sweep of lapsed
+     *  asks, then one query, however many there are. */
+    welcomers(exceptUserId) {
+      S.lapseBuddies();
+      return q(`SELECT u.*, (SELECT COUNT(*) FROM buddies b
+                             WHERE b.via = 'local' AND b.b_id = u.id AND b.status IN ('asked', 'active')
+                               AND ${BOTH_WENT_NOT}) AS open_welcomes
+                FROM users u WHERE u.welcomer > 0 AND u.email_verified = 1 AND u.id != ?
+                ORDER BY u.welcomer ASC LIMIT 5000`).all(exceptUserId);
+    },
+    /** Newcomers a welcomer has said yes to, or is being asked by, that are
+     *  still going: what the cap on welcomes counts. */
+    openWelcomes(userId) {
+      S.lapseBuddies();
+      return q(`SELECT COUNT(*) AS n FROM buddies b
+                WHERE b.via = 'local' AND b.b_id = ? AND b.status IN ('asked', 'active')
+                  AND ${BOTH_WENT_NOT}`).get(userId).n;
     },
     updateProfile(id, { city, bio, discoverable }) {
       q('UPDATE users SET city = ?, bio = ?, discoverable = ? WHERE id = ?')
@@ -553,6 +708,12 @@ function createStore(db) {
       q(`UPDATE connections SET status = 'declined', decided_at = ?
          WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)`)
         .run(now(), blockerId, blockedId, blockedId, blockerId);
+      // And any buddy pact between them, or one still waiting on an answer.
+      q(`UPDATE buddies SET status = 'ended', ended_at = ?, ended_by = ?
+         WHERE status IN ('asked', 'active')
+           AND ((a_id = ? AND b_id = ?) OR (a_id = ? AND b_id = ?))`)
+        .run(now(), blockerId, blockerId, blockedId, blockedId, blockerId);
+      S.tidySelfies([blockerId, blockedId]);
     },
     unblock(blockerId, blockedId) {
       q('DELETE FROM blocks WHERE blocker_id = ? AND blocked_id = ?').run(blockerId, blockedId);
@@ -1154,6 +1315,258 @@ function createStore(db) {
                 ORDER BY c.created_at ASC`).all();
     },
 
+    // ---------------------------------------------------------- buddies
+    createBuddy({ via, status, aId, bId = null, city = '', interests = [], circleId = null,
+                  token = null, expiresAt = null }) {
+      const info = q(`INSERT INTO buddies (via, status, a_id, b_id, city, interests, circle_id,
+                                           token, expires_at, created_at)
+                      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(via, status, aId, bId, String(city).toLowerCase(), interests.join(','),
+             circleId, token, expiresAt, now());
+      return Number(info.lastInsertRowid);
+    },
+    addBuddySide(buddyId, userId, s) {
+      q(`INSERT INTO buddy_sides (buddy_id, user_id, org_id, org_name, city_name, due, plan)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(buddyId, userId, s.orgId, s.orgName, s.cityName || '', s.due, s.plan);
+    },
+    buddyById(id) {
+      return q('SELECT * FROM buddies WHERE id = ?').get(id);
+    },
+    buddyByToken(hash) {
+      return q(`SELECT * FROM buddies WHERE token = ? AND status = 'invited'`).get(String(hash || ''));
+    },
+    buddySides(buddyId) {
+      return q('SELECT * FROM buddy_sides WHERE buddy_id = ?').all(buddyId);
+    },
+    /** A waiting, invited or asked pact past its date has lapsed. Done
+     *  lazily, on read, the way circles roll their meetups: nothing runs on
+     *  a timer. An ask nobody answers must not hold a slot for ever. */
+    lapseBuddies() {
+      q(`UPDATE buddies SET status = 'lapsed', token = NULL
+         WHERE status IN ('waiting', 'invited', 'asked') AND expires_at < ?`).run(now());
+    },
+    /**
+     * Every pact this person is in that is still going, plus the ones that
+     * ended, lapsed or were declined in the last fortnight — so a card can
+     * say what happened rather than quietly going blank.
+     */
+    buddiesFor(userId, recentMs = 14 * 86400000) {
+      S.lapseBuddies();
+      const since = now() - recentMs;
+      return q(`SELECT * FROM buddies
+                WHERE (a_id = ? OR b_id = ?)
+                  AND (status IN ('waiting', 'invited', 'asked', 'active')
+                       OR COALESCE(ended_at, expires_at, paired_at, created_at) >= ?)
+                ORDER BY created_at DESC LIMIT 40`).all(userId, userId, since);
+    },
+    /** How many this person has going at once: started, asked, or paired.
+     *  A pact where both of you went is finished, kept or not, and does not
+     *  hold a slot — "end it when you are ready" has to be true. */
+    liveBuddies(userId) {
+      S.lapseBuddies();
+      return q(`SELECT COUNT(*) AS n FROM buddies b
+                WHERE b.status IN ('waiting', 'invited', 'asked', 'active')
+                  AND (b.a_id = ? OR (b.b_id = ? AND b.status = 'active'))
+                  AND ${BOTH_WENT_NOT}`).get(userId, userId).n;
+    },
+    /** A live pact of mine already on this place. */
+    liveBuddyOn(userId, orgId) {
+      return q(`SELECT b.* FROM buddies b JOIN buddy_sides s ON s.buddy_id = b.id
+                WHERE s.user_id = ? AND s.org_id = ?
+                  AND b.status IN ('waiting', 'invited', 'asked', 'active')
+                  AND ${BOTH_WENT_NOT}`).get(userId, orgId);
+    },
+    /** Two people already holding each other to something. */
+    livePairBetween(a, b) {
+      return q(`SELECT id FROM buddies b
+                WHERE b.status IN ('asked', 'active')
+                  AND ((b.a_id = ? AND b.b_id = ?) OR (b.a_id = ? AND b.b_id = ?))
+                  AND ${BOTH_WENT_NOT}`).get(a, b, b, a);
+    },
+    /** Did one of these two turn the other down lately? A no is not asked
+     *  again the same afternoon. */
+    declinedBetween(a, b, sinceMs) {
+      return !!q(`SELECT 1 FROM buddies
+                  WHERE status = 'declined' AND ended_at >= ?
+                    AND ((a_id = ? AND b_id = ?) OR (a_id = ? AND b_id = ?))`)
+        .get(sinceMs, a, b, b, a);
+    },
+    /** Everyone waiting to be matched in a city, oldest first. */
+    waitingIn(city, exceptUserId) {
+      S.lapseBuddies();
+      return q(`SELECT * FROM buddies
+                WHERE status = 'waiting' AND city = ? AND a_id != ?
+                ORDER BY created_at ASC LIMIT 200`).all(String(city).toLowerCase(), exceptUserId);
+    },
+    pairBuddy(id, bId) {
+      q(`UPDATE buddies SET b_id = ?, status = 'active', paired_at = ?, token = NULL, expires_at = NULL
+         WHERE id = ?`).run(bId, now(), id);
+    },
+    setBuddyStatus(id, status, byUserId = null) {
+      const ending = status === 'ended' || status === 'declined';
+      q(`UPDATE buddies SET status = ?, ended_at = ?, ended_by = ?, token = NULL WHERE id = ?`)
+        .run(status, ending ? now() : null, ending ? byUserId : null, id);
+      const b = S.buddyById(id);
+      if (b) S.tidySelfies([b.a_id, b.b_id]);
+    },
+    /** A waiting match folded into the one it was paired with. Nothing else
+     *  points at a pact before it is paired. */
+    deleteBuddy(id) {
+      q('DELETE FROM buddy_sides WHERE buddy_id = ?').run(id);
+      q('DELETE FROM buddies WHERE id = ?').run(id);
+    },
+    /** Several writes as one, for the app (pairing a waiting pact). */
+    inTx(fn) { return tx(fn); },
+    setBuddyToken(id, hash, expiresAt) {
+      q('UPDATE buddies SET token = ?, expires_at = ? WHERE id = ?').run(hash, expiresAt, id);
+    },
+    checkIn(buddyId, userId, outcome, note) {
+      q(`UPDATE buddy_sides SET outcome = ?, note = ?, checked_at = ?
+         WHERE buddy_id = ? AND user_id = ?`)
+        .run(outcome, String(note || '').slice(0, 280), now(), buddyId, userId);
+      // Both went: the pact is finished, and so is any need for its photos.
+      const b = S.buddyById(buddyId);
+      if (b) S.tidySelfies([b.a_id, b.b_id]);
+    },
+    /** Another go: a new day and a new plan, and the last outcome cleared. */
+    recommit(buddyId, userId, due, plan) {
+      q(`UPDATE buddy_sides SET due = ?, plan = ?, outcome = NULL, note = '', checked_at = NULL
+         WHERE buddy_id = ? AND user_id = ?`).run(due, plan, buddyId, userId);
+    },
+
+    // ---------------------------------------------------------- vetting
+    linkedinOf(userId) {
+      return q('SELECT * FROM linkedin_links WHERE user_id = ?').get(userId) || null;
+    },
+    linkedinBySub(subHash) {
+      return q('SELECT user_id FROM linkedin_links WHERE sub_hash = ?').get(subHash) || null;
+    },
+    /** Let go of within the window by somebody else, or by someone who was
+     *  paused at the time: not linkable to this account. */
+    linkedinHeld(subHash, userId, windowMs = 30 * 86400000) {
+      const r = q('SELECT * FROM linkedin_released WHERE sub_hash = ?').get(subHash);
+      if (!r || r.user_id === userId) return false;
+      return !!r.held || r.released_at > now() - windowMs;
+    },
+    /** Throws on a sub already linked elsewhere (the UNIQUE index). */
+    linkLinkedin(userId, { subHash, name, photo = null, photoType = '' }) {
+      tx(() => {
+        const old = S.linkedinOf(userId);
+        if (old && old.sub_hash !== subHash) S.releaseLinkedin(old.sub_hash, userId, false);
+        q('DELETE FROM linkedin_released WHERE sub_hash = ? AND user_id = ?').run(subHash, userId);
+        q('DELETE FROM linkedin_links WHERE user_id = ?').run(userId);
+        q(`INSERT INTO linkedin_links (user_id, sub_hash, name, photo, photo_type, linked_at)
+           VALUES (?, ?, ?, ?, ?, ?)`).run(userId, subHash, String(name).slice(0, 120), photo, photoType, now());
+      });
+    },
+    /** held: they were paused when they let it go. */
+    unlinkLinkedin(userId, held = false) {
+      const li = S.linkedinOf(userId);
+      if (li) S.releaseLinkedin(li.sub_hash, userId, held);
+      q('DELETE FROM linkedin_links WHERE user_id = ?').run(userId);
+    },
+    releaseLinkedin(subHash, userId, held) {
+      q(`INSERT INTO linkedin_released (sub_hash, user_id, held, released_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT(sub_hash) DO UPDATE SET user_id = excluded.user_id,
+           held = MAX(linkedin_released.held, excluded.held), released_at = excluded.released_at`)
+        .run(subHash, userId, held ? 1 : 0, now());
+    },
+    /** A sign-in started and not finished, dropped on sign-out. */
+    dropOauthStates(userId) {
+      q('DELETE FROM oauth_states WHERE user_id = ?').run(userId);
+    },
+    saveOauthState(stateHash, browserHash, userId, expiresAt) {
+      q('DELETE FROM oauth_states WHERE user_id = ?').run(userId);   // one at a time
+      q('INSERT INTO oauth_states (state, browser, user_id, expires_at) VALUES (?, ?, ?, ?)')
+        .run(stateHash, browserHash, userId, expiresAt);
+    },
+    /** Single use: the row is gone whether or not what follows works. */
+    takeOauthState(stateHash) {
+      const row = q('SELECT * FROM oauth_states WHERE state = ?').get(String(stateHash || ''));
+      if (row) q('DELETE FROM oauth_states WHERE state = ?').run(row.state);
+      return row || null;
+    },
+    issuePose(userId, pose) {
+      q(`INSERT INTO selfie_poses (user_id, pose, issued_at) VALUES (?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET pose = excluded.pose, issued_at = excluded.issued_at`)
+        .run(userId, pose, now());
+    },
+    poseOf(userId) {
+      return q('SELECT * FROM selfie_poses WHERE user_id = ?').get(userId) || null;
+    },
+    /** A selfie taken while paired is seen by that buddy at once, so it is
+     *  "used" from the start and goes when that pact does. */
+    saveSelfie(userId, image, pose) {
+      tx(() => {
+        const used = S.pairedBuddies(userId) > 0 ? 1 : 0;
+        q('DELETE FROM selfie_poses WHERE user_id = ?').run(userId);
+        q(`INSERT INTO selfies (user_id, image, pose, taken_at, used) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, pose = excluded.pose,
+             taken_at = excluded.taken_at, used = excluded.used`).run(userId, image, pose, now(), used);
+      });
+    },
+    /** Pacts with somebody else in them and still on: what a selfie is
+     *  being shown in. A pact where both went is over. */
+    pairedBuddies(userId) {
+      return q(`SELECT COUNT(*) AS n FROM buddies b
+                WHERE b.status = 'active' AND b.b_id IS NOT NULL AND (b.a_id = ? OR b.b_id = ?)
+                  AND ${BOTH_WENT_NOT}`).get(userId, userId).n;
+    },
+    selfieOf(userId) {
+      return q('SELECT * FROM selfies WHERE user_id = ?').get(userId) || null;
+    },
+    deleteSelfie(userId) {
+      q('DELETE FROM selfies WHERE user_id = ?').run(userId);
+    },
+    markSelfiesUsed(userIds) {
+      userIds.filter(Boolean).forEach((id) => q('UPDATE selfies SET used = 1 WHERE user_id = ?').run(id));
+    },
+    /**
+     * A selfie is kept while a buddy is looking at it: a pact with someone
+     * in it, still on. Past maxMs it goes even so, since a pact nobody ends
+     * would otherwise keep it for ever. Otherwise it goes once it is older
+     * than freshMs (too old to start a pact with, waiting or not), or once a
+     * buddy has seen it and nothing of this person's is live.
+     */
+    tidySelfies(userIds, freshMs = 30 * 86400000, maxMs = 180 * 86400000) {
+      userIds.filter(Boolean).forEach((id) => {
+        const s = S.selfieOf(id);
+        if (!s) return;
+        const age = now() - s.taken_at;
+        if (age > maxMs) return S.deleteSelfie(id);
+        if (S.pairedBuddies(id) > 0) return;
+        if (age > freshMs || (s.used && S.liveBuddies(id) === 0)) S.deleteSelfie(id);
+      });
+    },
+    saveBigFive(userId, answers, t) {
+      q(`INSERT INTO big_five (user_id, answers, e, a, c, n, o, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET answers = excluded.answers, e = excluded.e, a = excluded.a,
+           c = excluded.c, n = excluded.n, o = excluded.o, taken_at = excluded.taken_at`)
+        .run(userId, answers.join(','), t.e, t.a, t.c, t.n, t.o, now());
+    },
+    bigFiveOf(userId) {
+      return q('SELECT * FROM big_five WHERE user_id = ?').get(userId) || null;
+    },
+    buddyCheckOf(buddyId, userId) {
+      return q('SELECT * FROM buddy_checks WHERE buddy_id = ? AND user_id = ?').get(buddyId, userId) || null;
+    },
+    saveBuddyCheck(buddyId, userId, off) {
+      q('INSERT INTO buddy_checks (buddy_id, user_id, off, created_at) VALUES (?, ?, ?, ?)')
+        .run(buddyId, userId, off ? 1 : 0, now());
+    },
+    /** How many different people have said a pact with this person felt
+     *  off, with no moderator having looked yet. Only a concern that came
+     *  through the question after a real pact counts: a report that merely
+     *  carries the same reason, from anybody, does not. */
+    openBuddyConcerns(userId) {
+      return q(`SELECT COUNT(DISTINCT r.reporter_id) AS n FROM reports r
+                WHERE r.reported_id = ? AND r.reason = 'buddy-concern' AND r.resolved_at IS NULL
+                  AND EXISTS (SELECT 1 FROM buddy_checks c JOIN buddies b ON b.id = c.buddy_id
+                              WHERE c.user_id = r.reporter_id AND c.off = 1
+                                AND (b.a_id = r.reported_id OR b.b_id = r.reported_id))`).get(userId).n;
+    },
+
     // ---- sessions ----
     createSession(token, userId, ttlMs) {
       const t = now();
@@ -1208,6 +1621,7 @@ function createStore(db) {
           username: u.username, display: u.display, city: u.city, bio: u.bio,
           email: u.email || null, emailVerified: !!u.email_verified,
           discoverable: !!u.discoverable, openToDirect: !!u.open_to_direct,
+          welcomer: u.welcomer ? new Date(u.welcomer).toISOString() : null,
           createdAt: new Date(u.created_at).toISOString(),
           lastSeen: new Date(u.last_seen).toISOString()
         },
@@ -1231,6 +1645,24 @@ function createStore(db) {
         vouchesReceived: all('SELECT circle_id, from_id, created_at FROM vouches WHERE to_id = ?', userId),
         rsvps: all('SELECT meetup_id, answer, plan, at FROM meetup_rsvps WHERE user_id = ?', userId),
         attendance: all('SELECT occurrence_id, attended, at FROM attendance WHERE user_id = ?', userId),
+        buddies: all(`SELECT b.id, b.via, b.status, b.created_at, b.paired_at, b.ended_at,
+                             b.a_id = ? AS startedByMe,
+                             -- A local you asked is not named until they say yes,
+                             -- here any more than on the card.
+                             CASE WHEN b.via = 'local' AND b.a_id = ? AND b.paired_at IS NULL
+                                  THEN NULL ELSE u.username END AS other
+                      FROM buddies b
+                      LEFT JOIN users u ON u.id = CASE WHEN b.a_id = ? THEN b.b_id ELSE b.a_id END
+                      WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId, userId),
+        buddyPromises: all(`SELECT buddy_id, org_id, org_name, city_name, due, plan, outcome, note, checked_at
+                            FROM buddy_sides WHERE user_id = ?`, userId),
+        // The images themselves are encrypted here; the API's own routes
+        // show them to you. What is listed is what is held.
+        linkedin: all(`SELECT name, linked_at, photo IS NOT NULL AS hasPhoto
+                       FROM linkedin_links WHERE user_id = ?`, userId),
+        selfie: all('SELECT pose, taken_at, used FROM selfies WHERE user_id = ?', userId),
+        bigFive: all('SELECT answers, e, a, c, n, o, taken_at FROM big_five WHERE user_id = ?', userId),
+        buddyChecks: all('SELECT buddy_id, off, created_at FROM buddy_checks WHERE user_id = ?', userId),
         blocks: all('SELECT blocked_id, created_at FROM blocks WHERE blocker_id = ?', userId),
         reportsMade: all('SELECT reported_id, reason, detail, created_at FROM reports WHERE reporter_id = ?', userId)
       };
@@ -1254,9 +1686,15 @@ function createStore(db) {
      *
      * @returns {{handedOver: number, circlesRemoved: number}}
      */
-    deleteUser(userId) {
+    deleteUser(userId, { held = false } = {}) {
       return tx(() => {
         let handedOver = 0, circlesRemoved = 0;
+        // Their LinkedIn stays spoken for a while, and their buddies' selfies
+        // are tidied once the pacts they were shown in have gone with them.
+        const li = S.linkedinOf(userId);
+        if (li) S.releaseLinkedin(li.sub_hash, userId, held);
+        const partners = q('SELECT a_id, b_id FROM buddies WHERE a_id = ? OR b_id = ?').all(userId, userId)
+          .map((b) => (b.a_id === userId ? b.b_id : b.a_id)).filter(Boolean);
         q('SELECT id FROM circles WHERE host_id = ?').all(userId).forEach((c) => {
           const heir = q(`SELECT user_id FROM circle_members
                           WHERE circle_id = ? AND user_id != ?
@@ -1270,6 +1708,7 @@ function createStore(db) {
           handedOver++;
         });
         q('DELETE FROM users WHERE id = ?').run(userId);
+        S.tidySelfies(partners);
         return { handedOver, circlesRemoved };
       });
     },
@@ -1287,6 +1726,18 @@ function createStore(db) {
       // use either index, and this is the shape that lets both be used.
       q('DELETE FROM verifications WHERE used_at IS NOT NULL').run();
       q('DELETE FROM verifications WHERE expires_at < ?').run(t);
+      // A pact that ended, lapsed or was turned down stays visible for a
+      // fortnight so its card can say what happened. A year on, nobody needs
+      // a record of who once meant to go to a farm with whom.
+      q(`DELETE FROM buddies WHERE status IN ('ended', 'declined', 'lapsed')
+           AND COALESCE(ended_at, expires_at, created_at) < ?`).run(t - 365 * 86400000);
+      q('DELETE FROM oauth_states WHERE expires_at < ?').run(t);
+      q('DELETE FROM selfie_poses WHERE issued_at < ?').run(t - 86400000);
+      q('DELETE FROM linkedin_released WHERE held = 0 AND released_at < ?').run(t - 30 * 86400000);
+      q('DELETE FROM linkedin_released WHERE released_at < ?').run(t - 365 * 86400000);
+      // Pacts lapse on read, so a selfie can outlive its last pact without
+      // anything ending it by hand. This is what catches those.
+      S.tidySelfies(q('SELECT user_id FROM selfies').all().map((r) => r.user_id));
     }
   };
   return S;

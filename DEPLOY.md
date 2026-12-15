@@ -47,6 +47,9 @@ npm run stop
 | `SECURE` | unset | Set to `1` **only** behind TLS. Marks the session cookie `Secure` and sends HSTS |
 | `MAIL_TRANSPORT` | `file` | `file` writes verification emails to `server/data/outbox/` and the log. Anything else needs a transport implemented in `server/mail.js` |
 | `DB` | `server/data/community.db` | Used by the backup and moderation tools |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy. Keep the secret in your platform's secret store |
+| `DATA_KEY` | unset | 32 bytes, base64. Encrypts selfies and LinkedIn photos at rest. Unset, `server/data/data.key` is created on first run |
+| `LINKEDIN_FAKE` | unset | `1` on a developer's machine only. Refused with `SECURE=1` |
 
 ### Put it behind TLS
 
@@ -84,6 +87,10 @@ one the caller wrote themselves.
       a real transport is configured nobody can verify an address, and
       verification is what unlocks messaging — the social half of the app is
       inert without it
+- [ ] **The photo key backed up, apart from the database backups.** A backup
+      cannot show its selfies without `DATA_KEY` (or `server/data/data.key`),
+      which is the point; keep the key in your secret store, not beside them.
+- [ ] **LinkedIn sign-in registered**, or buddies stay off for everyone.
 - [ ] **Backups scheduled.** `npm run backup` takes a consistent snapshot with
       `VACUUM INTO` and keeps the last 14. A daily cron entry is enough.
       Restore instructions print with every backup

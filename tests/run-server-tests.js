@@ -20,9 +20,58 @@ const captureMailer = {
   async sendVerification({ to, link }) { sentMail.push({ to, link }); return { ok: true }; }
 };
 
+// LinkedIn, played by a stub: its token endpoint, its userinfo endpoint and
+// its image host. A code of 'li-<name>' signs in as <name>; anything else is
+// refused the way LinkedIn refuses a code it did not issue.
+const LI_URLS = {
+  authorizeUrl: 'https://www.linkedin.com/oauth/v2/authorization',
+  tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
+  userinfoUrl: 'https://api.linkedin.com/v2/userinfo'
+};
+const liCalls = [];
+/** A JPEG as far as the server can tell: the right first and last bytes. */
+function jpeg(size, fill) {
+  const b = Buffer.alloc(size, fill || 0x41);
+  b[0] = 0xff; b[1] = 0xd8; b[2] = 0xff; b[3] = 0xe0;
+  b[size - 2] = 0xff; b[size - 1] = 0xd9;
+  return b;
+}
+const LI_PHOTO = jpeg(4096, 0x4c);
+const linkedinStub = Object.assign({
+  clientId: 'test-client', clientSecret: 'test-secret',
+  redirectUri: 'http://127.0.0.1/api/vetting/linkedin/callback',
+  async fetch(url, init) {
+    liCalls.push(String(url));
+    const json = (o, status) => new Response(JSON.stringify(o), {
+      status: status || 200, headers: { 'content-type': 'application/json' } });
+    if (url === LI_URLS.tokenUrl) {
+      const f = new URLSearchParams(init.body);
+      if (f.get('client_secret') !== 'test-secret' || !/^li-/.test(f.get('code') || '')) {
+        return json({ error: 'invalid_grant' }, 400);
+      }
+      if (f.get('code') === 'li-broken') return json({ error: 'server_error' }, 500);
+      return json({ access_token: 'tok-' + f.get('code').slice(3), expires_in: 3600 });
+    }
+    if (url === LI_URLS.userinfoUrl) {
+      const name = String(init.headers.Authorization || '').replace(/^Bearer tok-/, '');
+      return json({
+        sub: 'sub-' + name.replace(/-elsewhere$/, ''),
+        name: name.charAt(0).toUpperCase() + name.slice(1) + ' Example',
+        picture: /-elsewhere$/.test(name) ? 'https://evil.example/face.jpg'
+          : 'https://media.licdn.com/dms/image/' + name + '.jpg'
+      });
+    }
+    if (/^https:\/\/media\.licdn\.com\//.test(url)) {
+      return new Response(LI_PHOTO, { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
+    return new Response('no', { status: 404 });
+  }
+}, LI_URLS);
+
 // Signup-per-IP is the one limit that gets in the test's way (every request
 // here comes from one address); the limits under test keep their real values.
 const { server, store } = createApp({
+  linkedin: linkedinStub,
   file: path.join(tmp, 'test.db'),
   limits: { signupsPerIpPerHour: 100 },
   mailer: captureMailer,
@@ -54,24 +103,49 @@ globalThis.fetch = function (input, init) {
   return rawFetch(input, o);
 };
 
-/** Minimal cookie-aware client. */
+/** Minimal cookie-aware client. Keeps every cookie by name, the way a
+ *  browser does: the LinkedIn sign-in sets one of its own beside the session. */
 function client() {
-  let jar = '';
-  return async function call(method, url, body) {
+  const jar = new Map();
+  const header = () => Array.from(jar).map(([k, v]) => k + '=' + v).join('; ');
+  const take = (res) => {
+    (res.headers.getSetCookie ? res.headers.getSetCookie() : []).forEach((c) => {
+      const first = c.split(';')[0];
+      const i = first.indexOf('=');
+      const k = first.slice(0, i), v = first.slice(i + 1);
+      if (/Max-Age=0\b/i.test(c) || v === '') jar.delete(k); else jar.set(k, v);
+    });
+  };
+  async function call(method, url, body) {
     // fetch refuses a body on GET or HEAD outright, so a stray `{}` or `null`
     // there would throw instead of making the request.
     if (method === 'GET' || method === 'HEAD') body = undefined;
     const res = await fetch(base + url, {
       method,
-      headers: Object.assign({ 'Content-Type': 'application/json' }, jar ? { Cookie: jar } : {}),
+      headers: Object.assign({ 'Content-Type': 'application/json' }, jar.size ? { Cookie: header() } : {}),
       body: body === undefined ? undefined : JSON.stringify(body)
     });
-    const set = res.headers.getSetCookie ? res.headers.getSetCookie() : [];
-    set.forEach((c) => { jar = c.split(';')[0]; });
+    take(res);
     let data = null;
     try { data = await res.json(); } catch (e) { data = null; }
     return { status: res.status, data };
+  }
+  /** A GET that does not follow a redirect: for the sign-in round trip. */
+  call.go = async function (url) {
+    const res = await fetch(base + url, { redirect: 'manual', headers: jar.size ? { Cookie: header() } : {} });
+    take(res);
+    await res.arrayBuffer();
+    return { status: res.status, location: res.headers.get('location') || '' };
   };
+  /** The raw response, for images. */
+  call.raw = async function (url) {
+    const res = await fetch(base + url, { headers: jar.size ? { Cookie: header() } : {} });
+    take(res);
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return { status: res.status, type: res.headers.get('content-type') || '', bytes };
+  };
+  call.jar = jar;
+  return call;
 }
 
 let base;
@@ -94,6 +168,27 @@ async function verifyEmail(call, email) {
   const link = sentMail[sentMail.length - 1].link;
   const token = new URL(link).searchParams.get('token');
   return call('GET', '/api/verify?token=' + token);
+}
+
+/** LinkedIn's round trip, the way a browser makes it: start, LinkedIn sends
+ *  you back with a code and the state, the callback links the account. */
+async function linkLinkedIn(call, name) {
+  const s = await call.go('/api/vetting/linkedin/start');
+  const state = new URL(s.location, 'http://x').searchParams.get('state');
+  const r = await call.go('/api/vetting/linkedin/callback?code=li-' + name + '&state=' + state);
+  return r.location;
+}
+async function takeSelfie(call) {
+  const p = await call('POST', '/api/vetting/pose');
+  return call('POST', '/api/vetting/selfie', {
+    pose: p.data.pose.id, image: 'data:image/jpeg;base64,' + jpeg(3000).toString('base64')
+  });
+}
+/** Everything a buddy asks of someone: LinkedIn, a selfie, the Big Five. */
+async function vet(call, name, answers) {
+  await linkLinkedIn(call, name);
+  await takeSelfie(call);
+  await call('POST', '/api/vetting/bigfive', { answers: answers || new Array(20).fill(3) });
 }
 
 (async function main() {
@@ -1867,6 +1962,850 @@ async function verifyEmail(call, email) {
     eq(r.status, 201, 'and the message is allowed on the strength of the pair');
   });
 
+  await group('accountability buddies', async () => {
+    // Four people in Portland and one in Denver. Each saves a place and asks
+    // for somebody to hold them to its first step.
+    const mk = async (name, city) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city });
+      return c;
+    };
+    const pia = await mk('pia', 'Portland'), raf = await mk('raf', 'Portland');
+    const sol = await mk('sol', 'Portland'), tam = await mk('tam', 'Portland');
+    const den = await mk('den', 'Denver');
+    const soon = Date.now() + 5 * 86400000;
+    const place = (orgId, orgName, interests, cityName) => ({
+      orgId, orgName, cityName: cityName || 'Portland', interests, due: soon,
+      plan: 'Saturday morning, the 14 bus from home, straight after breakfast.'
+    });
+    const farm = place('pdx-farm', 'Zenger Farm', ['gardening', 'food']);
+    const garden = place('pdx-garden', 'Learning Gardens', ['gardening', 'environment']);
+
+    // Nobody signed out, and nobody unverified, gets one.
+    eq((await client()('GET', '/api/buddies')).status, 401, 'the list needs a session');
+    let r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 403, 'a buddy needs a verified email first');
+    for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
+      await verifyEmail(c, n + '@example.com');
+    }
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'invite' }, farm));
+    eq(r.status, 403, 'and then, to invite someone, vetting: LinkedIn and a selfie');
+    ok(r.data.needs && r.data.needs.indexOf('linkedin') !== -1 && r.data.needs.indexOf('selfie') !== -1 &&
+       r.data.needs.indexOf('bigfive') === -1 && r.data.needs.indexOf('email') === -1,
+       'the refusal says what is still needed, and the email is no longer on it');
+    for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
+      await vet(c, n);
+    }
+
+    // The ask has to be a real first step.
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { plan: 'soon' }));
+    eq(r.status, 400, 'a plan has to say when, where and how');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { due: Date.now() - 86400000 }));
+    eq(r.status, 400, 'a day that has gone is refused');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm, { due: Date.now() + 200 * 86400000 }));
+    eq(r.status, 400, 'and so is one too far out to be a first step');
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'teleport' }, farm));
+    eq(r.status, 400, 'an unknown way of finding one is refused');
+
+    // Matching: same city, a shared interest, the longest waiter first.
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 201, 'asking to be matched works');
+    eq(r.data.status, 'waiting', 'and with nobody else looking, it waits');
+    const piaPact = r.data.id;
+    r = await pia('POST', '/api/buddies', Object.assign({ via: 'match' }, farm));
+    eq(r.status, 409, 'one pact per place');
+
+    r = await den('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('den-farm', 'Denver Urban Gardens', ['gardening'], 'Denver')));
+    eq(r.data.status, 'waiting', 'somebody in another city is not a match');
+
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('pdx-choir', 'Portland Gay Men’s Chorus', ['music'])));
+    eq(r.data.status, 'waiting', 'nor is someone in the same city with nothing in common');
+
+    r = await sol('POST', '/api/buddies', Object.assign({ via: 'match' }, garden));
+    eq(r.status, 201, 'a second gardener in Portland');
+    eq(r.data.status, 'active', 'is paired at once');
+    eq(r.data.id, piaPact, 'with the person who had been waiting');
+
+    let list = (await pia('GET', '/api/buddies')).data;
+    const pact = list.buddies.filter((b) => b.id === piaPact)[0];
+    eq(pact.status, 'active', 'the waiter sees the pact go live');
+    eq(pact.them.display, 'sol', 'with who it is');
+    eq(pact.theirs.orgName, 'Learning Gardens', 'their place');
+    ok(/14 bus/.test(pact.theirs.plan), 'and their plan: a promise one person can see is the point');
+    eq(pact.mine.stage, 'before', 'nothing is due yet');
+    const piaId = store.userByName('pia').id, solId = store.userByName('sol').id;
+    eq((store.connectionBetween(piaId, solId) || {}).status, 'accepted',
+       'and the two can talk in the inbox');
+
+    // Outsiders see nothing, and cannot act on it.
+    eq((await tam('POST', '/api/buddies/' + piaPact + '/checkin', { went: true })).status, 404,
+       'someone outside the pact cannot check in on it');
+    ok(!(await tam('GET', '/api/buddies')).data.buddies.some((b) => b.id === piaPact),
+       'or see it in their list');
+
+    // Checking in: went, or did not, with one line.
+    r = await pia('POST', '/api/buddies/' + piaPact + '/again', { due: soon, plan: 'Sunday instead, by bike from home.' });
+    eq(r.status, 409, 'a new date before the old one is due is refused');
+    r = await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: 'yes' });
+    eq(r.status, 400, 'a check-in says yes or no, not something else');
+    // Wind sol's day back so it has come and gone.
+    store.db.prepare('UPDATE buddy_sides SET due = ? WHERE buddy_id = ? AND user_id = ?')
+      .run(Date.now() - 3600000, piaPact, solId);
+    const unread = (await sol('GET', '/api/unread')).data;
+    eq(unread.buddies, 1, 'a day gone with no word on it is the one thing counted');
+    r = await sol('POST', '/api/buddies/' + piaPact + '/checkin', { went: false, note: 'Rained off. Trying again.' });
+    eq(r.status, 200, 'saying you did not go is allowed, and is an answer');
+    eq(r.data.buddy.mine.stage, 'missed', 'and it is recorded as such');
+    eq((await sol('GET', '/api/unread')).data.buddies, 0, 'and nothing is owed any more');
+    r = await sol('POST', '/api/buddies/' + piaPact + '/again', { due: soon, plan: 'Next Saturday, 14 bus, umbrella this time.' });
+    eq(r.status, 200, 'a missed day can be given a new one');
+    eq(r.data.buddy.mine.stage, 'before', 'which clears the last answer');
+    eq(r.data.buddy.mine.orgName, 'Learning Gardens', 'and keeps the place');
+    r = await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: true, note: 'x'.repeat(400) });
+    eq(r.status, 400, 'a note is a line, not a letter');
+    await pia('POST', '/api/buddies/' + piaPact + '/checkin', { went: true, note: 'Planted garlic.' });
+    await sol('POST', '/api/buddies/' + piaPact + '/checkin', { went: true });
+    list = (await sol('GET', '/api/buddies')).data;
+    eq(list.buddies.filter((b) => b.id === piaPact)[0].theirs.note, 'Planted garlic.', 'a buddy sees the line');
+    ok(list.buddies.filter((b) => b.id === piaPact)[0].bothWent, 'and that you both went');
+
+    // An invite link, for a friend you already know.
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('pdx-run', 'Portland Running Co', ['running'])));
+    eq(r.status, 201, 'an invite link can be made');
+    ok(typeof r.data.token === 'string' && r.data.token.length >= 30, 'with a long random token');
+    const token = r.data.token, invitePact = r.data.id;
+    ok(!store.db.prepare('SELECT 1 FROM buddies WHERE token = ?').get(token),
+       'which is never stored as itself');
+    const peek = await client()('POST', '/api/buddies/invite', { token });
+    eq(peek.status, 200, 'the link says what it is before anyone signs in');
+    eq(peek.data.from, 'tam', 'who sent it');
+    eq(peek.data.place.orgName, 'Portland Running Co', 'and for what');
+    ok(!('plan' in peek.data.place), 'but not the sender’s plan, which is for their buddy');
+    eq((await client()('POST', '/api/buddies/invite', { token: 'not-a-token' })).status, 404,
+       'a made-up token finds nothing');
+    eq((await tam('POST', '/api/buddies/join', Object.assign({ token }, farm))).status, 400,
+       'you cannot accept your own invitation');
+    const friend = await mk('friend', 'Portland');
+    r = await friend('POST', '/api/buddies/join', Object.assign({ token }, place('pdx-run', 'Portland Running Co', ['running'])));
+    eq(r.status, 403, 'a friend is vetted like anyone else');
+    ok(r.data.needs && r.data.needs.join(',') === 'selfie,linkedin',
+       'LinkedIn and a selfie, but not a confirmed email or the Big Five');
+    await linkLinkedIn(friend, 'friend');
+    await takeSelfie(friend);
+    r = await friend('POST', '/api/buddies/join', Object.assign({ token }, place('pdx-run', 'Portland Running Co', ['running'])));
+    eq(r.status, 200, 'and once vetted, can accept it without confirming an email');
+    eq(r.data.id, invitePact, 'joining the pact it was made for');
+    eq((await raf('POST', '/api/buddies/join', Object.assign({ token }, farm))).status, 404,
+       'and the link is single-use');
+
+    // Asking someone from a circle.
+    const tamId = store.userByName('tam').id, rafId = store.userByName('raf').id;
+    const cid = store.createCircle({ name: 'Portland growers', city: 'Portland',
+      blurb: 'People who grow things in Portland and like to talk about it.',
+      question: 'What are you growing?', hostId: tamId, cap: 6, minTrust: 0, interests: ['gardening'] });
+    store.addMember(cid, rafId);
+    store.addMember(cid, piaId);
+    store.addCircleMessage(cid, tamId, 'Tomatoes, badly. Anyone else?', 'chat');
+    let cands = (await tam('GET', '/api/buddies/candidates')).data.people;
+    eq(cands.length, 0, 'nobody to ask until they have spoken too');
+    store.addCircleMessage(cid, rafId, 'Beans, which are forgiving.', 'chat');
+    cands = (await tam('GET', '/api/buddies/candidates')).data.people;
+    eq(cands.map((p) => p.userId).join(), String(rafId), 'someone who has spoken can be asked');
+    eq(cands[0].circleName, 'Portland growers', 'and the list says where you know them from');
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'circle', userId: piaId }, garden));
+    eq(r.status, 403, 'someone in the circle who has never spoken cannot be asked');
+    r = await tam('POST', '/api/buddies', Object.assign({ via: 'circle', userId: rafId }, garden));
+    eq(r.status, 201, 'someone who has can');
+    eq(r.data.status, 'asked', 'and it waits on their answer');
+    const askPact = r.data.id;
+    const rafView = (await raf('GET', '/api/buddies')).data;
+    const ask = rafView.buddies.filter((b) => b.id === askPact)[0];
+    ok(ask && ask.asksMe, 'the person asked sees it');
+    eq(ask.theirs.orgName, 'Learning Gardens', 'with what they are being asked to hold the asker to');
+    eq(rafView.needsMe, 1, 'and it is counted as waiting on them');
+    eq((await tam('POST', '/api/buddies/' + askPact + '/accept', garden)).status, 409,
+       'the asker cannot accept on their behalf');
+    r = await raf('POST', '/api/buddies/' + askPact + '/decline');
+    eq(r.status, 200, 'saying no is one tap');
+    const tamView = (await tam('GET', '/api/buddies')).data.buddies.filter((b) => b.id === askPact)[0];
+    eq(tamView.status, 'declined', 'and the asker is told, plainly');
+    ok(!(await raf('GET', '/api/buddies')).data.buddies.some((b) => b.id === askPact),
+       'while the person who said no is not reminded of it');
+
+    // Ending, blocking, and the ceiling on how many at once.
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'circle', userId: tamId },
+      place('pdx-beans', 'Growing Gardens', ['gardening'])));
+    eq(r.status, 403, 'a no holds for a while in both directions');
+    store.db.prepare("UPDATE buddies SET ended_at = ? WHERE id = ?").run(Date.now() - 31 * 86400000, askPact);
+    r = await raf('POST', '/api/buddies', Object.assign({ via: 'circle', userId: tamId },
+      place('pdx-beans', 'Growing Gardens', ['gardening'])));
+    eq(r.status, 201, 'a second ask the other way, a month on');
+    await tam('POST', '/api/blocks', { userId: rafId });
+    eq(store.buddyById(r.data.id).status, 'ended', 'a block ends any pact between the two');
+    ok(!(await tam('GET', '/api/buddies/candidates')).data.people.some((p) => p.userId === rafId),
+       'and takes them off the list of people to ask');
+
+    const den2 = await mk('den2', 'Denver');
+    await verifyEmail(den2, 'den2@example.com'); await vet(den2, 'den2');
+    for (let i = 0; i < 3; i++) {
+      r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' },
+        place('den-' + i, 'Denver place ' + i, ['books'], 'Denver')));
+    }
+    eq(r.status, 201, 'three on the go is fine');
+    r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('den-x', 'One more', ['books'], 'Denver')));
+    eq(r.status, 409, 'a fourth is refused: finish or end one first');
+    const first = (await den2('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'invited')[0];
+    r = await den2('POST', '/api/buddies/' + first.id + '/link');
+    eq(r.status, 200, 'an invite link can be remade');
+    eq((await client()('POST', '/api/buddies/invite', { token: r.data.token })).status, 200, 'and the new one works');
+    await den2('POST', '/api/buddies/' + first.id + '/end');
+    ok(!(await den2('GET', '/api/buddies')).data.buddies.some((b) => b.id === first.id),
+       'ending your own leaves nothing to tell you about');
+    r = await den2('POST', '/api/buddies', Object.assign({ via: 'invite' }, place('den-x', 'One more', ['books'], 'Denver')));
+    eq(r.status, 201, 'and frees a place for another');
+
+    // Ending a live pact: the other person is told, once, quietly.
+    await sol('POST', '/api/buddies/' + piaPact + '/end');
+    const told = (await pia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === piaPact)[0];
+    eq(told.status, 'ended', 'when your buddy steps back you see it');
+    ok(!told.endedByMe, 'and that it was them');
+    const kept = (await sol('GET', '/api/buddies')).data.buddies.filter((b) => b.id === piaPact)[0];
+    ok(kept && kept.check && !kept.check.answered,
+       'the one who ended it after the day still gets the private question');
+    await sol('POST', '/api/buddies/' + piaPact + '/check', { off: false });
+    ok(!(await sol('GET', '/api/buddies')).data.buddies.some((b) => b.id === piaPact),
+       'and once it is answered, it is simply gone for them');
+
+    // A match request past its day lapses rather than waiting forever.
+    store.db.prepare('UPDATE buddies SET expires_at = ? WHERE status = ? AND a_id = ?')
+      .run(Date.now() - 1000, 'waiting', store.userByName('den').id);
+    const lapsed = (await den('GET', '/api/buddies')).data.buddies.filter((b) => b.via === 'match')[0];
+    eq(lapsed.status, 'lapsed', 'a match nobody answered before the day lapses');
+    const den3 = await mk('den3', 'Denver');
+    await verifyEmail(den3, 'den3@example.com'); await vet(den3, 'den3');
+    r = await den3('POST', '/api/buddies', Object.assign({ via: 'match' },
+      place('den-farm2', 'Another garden', ['gardening'], 'Denver')));
+    eq(r.status, 201, 'a new gardener in Denver can ask');
+    eq(r.data.status, 'waiting', 'and a lapsed request is never paired with anyone');
+
+    // From the review, each reproduced before it was fixed.
+    const xa = await mk('xan', 'Austin'), xb = await mk('xbo', 'Austin');
+    await verifyEmail(xa, 'xan@example.com'); await verifyEmail(xb, 'xbo@example.com');
+    await vet(xa, 'xan'); await vet(xb, 'xbo');
+    const xaId = store.userByName('xan').id, xbId = store.userByName('xbo').id;
+    const aus = (id) => place(id, 'Austin place ' + id, ['books'], 'Austin');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'invite' }, aus('a1')));
+    await xb('POST', '/api/buddies/join', Object.assign({ token: r.data.token }, aus('b1')));
+    const doneId = r.data.id;
+    await xa('POST', '/api/buddies/' + doneId + '/checkin', { went: true });
+    r = await xa('POST', '/api/buddies/' + doneId + '/checkin', { went: false });
+    eq(r.status, 409, 'a check-in is said once; a miss gets a new day, not a rewrite');
+    await xb('POST', '/api/buddies/' + doneId + '/checkin', { went: true });
+    eq(store.liveBuddies(xaId), 0, 'a pact where both went no longer holds one of your three');
+
+    r = await xa('POST', '/api/buddies/' + doneId + '/end');
+    eq(r.status, 200, 'ending a finished pact works');
+    r = await xb('POST', '/api/buddies/' + doneId + '/end');
+    eq(r.status, 409, 'and a second end cannot rewrite who stepped back');
+    eq(store.buddyById(doneId).ended_by, xaId, 'so it still says who did');
+    ok(!store.selfieOf(xaId) && !store.selfieOf(xbId),
+       'both went, so the selfies they showed each other are deleted');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'invite' }, aus('a9')));
+    ok(r.status === 403 && r.data.needs.join() === 'selfie', 'and the next pact asks for a fresh one');
+    await takeSelfie(xa); await takeSelfie(xb);
+
+    const cid2 = store.createCircle({ name: 'Austin readers', city: 'Austin',
+      blurb: 'People in Austin who read and want to talk about it.',
+      question: 'What are you reading?', hostId: xaId, cap: 6, minTrust: 0, interests: ['books'] });
+    store.addMember(cid2, xbId);
+    store.addCircleMessage(cid2, xaId, 'Middlemarch, slowly.', 'chat');
+    store.addCircleMessage(cid2, xbId, 'Something with dragons.', 'chat');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a2')));
+    eq(r.status, 201, 'an ask');
+    ok(store.buddyById(r.data.id).expires_at > Date.now(), 'has a date it lapses on');
+    await xb('POST', '/api/buddies/' + r.data.id + '/decline');
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a3')));
+    eq(r.status, 403, 'and after a no, the same person cannot be asked again straight away');
+    ok(!(await xa('GET', '/api/buddies/candidates')).data.people.some((p) => p.userId === xbId),
+       'or offered as someone to ask');
+    store.db.prepare("UPDATE buddies SET ended_at = ? WHERE status = 'declined' AND a_id = ?")
+      .run(Date.now() - 31 * 86400000, xaId);
+    r = await xa('POST', '/api/buddies', Object.assign({ via: 'circle', userId: xbId }, aus('a3')));
+    eq(r.status, 201, 'a month later they can');
+    store.db.prepare('UPDATE buddies SET expires_at = ? WHERE id = ?').run(Date.now() - 1000, r.data.id);
+    eq(store.liveBuddies(xaId), 0, 'an ask nobody answers lapses rather than holding a slot');
+    eq(store.buddyById(r.data.id).status, 'lapsed', 'and says so');
+
+    // What is held about you goes with you.
+    const dump = (await pia('GET', '/api/me/export')).data;
+    ok(Array.isArray(dump.buddies) && dump.buddies.length >= 1, 'pacts are in the export');
+    ok(dump.buddyPromises.some((p) => p.org_name === 'Zenger Farm'), 'and what you promised');
+  });
+
+  await group('vetting a buddy (2026-12-14)', async () => {
+    const mk = async (name, city) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const vic = await mk('vic', 'Tucson'), wes = await mk('wes', 'Tucson');
+    const id = (n) => store.userByName(n).id;
+
+    let r = await vic('GET', '/api/vetting');
+    eq(r.status, 200, 'what vetting still needs can be read');
+    eq(r.data.needs.match.join(), '', 'asking for a match needs nothing more once the email is confirmed');
+    eq(r.data.needs.pair.join(), 'selfie,linkedin', 'being paired needs the two that prove a person');
+    eq(r.data.needs.invite.join(), 'selfie,linkedin', 'an invite needs the two that prove a person');
+    eq(r.data.bigFiveItems.length, 20, 'and the twenty questions come with it');
+    eq(r.data.linkedinReady, true, 'LinkedIn sign-in is set up on this server');
+    const headers = (await got('/api/health')).headers;
+    ok(/camera=\(self\)/.test(headers.get('permissions-policy') || ''),
+       'the camera is allowed on this origin, and only this one');
+
+    // ---- LinkedIn ----
+    r = await client().go('/api/vetting/linkedin/start');
+    ok(/#vetting=signin$/.test(r.location), 'signed out, the start sends you to sign in');
+    const s1 = await vic.go('/api/vetting/linkedin/start');
+    eq(s1.status, 302, 'the start is a redirect');
+    const to = new URL(s1.location);
+    eq(to.origin + to.pathname, LI_URLS.authorizeUrl, 'to LinkedIn');
+    eq(to.searchParams.get('scope'), 'openid profile', 'asking only for a name and a photo, not an email');
+    eq(to.searchParams.get('client_id'), 'test-client', 'as this app');
+    ok(vic.jar.has('li_flow'), 'and the browser gets a cookie of its own for the trip');
+    const state = to.searchParams.get('state');
+    ok(state && state.length >= 30, 'with a long random state');
+    ok(!store.db.prepare('SELECT 1 FROM oauth_states WHERE state = ?').get(state),
+       'kept only as a hash');
+
+    // Someone else's browser bringing that state back is refused: this is
+    // the attack the cookie is for.
+    const mallory = await mk('mallory', 'Tucson');
+    r = await mallory.go('/api/vetting/linkedin/callback?code=li-mallory&state=' + state);
+    ok(/#vetting=linkedin-expired$/.test(r.location), 'a state from another browser links nothing');
+    ok(!store.linkedinOf(id('mallory')) && !store.linkedinOf(id('vic')), 'on either account');
+    r = await vic.go('/api/vetting/linkedin/callback?code=li-vic&state=' + state);
+    ok(/linkedin-expired$/.test(r.location), 'and the state was spent by the attempt: single use');
+
+    let s2 = await vic.go('/api/vetting/linkedin/start');
+    let st = new URL(s2.location).searchParams.get('state');
+    r = await vic.go('/api/vetting/linkedin/callback?error=user_cancelled_login&state=' + st);
+    ok(/linkedin-cancelled$/.test(r.location), 'saying no on LinkedIn is a cancel, not an error');
+    s2 = await vic.go('/api/vetting/linkedin/start');
+    st = new URL(s2.location).searchParams.get('state');
+    r = await vic.go('/api/vetting/linkedin/callback?code=li-broken&state=' + st);
+    ok(/linkedin-failed$/.test(r.location), 'LinkedIn failing is said as a failure');
+    r = await vic.go('/api/vetting/linkedin/callback?code=li-vic&state=made-up');
+    ok(/linkedin-expired$/.test(r.location), 'a made-up state links nothing');
+
+    const before = liCalls.length;
+    ok(/linkedin-linked$/.test(await linkLinkedIn(vic, 'vic')), 'the round trip links the account');
+    ok(liCalls.slice(before).some((u) => u === LI_URLS.tokenUrl) &&
+       liCalls.slice(before).some((u) => u === LI_URLS.userinfoUrl), 'by exchanging the code on the server');
+    const li = store.linkedinOf(id('vic'));
+    eq(li.name, 'Vic Example', 'with the name LinkedIn has');
+    ok(li.sub_hash.length === 64 && !/sub-vic/.test(li.sub_hash), 'and only a hash of its id');
+    ok(li.photo && !Buffer.from(li.photo).includes(LI_PHOTO.subarray(0, 64)), 'its photo is encrypted at rest');
+    let img = await vic.raw('/api/vetting/photo/linkedin');
+    ok(img.status === 200 && img.bytes.equals(LI_PHOTO) && img.type === 'image/jpeg', 'and comes back whole to its owner');
+    eq((await client().raw('/api/vetting/photo/linkedin')).status, 401, 'to nobody signed out');
+
+    r = await linkLinkedIn(wes, 'vic');
+    ok(/linkedin-taken$/.test(r), 'one LinkedIn account cannot vet two people here');
+    ok(/linkedin-linked$/.test(await linkLinkedIn(wes, 'wes-elsewhere')), 'a photo from anywhere but LinkedIn');
+    ok(!store.linkedinOf(id('wes')).photo, 'is not fetched or kept');
+    r = await wes('POST', '/api/vetting/linkedin/unlink');
+    ok(r.status === 200 && !r.data.linkedin, 'a link can be undone');
+    await linkLinkedIn(wes, 'wes');
+
+    // ---- the selfie ----
+    const shot = (size) => 'data:image/jpeg;base64,' + jpeg(size || 3000).toString('base64');
+    r = await vic('POST', '/api/vetting/selfie', { pose: 'three', image: shot() });
+    eq(r.status, 409, 'no selfie without a pose asked for first');
+    let pose = (await vic('POST', '/api/vetting/pose')).data.pose;
+    ok(pose && pose.id && pose.text, 'a pose is picked by the server');
+    const wrong = pose.id === 'three' ? 'thumb' : 'three';
+    eq((await vic('POST', '/api/vetting/selfie', { pose: wrong, image: shot() })).status, 409,
+       'a photo for some other pose is refused');
+    eq((await vic('POST', '/api/vetting/selfie', { pose: pose.id, image: 'data:image/png;base64,iVBORw0KGgo=' })).status, 400,
+       'so is anything but a JPEG');
+    eq((await vic('POST', '/api/vetting/selfie', { pose: pose.id, image: shot(500) })).status, 400,
+       'or something too small to be a photo');
+    const notJpeg = Buffer.alloc(3000, 0x41);
+    eq((await vic('POST', '/api/vetting/selfie', { pose: pose.id,
+      image: 'data:image/jpeg;base64,' + notJpeg.toString('base64') })).status, 400,
+       'or bytes that only claim to be one');
+    r = await vic('POST', '/api/vetting/selfie', { pose: pose.id, image: shot() });
+    eq(r.status, 200, 'the photo for the pose asked for is kept');
+    eq(r.data.selfie.pose, pose.text, 'with the pose it was taken in');
+    eq((await vic('POST', '/api/vetting/selfie', { pose: pose.id, image: shot() })).status, 409,
+       'and the pose is spent: one photo each');
+    const raw = store.selfieOf(id('vic')).image;
+    ok(Buffer.from(raw)[0] !== 0xff || Buffer.from(raw)[1] !== 0xd8, 'the selfie is encrypted at rest');
+    img = await vic.raw('/api/vetting/photo/selfie');
+    ok(img.status === 200 && img.bytes.length === 3000 && img.bytes[0] === 0xff, 'and its owner can see it');
+    store.db.prepare('UPDATE selfie_poses SET issued_at = ? WHERE user_id = ?').run(Date.now(), id('wes'));
+    pose = (await wes('POST', '/api/vetting/pose')).data.pose;
+    store.db.prepare('UPDATE selfie_poses SET issued_at = ? WHERE user_id = ?').run(Date.now() - 11 * 60000, id('wes'));
+    eq((await wes('POST', '/api/vetting/selfie', { pose: pose.id, image: shot() })).status, 409,
+       'a pose is only good for ten minutes');
+    await takeSelfie(wes);
+
+    // ---- the Big Five ----
+    eq((await vic('POST', '/api/vetting/bigfive', { answers: [3, 3] })).status, 400, 'all twenty, or none');
+    eq((await vic('POST', '/api/vetting/bigfive', { answers: new Array(20).fill(6) })).status, 400,
+       'each from 1 to 5');
+    eq((await vic('POST', '/api/vetting/bigfive', { answers: new Array(20).fill('3') })).status, 400,
+       'as numbers');
+    r = await vic('POST', '/api/vetting/bigfive', { answers: new Array(20).fill(5) });
+    eq(r.status, 200, 'answered');
+    const sc = r.data.bigFive.scores;
+    // All fives: two positive and two reverse-keyed items per trait, except
+    // imagination, which has one positive and three reversed.
+    ok(sc.e === 3 && sc.a === 3 && sc.c === 3 && sc.n === 3 && sc.o === 2,
+       'reverse-keyed items are scored the other way (' + JSON.stringify(sc) + ')');
+
+    // ---- matching on it ----
+    // Three people already waiting in Boise, all vetted, with different
+    // answers, and nothing in common with each other. The newcomer shares
+    // an interest with all three and answers like the middle one, who is
+    // matched ahead of the one who has waited longest.
+    const ans = (v) => new Array(20).fill(v);
+    const boise = [];
+    const likes = { bo1: 'gardening', bo2: 'books', bo3: 'music' };
+    for (const [n, v] of [['bo1', 1], ['bo2', 4], ['bo3', 2]]) {
+      const c = await mk(n, 'Boise');
+      await vet(c, n, ans(v));
+      boise.push(c);
+      r = await c('POST', '/api/buddies', { via: 'match', orgId: 'boi-' + n, orgName: 'Boise garden ' + n,
+        cityName: 'Boise', interests: [likes[n]], due: Date.now() + 5 * 86400000,
+        plan: 'Saturday at ten, cycling over from home after breakfast.' });
+      eq(r.data.status, 'waiting', n + ' waits');
+    }
+    const bo4 = await mk('bo4', 'Boise');
+    await vet(bo4, 'bo4', ans(4));
+    r = await bo4('POST', '/api/buddies', { via: 'match', orgId: 'boi-4', orgName: 'Boise garden four',
+      cityName: 'Boise', interests: ['gardening', 'books', 'music'], due: Date.now() + 5 * 86400000,
+      plan: 'Saturday at ten, cycling over from home after breakfast.' });
+    eq(r.data.status, 'active', 'the newcomer is paired');
+    const pact = store.buddyById(r.data.id);
+    eq(pact.a_id, id('bo2'), 'with the waiter whose Big Five is nearest, not the longest waiting');
+
+    // ---- what a buddy sees ----
+    const v4 = (await bo4('GET', '/api/buddies')).data.buddies.filter((b) => b.id === pact.id)[0];
+    eq(v4.vet.linkedin.name, 'Bo2 Example', 'a buddy sees the LinkedIn name');
+    ok(v4.vet.selfie && v4.vet.selfie.pose, 'and that there is a selfie, and the pose it was asked for');
+    ok(!('scores' in v4.vet) && !JSON.stringify(v4).includes('"e":'), 'but nothing of the Big Five');
+    img = await bo4.raw('/api/buddies/' + pact.id + '/photo/selfie');
+    ok(img.status === 200 && img.bytes[0] === 0xff, 'the selfie, to the buddy');
+    img = await bo4.raw('/api/buddies/' + pact.id + '/photo/linkedin');
+    ok(img.status === 200 && img.bytes.equals(LI_PHOTO), 'and the LinkedIn photo beside it');
+    eq((await boise[0].raw('/api/buddies/' + pact.id + '/photo/selfie')).status, 404, 'to nobody else');
+    ok(store.selfieOf(id('bo2')).used === 1, 'a selfie a buddy has seen is marked as seen');
+    eq((await boise[0].raw('/api/buddies/' + store.buddiesFor(id('bo1'))[0].id + '/photo/selfie')).status, 404,
+       'and while nobody is paired, there is nobody to see one');
+
+    // An ask: the person asked sees nothing of the asker's photos until yes.
+    const cid = store.createCircle({ name: 'Tucson walkers', city: 'Tucson',
+      blurb: 'People in Tucson who walk and want company for it.',
+      question: 'Where do you walk?', hostId: id('vic'), cap: 6, minTrust: 0, interests: ['hiking'] });
+    store.addMember(cid, id('wes'));
+    store.addCircleMessage(cid, id('vic'), 'Sabino Canyon, early.', 'chat');
+    store.addCircleMessage(cid, id('wes'), 'Tumamoc Hill.', 'chat');
+    const tuc = (o) => ({ orgId: 'tuc-' + o, orgName: 'Tucson walk ' + o, cityName: 'Tucson',
+      interests: ['hiking'], due: Date.now() + 3 * 86400000,
+      plan: 'Sunday at seven, driving to the trailhead with water.' });
+    r = await vic('POST', '/api/buddies', Object.assign({ via: 'circle', userId: id('wes') }, tuc('v')));
+    eq(r.status, 201, 'a vetted person can ask');
+    const ask = r.data.id;
+    eq((await wes.raw('/api/buddies/' + ask + '/photo/selfie')).status, 404, 'an ask shows no photo before yes');
+    await wes('POST', '/api/vetting/linkedin/unlink');
+    r = await wes('POST', '/api/buddies/' + ask + '/accept', tuc('w'));
+    ok(r.status === 403 && r.data.needs.join() === 'linkedin', 'saying yes needs vetting too');
+    await linkLinkedIn(wes, 'wes');
+    eq((await wes('POST', '/api/buddies/' + ask + '/accept', tuc('w'))).status, 200, 'and then it is a pact');
+    eq((await wes.raw('/api/buddies/' + ask + '/photo/selfie')).status, 200, 'with the photos shown both ways');
+
+    // ---- after the day: the private question ----
+    let mine = (await vic('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    eq(mine.check, null, 'nothing is asked before the day');
+    eq((await vic('POST', '/api/buddies/' + ask + '/check', { off: true })).status, 409, 'and cannot be answered');
+    store.db.prepare('UPDATE buddy_sides SET due = ? WHERE buddy_id = ?').run(Date.now() - 3600000, ask);
+    mine = (await vic('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    ok(mine.check && !mine.check.answered, 'once the day has gone, it is asked');
+    eq((await vic('POST', '/api/buddies/' + ask + '/check', {})).status, 400, 'an answer is yes or no');
+    r = await vic('POST', '/api/buddies/' + ask + '/check', { off: true, note: 'Asked for my address.' });
+    eq(r.status, 200, 'saying something felt off');
+    const rep = store.openReports().filter((x) => x.reason === 'buddy-concern' && x.reported_id === id('wes'))[0];
+    ok(rep && /Asked for my address/.test(rep.detail) && rep.detail.indexOf('[buddy pact ' + ask + ']') !== -1,
+       'reaches moderators as a report, with the pact it was about');
+    eq((await vic('POST', '/api/buddies/' + ask + '/check', { off: false })).status, 409, 'once only');
+    const theirs = JSON.stringify((await wes('GET', '/api/buddies')).data);
+    ok(!/address|concern|"off"/.test(theirs), 'and the other person is never shown it');
+    eq((await wes('GET', '/api/vetting')).data.paused, false, 'one person saying so does not pause anyone');
+
+    // A second person, from a different pact, says the same: paused.
+    const yan = await mk('yan', 'Tucson');
+    await vet(yan, 'yan');
+    r = await yan('POST', '/api/buddies', Object.assign({ via: 'invite' }, tuc('y')));
+    await wes('POST', '/api/buddies/join', Object.assign({ token: r.data.token }, tuc('w2')));
+    store.db.prepare('UPDATE buddy_sides SET due = ? WHERE buddy_id = ?').run(Date.now() - 3600000, r.data.id);
+    await yan('POST', '/api/buddies/' + r.data.id + '/check', { off: true });
+    eq((await wes('GET', '/api/vetting')).data.paused, true, 'two people from two pacts pause buddies');
+    r = await wes('POST', '/api/buddies', Object.assign({ via: 'invite' }, tuc('w3')));
+    ok(r.status === 403 && r.data.paused && !/vic|yan/.test(r.data.error), 'without saying who raised it');
+    ok(!store.isBlocked(id('wes'), id('vic')), 'and without blocking anybody on their behalf');
+    store.openReports().filter((x) => x.reason === 'buddy-concern' && x.reported_id === id('wes'))
+      .forEach((x) => store.resolveReport(x.id, 'Talked to both. Fine.'));
+    eq((await wes('GET', '/api/vetting')).data.paused, false, 'a moderator looking lifts it');
+
+    // ---- the selfie's life ----
+    await vic('POST', '/api/buddies', Object.assign({ via: 'invite' }, tuc('v2')));
+    await vic('POST', '/api/buddies/' + ask + '/end');
+    ok(store.selfieOf(id('vic')), 'a selfie is kept while another pact of yours is live');
+    const cfree = await mk('cfree', 'Tucson');
+    await vet(cfree, 'cfree');
+    r = await cfree('POST', '/api/buddies', Object.assign({ via: 'invite' }, tuc('c')));
+    await cfree('POST', '/api/buddies/' + r.data.id + '/end');
+    ok(store.selfieOf(id('cfree')), 'one nobody was shown stays, to start another with');
+    store.db.prepare('UPDATE selfies SET taken_at = ? WHERE user_id = ?').run(Date.now() - 31 * 86400000, id('cfree'));
+    r = await cfree('POST', '/api/buddies', Object.assign({ via: 'invite' }, tuc('c2')));
+    ok(r.status === 403 && r.data.needs.join() === 'selfie', 'a selfie over thirty days old is not current');
+    store.prune();
+    ok(!store.selfieOf(id('cfree')), 'and is deleted');
+    eq((await cfree('POST', '/api/vetting/selfie/delete')).status, 200, 'deleting your own is always allowed');
+
+    // ---- the development stand-in ----
+    let threw = false;
+    try { createApp({ file: path.join(tmp, 'fake.db'), secure: true, linkedin: { fake: true } }); }
+    catch (e) { threw = /development/.test(e.message); }
+    ok(threw, 'the LinkedIn stand-in refuses to run over TLS');
+
+    // ---- export and deletion ----
+    const dump = (await vic('GET', '/api/me/export')).data;
+    ok(dump.linkedin.length === 1 && dump.linkedin[0].name === 'Vic Example', 'the export lists the LinkedIn link');
+    ok(dump.selfie.length === 1 && dump.bigFive.length === 1, 'the selfie and the Big Five answers');
+    ok(dump.buddyChecks.length === 1 && dump.buddyChecks[0].off === 1, 'and the private answers you gave');
+    await vic('DELETE', '/api/me', { password: 'longenough1' });
+    const vicGone = !store.db.prepare(`SELECT 1 FROM linkedin_links l JOIN selfies s USING (user_id)
+      JOIN big_five b USING (user_id) WHERE l.name = 'Vic Example'`).get();
+    ok(vicGone, 'deleting the account deletes all of it');
+  });
+
+  // A fresh reviewer read the vetting change and reproduced each of these
+  // against the code as it was. Each is pinned here so it stays fixed.
+  await group('vetting: what a fresh review found (2026-12-14)', async () => {
+    const mk = async (name) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: 'Reno' });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const id = (n) => store.userByName(n).id;
+    const reno = (o, days) => ({ orgId: 'reno-' + o, orgName: 'Reno walk ' + o, cityName: 'Reno',
+      interests: ['hiking'], due: Date.now() + (days || 3) * 86400000,
+      plan: 'Sunday at seven, driving to the trailhead with water.' });
+    const pair = async (from, to, tag, days) => {
+      const r = await from('POST', '/api/buddies', Object.assign({ via: 'invite' }, reno(tag, days)));
+      const j = await to('POST', '/api/buddies/join', Object.assign({ token: r.data.token }, reno(tag + 'j', days)));
+      return { id: r.data.id, status: j.status, data: j.data };
+    };
+    const daysGone = (pact) => store.db.prepare('UPDATE buddy_sides SET due = ? WHERE buddy_id = ?')
+      .run(Date.now() - 3600000, pact);
+    const view = async (c, pact) => (await c('GET', '/api/buddies')).data.buddies.filter((b) => b.id === pact)[0];
+
+    const ra = await mk('rna'), rb = await mk('rnb'), rc = await mk('rnc'), rd = await mk('rnd');
+    for (const [c, n] of [[ra, 'rna'], [rb, 'rnb'], [rc, 'rnc'], [rd, 'rnd']]) await vet(c, n);
+
+    // ---- 1. a pause comes only from the question after a real pact ----
+    let r = await rc('POST', '/api/reports', { userId: id('rna'), reason: 'buddy-concern' });
+    eq(r.status, 400, 'the ordinary report route cannot file a buddy concern');
+    store.report(id('rnc'), id('rna'), 'buddy-concern', 'filed some other way');
+    store.report(id('rnd'), id('rna'), 'buddy-concern', 'and again');
+    eq((await ra('GET', '/api/vetting')).data.paused, false,
+       'two concerns with no pact behind them pause nobody');
+    store.openReports().filter((x) => x.reported_id === id('rna')).forEach((x) => store.resolveReport(x.id, 'test'));
+
+    // ---- 4. the question does not open on one person's say-so ----
+    let p = await pair(rb, ra, 'q', 20);
+    eq(p.status, 200, 'paired, with the days three weeks out');
+    await rb('POST', '/api/buddies/' + p.id + '/checkin', { went: true });
+    eq((await view(rb, p.id)).check, null, 'saying you went, alone, does not open the question');
+    eq((await rb('POST', '/api/buddies/' + p.id + '/check', { off: true })).status, 409, 'nor can it be answered');
+    await ra('POST', '/api/buddies/' + p.id + '/checkin', { went: true });
+    ok((await view(rb, p.id)).check, 'once both have said, it is asked');
+
+    // ---- 2. a finished pact stops showing the other person's photos ----
+    eq((await rb.raw('/api/buddies/' + p.id + '/photo/selfie')).status, 404, 'both went: no selfie any more');
+    eq((await rb.raw('/api/buddies/' + p.id + '/photo/linkedin')).status, 404, 'nor the LinkedIn photo');
+    eq((await view(rb, p.id)).vet, null, 'nor who they are');
+    await takeSelfie(ra);
+    eq((await rb.raw('/api/buddies/' + p.id + '/photo/selfie')).status, 404,
+       'so a new selfie, taken for somebody else, is not seen through the old pact');
+
+    // ---- 4b. a pact stepped back from before the days never asks ----
+    p = await pair(rc, rd, 'e', 10);
+    await rc('POST', '/api/buddies/' + p.id + '/end');
+    daysGone(p.id);      // the days pass, and the step back was before them
+    store.db.prepare('UPDATE buddies SET ended_at = ? WHERE id = ?').run(Date.now() - 2 * 3600000, p.id);
+    eq((await rc('POST', '/api/buddies/' + p.id + '/check', { off: true })).status, 409,
+       'ended before the days: no question to answer later');
+    ok(!store.selfieOf(id('rnc')), 'and the selfie that pact showed is gone with it');
+    await takeSelfie(rc); await takeSelfie(rd);
+
+    // ---- 6. a selfie retaken during a pact goes when that pact does ----
+    p = await pair(rc, rd, 'r');
+    await takeSelfie(rd);
+    eq(store.selfieOf(id('rnd')).used, 1, 'a selfie taken while paired counts as seen');
+    await rd('POST', '/api/buddies/' + p.id + '/end');
+    ok(!store.selfieOf(id('rnd')), 'and is deleted when the pact ends');
+    await takeSelfie(rd); await takeSelfie(rc);
+
+    // ---- 5. the person on the other side is checked when pairing ----
+    r = await rc('POST', '/api/buddies', Object.assign({ via: 'invite' }, reno('u')));
+    await rc('POST', '/api/vetting/selfie/delete');
+    r = await rd('POST', '/api/buddies/join', Object.assign({ token: r.data.token }, reno('uj')));
+    eq(r.status, 409, 'an invite from someone who has since deleted their selfie cannot be joined');
+    await takeSelfie(rc);
+
+    // ---- 7. a waiter's selfie has to be fresh to be matched ----
+    const re = await mk('rne'), rf = await mk('rnf');
+    await vet(re, 'rne'); await vet(rf, 'rnf');
+    r = await re('POST', '/api/buddies', Object.assign({ via: 'match' }, reno('m'), { interests: ['gardening'] }));
+    eq(r.data.status, 'waiting', 'a waiter');
+    store.db.prepare('UPDATE selfies SET taken_at = ? WHERE user_id = ?').run(Date.now() - 31 * 86400000, id('rne'));
+    r = await rf('POST', '/api/buddies', Object.assign({ via: 'match' }, reno('m2'), { interests: ['gardening'] }));
+    eq(r.data.status, 'waiting', 'whose selfie has gone stale is not matched');
+
+    // ---- 3. a LinkedIn cannot hop between accounts, or out of a pause ----
+    eq((await ra('POST', '/api/vetting/linkedin/unlink')).status, 200, 'unlinking');
+    const rg = await mk('rng');
+    ok(/linkedin-taken$/.test(await linkLinkedIn(rg, 'rna')), 'that LinkedIn cannot vet another account for a month');
+    ok(/linkedin-linked$/.test(await linkLinkedIn(ra, 'rna')), 'though its own account can link it again');
+    // Paused, through two real pacts, then let go of it.
+    await takeSelfie(rb);
+    for (const [c, tag] of [[rb, 'p1'], [rc, 'p2']]) {
+      p = await pair(c, ra, tag);
+      daysGone(p.id);
+      await c('POST', '/api/buddies/' + p.id + '/check', { off: true, note: 'x'.repeat(1000) });
+    }
+    eq((await ra('GET', '/api/vetting')).data.paused, true, 'two concerns from real pacts pause');
+    const rep = store.openReports().filter((x) => x.reported_id === id('rna') && x.reason === 'buddy-concern')[0];
+    ok(rep.detail.indexOf('[buddy pact') === 0, 'a long note still carries the pact it was about');
+    await ra('POST', '/api/vetting/linkedin/unlink');
+    store.db.prepare('UPDATE linkedin_released SET released_at = ?').run(Date.now() - 40 * 86400000);
+    ok(/linkedin-taken$/.test(await linkLinkedIn(rg, 'rna')), 'a paused person\'s LinkedIn stays held past the month');
+    await ra('DELETE', '/api/me', { password: 'longenough1' });
+    ok(/linkedin-taken$/.test(await linkLinkedIn(rg, 'rna')), 'deleting the account does not free it either');
+    ok(/linkedin-linked$/.test(await linkLinkedIn(rg, 'rng')), 'while their own links as usual');
+
+    // ---- 10. signing out drops a sign-in in progress ----
+    await rb.go('/api/vetting/linkedin/start');
+    ok(store.db.prepare('SELECT 1 FROM oauth_states WHERE user_id = ?').get(id('rnb')), 'a sign-in under way');
+    await rb('POST', '/api/logout');
+    ok(!store.db.prepare('SELECT 1 FROM oauth_states WHERE user_id = ?').get(id('rnb')),
+       'is dropped on signing out, so the next person on this browser cannot finish it');
+  });
+
+  await group('one outing: checks asked for once you are waiting (2026-12-15)', async () => {
+    const mk = async (name) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: 'Fresno' });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const una = await mk('una'), vik = await mk('vik'), xan = await mk('oxo');
+    const soon = Date.now() + 4 * 86400000;
+    const side = (orgId, interests) => ({ orgId, orgName: 'Place ' + orgId, cityName: 'Fresno', interests, due: soon,
+      plan: 'Saturday 9am, cycling over straight after breakfast.' });
+
+    // Una asks before doing any checks: accepted, and waiting.
+    let r = await una('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-farm', ['gardening'])));
+    eq(r.status, 201, 'asking to be matched no longer waits on the checks');
+    eq(r.data.status, 'waiting', 'it waits');
+    const unaPact = r.data.id;
+
+    // Vik is checked and asks for the same kind of thing: not paired with
+    // someone unchecked, however long they have waited.
+    await vet(vik, 'vik');
+    r = await vik('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-garden', ['gardening'])));
+    eq(r.data.status, 'waiting', 'nobody is paired with someone who has not done the checks');
+    const vikPact = r.data.id;
+    let mine = (await una('GET', '/api/buddies')).data;
+    eq(mine.buddies.filter((b) => b.id === unaPact)[0].nearby, 1, 'the one waiting is told somebody checked fits');
+    ok(!mine.buddies.filter((b) => b.id === unaPact)[0].them, 'but not who');
+    eq(mine.vetting.needs.pair.join(), 'selfie,linkedin', 'and what stands between them');
+    eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].nearby, 0,
+       'the checked one is not told about the unchecked one');
+
+    // Una links LinkedIn: still one to go.
+    await linkLinkedIn(una, 'una');
+    eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].status, 'waiting',
+       'half the checks pair nobody');
+    // The selfie finishes them, and pairs them on the spot.
+    await takeSelfie(una);
+    mine = (await una('GET', '/api/buddies')).data;
+    const live = mine.buddies.filter((b) => b.status === 'active');
+    eq(live.length, 1, 'finishing the checks pairs the match that was waiting');
+    eq(live[0].id, vikPact, 'into the pact of the person who was waiting for one');
+    eq(live[0].them.display, 'vik', 'and now says who');
+    eq(live[0].mine.orgName, 'Place fr-farm', 'keeping her own place');
+    ok(!mine.buddies.some((b) => b.id === unaPact), 'her own waiting pact is folded away');
+    ok(!store.buddyById(unaPact), 'not left behind in the database');
+    const vikSees = (await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0];
+    eq(vikSees.them.display, 'una', 'vik sees her too');
+    eq(vikSees.theirs.plan, 'Saturday 9am, cycling over straight after breakfast.', 'with her plan');
+
+    // Xan, checked but with no Big Five, is still matched: it only ranks.
+    await linkLinkedIn(xan, 'oxo'); await takeSelfie(xan);
+    r = await xan('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-run', ['running'])));
+    eq(r.status, 201, 'the twenty questions are optional for a match');
+    // Inviting still needs the checks first, because a friend sees you at once.
+    const yan = await mk('oyo');
+    r = await yan('POST', '/api/buddies', Object.assign({ via: 'invite' }, side('fr-x', ['running'])));
+    eq(r.status, 403, 'an invite link still waits on the checks');
+
+    // Two checked people kept apart by a block, both waiting. Lifting the
+    // block is not an event pairing listens for, so a load has to notice.
+    const ada = await mk('oza'), ben = await mk('ozb');
+    await vet(ada, 'oza'); await vet(ben, 'ozb');
+    const benId = store.userByName('ozb').id;
+    await ada('POST', '/api/blocks', { userId: benId });
+    const adaPact = (await ada('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-pot', ['books'])))).data.id;
+    r = await ben('POST', '/api/buddies', Object.assign({ via: 'match' }, side('fr-read', ['books'])));
+    eq(r.data.status, 'waiting', 'a block keeps two checked people apart');
+    eq((await ada('GET', '/api/buddies')).data.buddies.filter((b) => b.id === adaPact)[0].nearby, 0,
+       'and nobody is said to be nearby');
+    await ada('DELETE', '/api/blocks/' + benId);
+    const after = (await ben('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'active');
+    eq(after.length, 1, 'once the block is lifted, the next load pairs them');
+    eq(after[0].them.display, 'oza', 'with each other');
+    eq((await ada('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'waiting').length, 0,
+       'and nothing is left waiting');
+    ok(store.buddySides(after[0].id).length === 2, 'one pact, two sides');
+  });
+
+  await group('a local welcomer: offered on You, asked from the sheet (2026-12-15)', async () => {
+    const mk = async (name, city) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: city || 'Tulsa' });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const soon = Date.now() + 4 * 86400000;
+    const side = (orgId, interests, city) => ({ orgId, orgName: 'Place ' + orgId, cityName: city || 'Tulsa', interests,
+      due: soon, plan: 'Saturday 10am, walking over after a late breakfast.' });
+
+    // Offering: your word on the year, and the same checks as any buddy.
+    const wen = await mk('owen');
+    let r = await wen('PATCH', '/api/me', { welcomer: true });
+    eq(r.status, 400, 'offering needs you to say you have lived there a year or more');
+    r = await wen('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 403, 'and the checks first, since a stranger is meeting you');
+    await vet(wen, 'owen');
+    r = await wen('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 200, 'then it is on');
+    eq(r.data.user.welcomer, true, 'and says so');
+    const homeless = await mk('ohno', ' ');
+    await vet(homeless, 'ohno');
+    r = await homeless('PATCH', '/api/me', { welcomer: true, yearHere: true });
+    eq(r.status, 400, 'nobody can welcome people to nowhere');
+    eq((await wen('GET', '/api/buddies')).data.welcomer.on, true, 'the buddy list knows it too');
+    eq((await wen('GET', '/api/me/export')).data.account.welcomer !== null, true, 'and the export lists it');
+
+    // A newcomer is told whether, never who or how many.
+    const nia = await mk('onia');
+    eq((await nia('GET', '/api/buddies/local?city=Tulsa')).data.free, true, 'someone is free in Tulsa');
+    eq((await nia('GET', '/api/buddies/local?city=Fargo')).data.free, false, 'nobody in Fargo');
+    eq((await nia('GET', '/api/buddies/local?city=' + encodeURIComponent('tulsa, OK'))).data.free, true,
+       'a state after a comma is the same city');
+    ok(!('count' in (await nia('GET', '/api/buddies/local?city=Tulsa')).data), 'and nothing about how many');
+    eq((await client()('GET', '/api/buddies/local?city=Tulsa')).status, 401, 'nor to anyone signed out');
+
+    // Asking needs the checks, like asking anyone you have not met.
+    r = await nia('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-walk', ['outdoors'])));
+    eq(r.status, 403, 'a newcomer does the checks before asking a stranger along');
+    await vet(nia, 'onia');
+    r = await nia('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-walk', ['outdoors'])));
+    eq(r.status, 201, 'then the ask goes out');
+    eq(r.data.status, 'asked', 'and waits on the welcomer');
+    const ask = r.data.id;
+    let seen = (await nia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    eq(seen.via, 'local', 'as a local welcome');
+    ok(!seen.them, 'without saying who it went to');
+    const wenSees = (await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    ok(wenSees && wenSees.asksMe, 'the welcomer is asked');
+    eq(wenSees.them.display, 'onia', 'and sees who is asking');
+    eq(wenSees.theirs.plan, 'Saturday 10am, walking over after a late breakfast.', 'and their plan');
+
+    // A yes pairs them, as a circle ask does, and only then the name.
+    r = await wen('POST', '/api/buddies/' + ask + '/accept', { orgId: 'tu-walk', orgName: 'Place tu-walk', cityName: 'Tulsa',
+      due: soon, plan: 'Meeting her at the trailhead, coffee in hand, at ten.' });
+    eq(r.status, 200, 'the welcomer says yes');
+    seen = (await nia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
+    eq(seen.status, 'active', 'and they are paired');
+    eq(seen.them.display, 'owen', 'and now the newcomer knows who');
+
+    // Two at once at most; a third newcomer is told nobody is free.
+    const ola = await mk('oola'), oma = await mk('ooma');
+    await vet(ola, 'oola'); await vet(oma, 'ooma');
+    r = await ola('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-a', ['books'])));
+    eq(r.status, 201, 'a second newcomer can ask');
+    const olaLocal = () => ola('GET', '/api/me/export').then((x) => x.data.buddies.filter((b) => b.via === 'local')[0]);
+    eq((await olaLocal()).other, null, 'their export does not name the local before a yes either');
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'two is the most one welcomer takes on');
+    r = await oma('POST', '/api/buddies', Object.assign({ via: 'local' }, side('tu-b', ['books'])));
+    eq(r.status, 409, 'so a third is turned away');
+    ok(r.data.noLocal, 'with a reason the sheet can show');
+    ok(/Someone nearby/.test(r.data.error), 'and the other ways named');
+
+    // A no frees the slot, and the same two are not put together again.
+    const second = (await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.asksMe)[0];
+    await wen('POST', '/api/buddies/' + second.id + '/decline');
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, true, 'a no frees a place');
+    eq((await ola('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'but not for the one just turned down');
+    eq((await olaLocal()).other, null, 'nor after a no');
+    eq((await nia('GET', '/api/me/export')).data.buddies.filter((b) => b.via === 'local')[0].other, 'owen',
+       'while the newcomer who was said yes to sees the name there too');
+
+    // Stopping is one tap, and nobody new is sent.
+    await wen('PATCH', '/api/me', { welcomer: false });
+    eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'someone who stopped is asked no more');
+    eq((await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0].status, 'active',
+       'and the newcomer already going with them keeps them');
+
+    // Cities are typed freely: a welcomer in Oakland is in the Bay Area.
+    const bay = await mk('obay', 'Oakland');
+    await vet(bay, 'obay');
+    eq((await bay('PATCH', '/api/me', { welcomer: true, yearHere: true })).status, 200, 'someone in Oakland offers');
+    eq((await oma('GET', '/api/buddies/local?city=' + encodeURIComponent('San Francisco Bay Area'))).data.free, true,
+       'and is free for a place in the San Francisco Bay Area');
+    eq((await oma('GET', '/api/buddies/local?city=Seattle')).data.free, false, 'but not in Seattle');
+    let wl = (await bay('GET', '/api/buddies')).data.welcomer;
+    eq(wl.findable, true, 'their card knows they can be asked');
+    eq(wl.city, 'Oakland', 'and where');
+    store.deleteSelfie(store.userByName('obay').id);
+    wl = (await bay('GET', '/api/buddies')).data.welcomer;
+    eq(wl.on, true, 'a selfie ageing out leaves the offer on');
+    eq(wl.findable, false, 'but says nobody can be sent, so the card can say why');
+    eq((await oma('GET', '/api/buddies/local?city=Oakland')).data.free, false, 'and nobody is');
+    await vet(bay, 'obay');
+    eq((await bay('PATCH', '/api/me', { city: 'Berkeley' })).data.user.welcomer, true, 'a move within the city keeps it');
+    eq((await bay('PATCH', '/api/me', { city: 'Fargo' })).data.user.welcomer, false,
+       'a move to another city ends it: a year there is not a year here');
+    eq((await bay('PATCH', '/api/me', { city: 'Fargo', welcomer: true })).status, 400, 'and it takes the year again');
+    eq((await bay('PATCH', '/api/me', { welcomer: true, yearHere: true })).data.user.welcomer, true, 'which can be given');
+    eq((await bay('PATCH', '/api/me', { city: '' })).data.user.welcomer, false, 'and blanking the city ends it too');
+
+    // Whether anyone is free is asked once per sheet, not round every town.
+    const probe = await mk('oprobe');
+    let last;
+    for (let i = 0; i < 31; i++) last = await probe('GET', '/api/buddies/local?city=Town' + i);
+    eq(last.status, 429, 'thirty cities an hour is the most');
+  });
+
   await group('taking your account with you, and ending it', async () => {
     // privacy.html has always listed what this server holds and then told
     // people to ask whoever runs it to delete the account. That was the one
@@ -1887,7 +2826,8 @@ async function verifyEmail(call, email) {
     ok(Array.isArray(dump.data.interests) && dump.data.interests.length === 1,
        'and the interests you picked');
     ['connections', 'messages', 'circles', 'circleMessages', 'applications',
-     'vouchesGiven', 'rsvps', 'blocks', 'reportsMade'].forEach((k) => {
+     'vouchesGiven', 'rsvps', 'buddies', 'buddyPromises', 'linkedin', 'selfie', 'bigFive', 'buddyChecks',
+     'blocks', 'reportsMade'].forEach((k) => {
       ok(Array.isArray(dump.data[k]), 'the export has a ' + k + ' section');
     });
     const out = await fetch(base + '/api/me/export');

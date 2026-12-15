@@ -265,6 +265,116 @@ POST   /api/occurrences/:id/attended     were you there? the only thing that ban
 GET    /api/unread                       every badge in the header, in one call
 ```
 
+## Buddies
+
+An accountability buddy is one other person holding you to one first step: a
+place from your Saved list, a day, and an if-then plan (the same `INTENTION`
+rule a meetup yes follows). After the day, each side says once whether they
+went, with an optional line, and the other sees it. Harkin et al. (2016) and
+Wing & Jeffery (1999) are the reasons; `BUDDY` in `server/app.js` holds the
+numbers.
+
+- **Match**: same city (the place's), places sharing an interest, oldest
+  waiter first. Both sides verified. Lapses a day past its own date.
+- **Invite**: a link with a 24-byte token in the `#fragment`, stored only as
+  SHA-256, single-use, a week. The sender must be verified; the friend needs
+  only an account.
+- **Circle**: someone you have both spoken with in a circle you share. Both
+  verified, and it counts against the day's new conversations.
+- **Local** (2026-12-15): a newcomer asks someone who offered to welcome
+  people new to the place's city (`users.welcomer`, the time they offered, 0
+  when not). The server picks one: in the same city (both read by `cityKey`
+  against the curated cities, so a welcomer in "Oakland" is in "San Francisco
+  Bay Area"; elsewhere the words before a comma), vetted, `pairable`, with
+  fewer than `BUDDY.maxWelcomes` (2) open welcomes and room under their own
+  cap; most interests shared with the place first, then fewest open welcomes,
+  then whoever offered longest. Created `asked`, like a circle ask, and
+  accepted through the same `/accept`. The newcomer is not told who until it
+  is accepted (`them` is null on their side until `paired_at`), nor who said
+  no. With nobody free, the start answers 409 with `noLocal: true`. Counts
+  against the day's new conversations. Offering is `PATCH /api/me
+  { welcomer: true, yearHere: true }`: the year is the person's word, which
+  nothing here can check; the LinkedIn and selfie (`needs.welcome`) and a
+  city on the profile are checked. `{ welcomer: false }` stops it, and so
+  does a `city` that `cityKey` reads as somewhere else, or blank; a pact
+  already accepted carries on. `GET /api/buddies` says, as
+  `welcomer.findable`, whether an ask could reach them today (a selfie past
+  30 days leaves the offer on and stops the asks). The export leaves the
+  welcomer's name out of a newcomer's pact until a yes, as the card does.
+
+Three on the go per person (a pact where both went no longer counts), five
+started a day, a day at most 90 days out. An ask lapses after a week, and
+after a no the same two are not paired again for 30 days. A check-in is said
+once; a miss gets a new day through `/again`. `/end` works only on something
+still going.
+Pairing opens (or reuses) an accepted inbox conversation; a block or a
+declined introduction means two people are never paired, and a block ends any
+pact between them. Every pact route answers 404 to anyone not in the pact.
+
+```
+GET    /api/buddies                    your pacts, from your side; needsMe for the dot
+GET    /api/buddies/candidates         circle members you could ask
+GET    /api/buddies/local?city=        { free }: is a local welcomer free there, yes or no only; 30 an hour
+POST   /api/buddies                    via match | invite | circle | local, with a place, a day, a plan
+POST   /api/buddies/invite             what a link is for, before anyone signs in (no plan)
+POST   /api/buddies/join               accept a link with your own place, day and plan
+POST   /api/buddies/:id/accept         accept a circle or local ask, likewise
+POST   /api/buddies/:id/decline
+POST   /api/buddies/:id/checkin        { went: true|false, note }
+POST   /api/buddies/:id/again          a new day and plan after a miss
+POST   /api/buddies/:id/link           a fresh invite link; the old one stops working
+POST   /api/buddies/:id/end            step back, call it off, or dismiss
+```
+
+`GET /api/unread` carries `buddies`: asks waiting on you, and your own days gone
+with no answer. A buddy checking in is not counted.
+
+### Vetting
+
+Every pact asks the same of everyone in it, friends answering a link included:
+a LinkedIn account linked through LinkedIn's sign-in, and a selfie taken live
+in a pose this server picked, under 30 days old. An invite or a circle ask
+needs them before it starts. A match does not: it is created waiting, and is
+only paired once both sides are vetted, either by the other side's search or
+by `pairWaiting`, which runs when a selfie is saved and when LinkedIn comes
+back linked. `GET /api/vetting` says what is left as `needs.pair`. The twenty
+Mini-IPIP answers are optional; with them a match goes to the fitting waiter
+whose Big Five is nearest, without them (or on a tie) to the oldest. A
+confirmed email is still asked of everyone but a friend answering a link.
+Refusals are 403 with `needs: [...]`. A waiting pact of yours carries
+`nearby`: 1 if a vetted person fits it now, else 0. Never how many, never who.
+`GET /api/buddies` retries pairing your waiting matches on every load. Once paired, each sees
+the other's selfie, its pose, and their LinkedIn name and photo, through the
+pact. Once both days have gone (or both have said how it went), each is asked once,
+privately, whether anything felt off; a yes is a `buddy-concern` report, and
+two different people with open ones, each from a pact with that person, pause
+that account's buddies. `POST /api/reports` refuses that reason. The other
+side is re-checked when a link is joined or an ask accepted. Photos are served
+only while the pact is on and not both gone. An unlinked LinkedIn (or one
+whose account was deleted) is held for 30 days, a year if its owner was
+paused, before another account can link it (`linkedin_released`). `VET`, `POSES` and `BIG_FIVE` in `server/app.js`
+hold the rules.
+
+```
+GET    /api/vetting                    what is done, what each way still needs, the twenty items
+POST   /api/vetting/pose               a pose for the next selfie (one photo, ten minutes)
+POST   /api/vetting/selfie             { pose, image: data:image/jpeg;base64,... } (200 KB max)
+POST   /api/vetting/selfie/delete
+GET    /api/vetting/photo/selfie|linkedin   your own
+POST   /api/vetting/bigfive            { answers: [20 × 1..5] }
+GET    /api/vetting/linkedin/start     redirect to LinkedIn; sets li_flow
+GET    /api/vetting/linkedin/callback  LinkedIn sends you back here
+POST   /api/vetting/linkedin/unlink
+GET    /api/buddies/:id/photo/selfie|linkedin   the other person's, while the pact is on
+POST   /api/buddies/:id/check          { off: true|false, note }  once, after the day
+```
+
+| Variable | What it does |
+|---|---|
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` | Your LinkedIn app (product: Sign In with LinkedIn using OpenID Connect). The redirect is `https://<host>/api/vetting/linkedin/callback`. All three or none |
+| `LINKEDIN_FAKE=1` | Development only: this server plays LinkedIn. Refused with `SECURE=1` |
+| `DATA_KEY` | 32 bytes, base64: the key photos are encrypted with. Unset, `server/data/data.key` is made on first run |
+
 ## Mail
 
 `server/mail.js` has one interface and a default transport that writes to the
@@ -288,7 +398,7 @@ auth decision in the main README.
 node tests/run-server-tests.js
 ```
 
-405 assertions covering signup and sign-in, session isolation, interest
+Around 680 assertions covering signup and sign-in, session isolation, interest
 visibility, the request/accept/message flow, outsiders being kept out of other
 people's threads, blocking, reporting, rate limits, the full circle lifecycle
 (trust tiers, written applications, member seconding, the readiness gate,
@@ -305,7 +415,11 @@ coming down to eight without removing anyone, an unread badge that counts only
 circles the list will show and a read marker clamped to a message that exists,
 a request body cut at any byte
 offset arriving intact, the signup and login limits counting against the
-visitor's address rather than the reverse proxy's, and that the server will not
+visitor's address rather than the reverse proxy's, a buddy pact by all three
+routes (matching only across a shared interest in one city, a hashed
+single-use invite link, a circle ask only between people who have both spoken,
+check-ins, a new day after a miss, lapsing, blocks ending a pact, the ceiling
+of three, and the export), and that the server will not
 serve its own source or escape the project directory.
 
 Two things are relaxed, both because a circle's whole life happens in

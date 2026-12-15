@@ -34,8 +34,8 @@
 <!-- Paired with color-scheme in the stylesheet: this one lands before the
      stylesheet has loaded, so the native canvas never flashes white. -->
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fbf6ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1b1814" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Community Finder">
 <meta property="og:description" content="Real local groups near you, and small vetted circles that chat first and decide to meet up later.">
@@ -66,8 +66,8 @@
 
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- The app bar. Tabs sit here on a wide screen and drop to a bottom bar on a
-     narrow one; they are the same buttons either way. -->
+<!-- The app bar. A sidebar from 721px (the Mac app, a tablet, a laptop),
+     and a bottom bar on a phone; the same buttons each way. -->
 <header class="appbar">
   <div class="appbar-in">
     <span class="brand">
@@ -78,22 +78,23 @@
       </svg>
       <span>Community Finder</span>
     </span>
+    <!-- Field notes (2026-12-15): four places. Home is what you are doing —
+         a buddy, then your saved places. Find is the finder. People is every
+         person-shaped thing (circles, chats, the directory) behind one tab
+         instead of two. Nothing here carries a number: a quiet dot says
+         something needs you, and the label says what. -->
     <nav class="tabs" role="tablist" aria-label="Sections">
+      <button class="tab" id="tab-plan" role="tab" aria-selected="false" aria-controls="view-plan">
+        <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 10.5L12 4.5l7.5 6V19a.5.5 0 01-.5.5h-4.5v-5h-5v5H5a.5.5 0 01-.5-.5z"/></svg>
+        <span>Up next</span><i class="dot" id="buddy-dot" hidden></i>
+      </button>
       <button class="tab" id="tab-find" role="tab" aria-selected="true" aria-controls="view-find">
         <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
-        <span>Find</span>
+        <span>Explore</span>
       </button>
-      <button class="tab" id="tab-plan" role="tab" aria-selected="false" aria-controls="view-plan">
-        <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 4h11v16l-5.5-3.6L6.5 20z"/></svg>
-        <span>Saved</span><i class="count" id="plan-count" hidden>0</i>
-      </button>
-      <button class="tab" id="tab-circles" role="tab" aria-selected="false" aria-controls="view-circles" hidden>
-        <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="9.5" r="5"/><circle cx="15" cy="15" r="5"/></svg>
-        <span>Circles</span><i class="count" id="circles-count" hidden>0</i>
-      </button>
-      <button class="tab" id="tab-messages" role="tab" aria-selected="false" aria-controls="view-messages" hidden>
-        <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v7a2 2 0 01-2 2H9l-4.5 3.5z"/></svg>
-        <span>Inbox</span><i class="count" id="msg-count" hidden>0</i>
+      <button class="tab" id="tab-people" role="tab" aria-selected="false" aria-controls="view-circles" hidden>
+        <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c0-3.2 2.4-5.2 5.5-5.2s5.5 2 5.5 5.2"/><circle cx="16.5" cy="9.5" r="2.6"/><path d="M15.5 14c3 .1 5 1.9 5 5"/></svg>
+        <span>People</span><i class="dot" id="people-dot" hidden></i>
       </button>
       <button class="tab" id="tab-you" role="tab" aria-selected="false" aria-controls="view-you">
         <svg class="ti" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5.5 19.5c0-3.6 2.9-5.6 6.5-5.6s6.5 2 6.5 5.6"/></svg>
@@ -127,17 +128,17 @@
     <div class="wrap" id="you-body"></div>
   </section>
 
-  <section id="view-circles" role="tabpanel" aria-labelledby="tab-circles" hidden>
+  <section id="view-circles" role="tabpanel" aria-labelledby="tab-people" hidden>
     <div class="wrap" id="circles-body"></div>
   </section>
 
-  <section id="view-messages" role="tabpanel" aria-labelledby="tab-messages" hidden>
+  <section id="view-messages" role="tabpanel" aria-labelledby="tab-people" hidden>
     <div class="wrap" id="messages-body"></div>
   </section>
 
-  <!-- Still its own panel so the two halves of the inbox keep separate DOM,
-       but it is reached through the Inbox tab's segmented control, not a tab. -->
-  <section id="view-people" role="tabpanel" aria-labelledby="tab-messages" hidden>
+  <!-- Circles, Chats and Everyone are three panels behind the one People tab,
+       switched by the bar at the top of each. -->
+  <section id="view-people" role="tabpanel" aria-labelledby="tab-people" hidden>
     <div class="wrap" id="people-body"></div>
   </section>
 
@@ -184,10 +185,13 @@
 <script src="src/preferences.js"></script>
 <script src="src/intake.js"></script>
 <script src="src/match.js"></script>
+<script src="src/triage.js"></script>
 <script src="src/art.js"></script>
 <script src="src/app.js"></script>
 <script src="src/social.js"></script>
 <script src="src/circles.js"></script>
+<script src="src/vetting.js"></script>
+<script src="src/buddies.js"></script>
 
 <script>
   // Caches the app so it opens with the network off — see sw.js for what it

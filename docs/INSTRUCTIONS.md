@@ -110,10 +110,31 @@ right-click → Open the first time.
 
 ### Finding somewhere to go
 
-Type a city and answer the questions. Each one decides what comes next, so two
-people answering differently see different forms. A run is sixteen to twenty
-questions depending on what you say, and the bar tells you where you are in
-*your* run rather than in a fixed twenty.
+Four questions: where you are, how long you have been there (not moved yet,
+under a month, a few months, over six months), which of these is you (you do
+not know anyone there yet, moved for work, here to study, from another
+country, with a partner or kids — any, or none), and what you miss doing or
+want to start (up to three tiles). Four dots show where you are. Then you land
+on **Up next**, with one place to start: its first step, its day, a line on
+why this one first when you are new, **Go with a buddy** and **Go on my own**
+(or just **Save it** when no server is behind the app), and three more like
+it.
+
+Being new tips the choice towards places that are free, one-off, easy to walk
+into alone and full of other newcomers — never past what you said you miss.
+From another country adds language exchanges; with kids, family-friendly
+places. In your first six months, and in one of the thirteen hand-picked
+cities (all in the US), Up next also ends with **Your first week**: forwarding
+your mail, a library card, your state ID or driver's license, registering to
+vote, and health cover — plus the settling-in guide and a Social Security
+number from abroad, and the school finder with kids. Each line is a government
+page. Tick them as you go (the ticks stay in your browser, and nothing counts
+them), or **Hide** the list.
+
+**Tune my suggestions**, on You, asks the rest. Each of those decides what
+comes next, so two people answering differently see different forms. A full
+run is sixteen to twenty questions depending on what you say, and the bar
+tells you where you are in *your* run rather than in a fixed twenty.
 
 - **1–9** picks an option, **Enter** continues, **Backspace** goes back.
 - The city field suggests the thirteen hand-picked cities as you type. Any
@@ -121,7 +142,7 @@ questions depending on what you say, and the bar tells you where you are in
 - **Skip** is always there, on every question but the city.
 - On a pick-up-to-three question the rest dim once three are chosen; unpick
   one to swap.
-- **See results now** appears once there is enough to go on. It is remembered:
+- **See results now** appears, while tuning, once there is enough to go on. It is remembered:
   reload and you land back on the results, not in the form.
 - **Back** replays your earlier answers from scratch, so a changed answer
   leaves no residue, and coming back to a question prefills what you said.
@@ -131,10 +152,19 @@ open beside it. **↑ ↓** walk the list, **Enter** opens, **Escape** closes th
 detail pane on a narrow screen. Every listing carries the first step, what it
 costs, what the commitment is, and what actually happens when you turn up.
 
-**Save** puts something on the Saved tab with a four-step checklist. A saved
+The app has four sections: **Up next**, **Explore**, **People** and **You**
+(down the left on a wide screen, along the bottom on a phone). **Up next**
+opens on one card: your buddy if you have one, else the next place you saved,
+else the best place to start. Your saved places are listed under it.
+**Explore** is the full list. **People** holds **Circles**, **Chats** and
+**Everyone**, switched by the bar under its title. A small dot on Up next or
+People means something there is waiting on you; there are no counts.
+
+**Save** (or **Go on my own**) puts something on Up next, under Saved, with a
+four-step checklist: tap its row to open the steps. A saved
 place follows the dataset, so a link fixed by the weekly checker reaches the
 list you kept. **What it involves** on each saved place folds out the same
-description and what-to-expect lines the Find pane shows. **Remove** and
+description and what-to-expect lines Explore shows. **Remove** and
 **Start over** both leave an **Undo** line until you do something else.
 
 ### Circles
@@ -151,6 +181,90 @@ anyone propose doing something.
 - **A meetup is a proposal** until `max(2, ceil(members / 3))` people say yes,
   and a yes asks how you will get there. Only you ever see that plan.
 
+### Accountability buddies
+
+Someone to hold you to one saved place. Needs an account and, for everything
+but answering a friend's link, a confirmed email address. Everyone also does
+the checks below, once, before they are paired.
+
+- **Go with a buddy**, on the card at the top of Up next or on a saved place,
+  opens **Who comes with you?**: **Someone nearby** (someone in the place's
+  city after something with an interest in common), **A friend** (you send a
+  link), **Someone from a circle** you have both spoken in, or **A local who
+  knows the city** (below). Then a day (within three months) and how you will
+  get there, and **Find my buddy**.
+- **A local who knows the city** is someone who has lived there a year or
+  more and offered to welcome people new to it. In your first months it is
+  the way the sheet opens on, when someone is free; when nobody is, it says
+  so. The ask goes to one local, picked by the server (most interests in
+  common with the place, then whoever has fewest on the go), and you see who
+  only once they say yes. They see you, your place and your plan. A no or a
+  week without an answer just says the local could not this time; asking
+  again goes to someone else.
+- **Welcome a newcomer**, on You, is how you offer. Tick that you have lived
+  in your city a year or more — nobody can check that, so it rests on your
+  word — after the same checks as every buddy, which can be checked. At most
+  two newcomers at a time, each yours to say yes or no to. **Stop offering**
+  takes you out at once; anyone already going with you keeps you. Changing
+  your city to somewhere else stops it too. If your selfie ages out, the card
+  says nobody new is sent to you until you take another.
+- A match starts at once. If you have not done the checks, the waiting card
+  asks for them, and says whether someone nearby is looking too; finish them
+  and you are paired on the spot if someone fits. A friend or a circle sees
+  you straight away, so those ask for the checks first.
+- Each pact is the card at the top of Up next: the place with your two faces
+  on it, the day and your plan, and the one thing to do next. **Plans, and who
+  {name} is** folds out both plans side by side, one line on why you were
+  paired (the circle you share, the invite, or the city and interests you were
+  matched on), and who they are.
+- Your buddy sees the place, the day and the plan. Nothing else you have saved
+  leaves the browser.
+- Before your day the card's button is **Message**; if you have been early,
+  **Been already? Say so** opens the check-in. Once your day has gone,
+  **I went** and **I did not go** are there. Either is said once, with an
+  optional line. A miss offers a new day. An ask from a circle waits a week
+  for an answer. A small dot on Up next means something there is waiting on you.
+- An invite link works once, for a week, and is shown only when it is made;
+  **Make a new link** replaces it. Opening one lands on Up next, with a sign-up
+  right there if you need one.
+- Three pacts at most at once. **Step back**, in the fold, ends one; your
+  buddy sees only that you did.
+
+**The checks before a buddy.** **Do the checks** (or **Your buddy checks**)
+opens them at the top of Up next. The You section lists where each one stands,
+with **Review them** or **Finish them**:
+
+- **Link LinkedIn.** You sign in on LinkedIn and come back. It shares your name
+  and profile photo, nothing else. **Unlink** undoes it.
+- **A live selfie.** **Open the camera**, do the pose it asks for, **Take it**,
+  then **Use this**. Photos cannot be uploaded. A selfie lasts 30 days for
+  starting pacts and is deleted when the last pact it was shown in ends.
+- **Twenty personality questions**, optional, and only used for being
+  matched with someone new: they pick who among the people nearby. In four
+  parts of five. **Next** checks the part; **Back** keeps your
+  answers. Nobody sees them.
+
+Once paired, **Who they are**, in the card's fold, shows your buddy's selfie, the pose
+they were asked for, and their LinkedIn name and photo. After your day, the
+card asks privately whether anything felt off; **Something felt off** sends
+your note to a moderator, never to them.
+
+**For whoever runs the server.** Register an app at developer.linkedin.com,
+add the product "Sign In with LinkedIn using OpenID Connect", set its redirect
+URL to `https://<your host>/api/vetting/linkedin/callback`, and start the
+server with `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` and
+`LINKEDIN_REDIRECT_URI` set. Until then nobody can be vetted. On your own
+machine, `LINKEDIN_FAKE=1 npm start` plays LinkedIn's part (it refuses to run
+with `SECURE=1`). Photos are encrypted with `DATA_KEY`, or with
+`server/data/data.key` if that is unset: back the key up with the database.
+Reports from the private question show up in `npm run moderate -- reports` as
+`buddy-concern`; resolving them lifts a pause.
+
+To try the match by hand, start the server with `LINKEDIN_FAKE=1`, make two
+accounts in different browsers (or one in a private window), verify both
+through `server/data/outbox/`, do the checks in each, save places in the same
+city that share an interest, and ask for a match from each.
+
 ### Your data
 
 Everything the finder knows is in your browser: the **You** tab shows what it
@@ -165,7 +279,7 @@ the page asking for your password (masked) and cannot be undone.
 npm test
 ```
 
-Around 9,500 assertions over the data and the pure engines, then 460 against a
+Around 9,640 assertions over the data and the pure engines, then 680 against a
 real HTTP server on a throwaway database. Expect `0 failed` from both. They
 take a few seconds and need no network.
 

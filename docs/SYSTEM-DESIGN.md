@@ -9,6 +9,7 @@ lives, what was decided and why, and what it does not do.
 - [Where data lives](#where-data-lives)
 - [Key decisions](#key-decisions)
 - [Why circles work the way they do](#why-circles-work-the-way-they-do)
+- [Accountability buddies](#accountability-buddies)
 - [Security and privacy](#security-and-privacy)
 - [Scale](#scale)
 - [How it is tested](#how-it-is-tested)
@@ -19,7 +20,7 @@ lives, what was decided and why, and what it does not do.
 ## The shape of it
 
 One codebase, two builds. The finder runs entirely in the browser and needs
-nothing behind it. Everything other people are in — circles, messages — needs
+nothing behind it. Everything other people are in — circles, buddies, messages — needs
 the server, and the front end finds out which build it is in by asking
 `GET /api/me` once on load and falling back to solo mode if that fails.
 
@@ -41,6 +42,7 @@ flowchart TB
         direction TB
         social["social.js<br/><i>accounts, people, messages</i>"]
         circles["circles.js<br/><i>vetting, chat, quorum, meetups</i>"]
+        buddies["buddies.js<br/><i>one person, one first step</i>"]
         api["server/app.js<br/><i>HTTP, auth, rate limits, CSP</i>"]
         db["server/db.js<br/><i>schema and queries</i>"]
         sqlite[("SQLite<br/><i>node:sqlite, one file</i>")]
@@ -59,6 +61,8 @@ flowchart TB
     app -. "offers circles beside<br/>the places to go alone" .-> circles
     social --> api
     circles --> api
+    app -. "a saved card asks<br/>for its buddy slot" .-> buddies
+    buddies --> api
     api --> db --> sqlite
     api --> mail
 
@@ -88,6 +92,8 @@ them existing.
 | `src/art.js` | Every drawing in the app, built as inline SVG at run time. Avatars, one pictogram per interest, five spot illustrations, a guide figure. |
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
+| `src/buddies.js` | Accountability buddies, drawn onto Up next as one hero card per pact: the "Who comes with you?" sheet for starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
+| `src/vetting.js` | The checks before a buddy: LinkedIn sign-in, a live selfie in a pose the server picks, the twenty Big Five questions (optional). Drawn once, at the top of Up next, by buddies.js. |
 | `sw.js` | The service worker. Caches the shell so the app opens with no signal. |
 
 ### The server half
@@ -161,6 +167,27 @@ The five conditions of the gate, enforced on the server (409, not a nudge):
 three people, twenty messages, from three different people, across two separate
 days, with nobody accounting for more than half of it.
 
+### A buddy, from asking to going
+
+```mermaid
+stateDiagram-v2
+    [*] --> Waiting: match me in my city
+    [*] --> Invited: make a link for a friend
+    [*] --> Asked: ask someone from a circle
+    Waiting --> Active: someone in the same city wants a place with an interest in common
+    Invited --> Active: the friend opens the link and picks their place, day and plan
+    Asked --> Active: they say yes, with their own place, day and plan
+    Asked --> Declined: not this time
+    Waiting --> Lapsed: nobody by a day past your date
+    Invited --> Lapsed: a week, unused
+    Asked --> Lapsed: a week, unanswered
+    Active --> Active: went (any time) or did not (after the day), said once; a miss gets a new day
+    Active --> Ended: either of you steps back, or one blocks the other
+```
+
+Each side of an active pact is its own row: the place, the day, the plan, and
+after the day one outcome and an optional line. Both people see both sides.
+
 ## Where data lives
 
 | What | Where | Who can read it |
@@ -170,6 +197,11 @@ days, with nobody accounting for more than half of it.
 | Account, profile, interests and their visibility | `users`, `user_interests` | You, and — for the interests you marked visible — people discovery shows you to. |
 | Connections and messages | `connections`, `messages` | The two people, and whoever runs the server. Plain text, not end-to-end encrypted. |
 | Circles, applications, chat, vouches, meetups, RSVPs, attendance | `circles` and friends | The circle's members. An RSVP's if-then plan is shown to its author only. |
+| Buddy pacts: who with, how found, the place's id and name, the day, the plan, went or not, a line | `buddies`, `buddy_sides` | The two people in the pact. Only what you send when you start or answer one leaves the browser — never the rest of your Saved list. An invite link's token is stored as a SHA-256 hash. Ended, lapsed and declined pacts are deleted after a year. |
+| A linked LinkedIn account: the name on it, its profile photo, a hash of LinkedIn's id for it | `linkedin_links` | You; your buddy, once paired. The photo is encrypted at rest. Kept until you unlink it or delete the account. |
+| Your selfie and the pose it was asked for | `selfies` | You; your buddy, once paired. Encrypted at rest (AES-256-GCM). Deleted when the last pact it was shown in ends, or when it is over 30 days old and nothing live needs it. |
+| Your twenty Big Five answers and the five scores from them | `big_five` | You. Used to choose who a match goes to; shown to nobody, your buddy included. |
+| Whether you answered the private question after a buddy's day | `buddy_checks` | You. A yes is a report (below), with your note. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 
@@ -237,6 +269,230 @@ numbers are pinned by tests so they cannot drift away from what they cite.
 instruction, never justification: a circle says "4 of 5" and "all five before
 anyone can propose a meetup", and says nothing about collective intelligence.
 
+## Accountability buddies
+
+Added 2026-12-13, for "Community Finder should help create accountability
+buddies". A saved place is an intention, and most intentions stay saved. A
+buddy is one other person who holds you to one first step.
+
+**The one idea.** The buddy is held to a *place and a day*, not a habit. You
+each pick a place from your own Saved list, a day, and an if-then plan; when
+you have been, or once the day has gone, each of you says once whether you
+went, and the other sees it. The
+obvious version — a partner app with daily check-ins and a streak — was turned
+down: the brief rules out streaks and guilt, and a first step has a natural end
+where a habit does not. When you have both been, the card says so and stops
+asking.
+
+| Mechanic | Where it comes from |
+|---|---|
+| Your progress is reported to one other person, not kept to yourself | Harkin et al. (2016), 138 experiments — monitoring progress promotes reaching a goal, more so when it is reported to someone |
+| Someone to go with, or alongside | Wing & Jeffery (1999) — 95% of people recruited with friends finished the programme, against 76% recruited alone |
+| Every side carries an if-then plan of 12+ characters | Gollwitzer & Sheeran (2006), the same `INTENTION` rule a meetup yes follows |
+| Your buddy sees your plan | The opposite of an RSVP's plan, which only its author sees: a promise nobody else can see is not one |
+
+**Three ways to find one, three levels of trust.**
+
+| Way | Who | What it asks of each side |
+|---|---|---|
+| Match | Someone waiting in the same city (the place's city, lowercased) whose place shares an interest with yours. Oldest waiter first. Not the same place: two people wanting one particular farm in one week is rare in a new install, two wanting to get growing is not. | Both verified email. |
+| Invite | Whoever opens a link you send. | The sender verified; the friend needs only an account, because the sender knows them. |
+| Circle | Someone you have *both* spoken with in a circle you share — the circle side thread's gate. | Both verified; they can say no. |
+
+Pairing opens an ordinary accepted conversation in the inbox (or reuses one),
+under the same blocks, reports and caps as every other. A declined
+introduction or a block between two people means they are never paired, and a
+block ends any pact between them.
+
+**Limits** (`BUDDY` in `server/app.js`): three on the go at once (a pact
+where both went no longer counts), five started a day, a day no more than 90
+days out, an invite link good for a week and once, a circle ask answered
+within a week, a match request good until a day past its own date. After a
+no, the same two people are not paired again for 30 days, either way round. A
+circle ask also counts against the day's new conversations. A check-in is said
+once; a miss is followed by a new day, never rewritten.
+
+**The invite token** is 24 random bytes, shown once to its maker, stored only
+as a SHA-256 hash, and carried in the link's `#fragment`, which browsers never
+send to a server — so it is in no access log and no `Referer`. The client
+moves it to `sessionStorage` and takes it off the address bar the moment it
+reads it, so it survives the detour through making an account and nothing
+else. A lost link is remade, which kills the old one.
+
+**Calm.** No streaks, scores or counts of days. What needs you — a buddy ask,
+or your own day gone with no answer — is a small dot on Saved and a quiet
+"Your turn" on the card, never a number and never because your buddy did
+something. Stepping back takes two taps and tells your buddy only that you
+stepped back.
+
+**What would prove it wrong.** The weakest assumption is supply: matching
+needs two people in one city wanting the same kind of thing in the same
+fortnight, which a small install will rarely have. That is why the lapse says
+so plainly and points at a friend, and why invite and circle exist. The check:
+of pacts that go active, what share end with both sides "went", against how
+many saved places are ticked "Go" with no buddy. Nothing records that yet.
+
+**Scale.** Matching reads up to 200 waiting rows for a city and filters on
+interests in JavaScript. Fine to thousands of users per city; past that, the
+interests want a child table with an index and the match becomes one query.
+
+### Vetting a buddy (2026-12-14)
+
+Added for "there should also be more verification, like a current selfie and a
+social account (like LinkedIn), so that it is safe", then "find three more ways
+to make it more vetted, and include personality questions". A buddy is someone
+you are about to meet, so before anyone is paired each person shows the other
+that they are a real person. Asked of everyone, friends answering a link
+included. Since one outing (Dec 15) a match asks at a different moment: you
+join the queue first, and the checks are asked for while you wait. Nobody is
+paired with you, or sees you, until both are done, and finishing them pairs
+you on the spot if someone fits. An invite or a circle ask still needs them
+first, because the other person sees you straight away.
+
+| Check | What it is | Where it comes from |
+|---|---|---|
+| LinkedIn | Linked through LinkedIn's own sign-in (OpenID Connect, scope `openid profile`). The buddy sees the name and photo LinkedIn has. | The user's choice of social account. LinkedIn itself says this product does not verify identity and must not be presented as if it did, so the app says what it shows: that a real account carries this name. |
+| A live selfie in a pose | The camera opens in the page; the server picks one of ten poses ("hold up three fingers beside your face"), good for one photo in ten minutes. No upload, no paste. The buddy sees the photo, the pose asked for, and the LinkedIn photo beside it. | Bumble's 2016 photo verification (a random pose to copy). A photo taken earlier, or someone else's, cannot be doing what was just asked. |
+| The Big Five, for a match (optional) | The Mini-IPIP's twenty items (Donnellan et al. 2006), answered 1 to 5, scored into five trait means. Among people who already fit on city and interest, a match goes to whoever's five scores are nearest to yours; a tie, or someone who has not answered, goes to whoever has waited longest. Optional since one outing: it sharpens a match and never gates one. | The user asked for personality questions used to match. The items are public domain (ipip.ori.org). Similarity predicts friendship only weakly (Selfhout et al. 2010), so it ranks candidates and never excludes anyone. |
+| A private question after the day | Once both days have gone (or both of you have said how it went), for a month: did anything about them feel off? Only moderators see the answer, as a `buddy-concern` report with your note. Two different people saying so pauses buddies on that account until a moderator resolves the reports. | Couchsurfing's private feedback channel to its safety team, never shown to the other member. |
+
+Two more were offered and not chosen: a seven-day wait on new accounts before
+meeting a stranger, and short "showed up" references. Both are easy to add
+later in the same place.
+
+**The LinkedIn round trip.** LinkedIn documents PKCE only for native apps, so
+this is the confidential-client flow: the code comes back to the server and is
+exchanged there with the client secret; the browser never sees a token. The
+session cookie is `SameSite=Strict`, which means it is *not* sent on LinkedIn's
+redirect back. A second cookie, `li_flow` (`HttpOnly; SameSite=Lax`, scoped to
+`/api/vetting/linkedin`, ten minutes), carries a random value whose hash is
+stored beside the state's hash. The callback needs both. Without that binding,
+someone could start a link on their own account, send the LinkedIn page to
+somebody else, and have *that* person's LinkedIn attached to their account. A
+state is spent on first use, right or wrong. Only a hash of LinkedIn's `sub` is
+kept, unique, so one LinkedIn account vets one person here. The photo is
+fetched once, only over https from `*.licdn.com`, with redirects refused and a
+512 KB cap. In the Mac app, LinkedIn's pages open inside the window, because
+only that window has the session and the cookie.
+
+**Photos at rest.** Selfies and LinkedIn photos are encrypted with AES-256-GCM
+before they reach SQLite. The key is `DATA_KEY` if set, otherwise
+`server/data/data.key`, made on first run with mode 600. A copied database or
+a backup alone does not hand over anybody's face, provided the key is backed
+up somewhere else; losing the key loses the photos, which for a selfie that
+lives a few weeks is the acceptable failure.
+
+**How long a selfie lives.** It is good for 30 days to start a pact. It is kept
+while a buddy is looking at it, which is while a pact with someone in it is
+still on and not both gone; then it is deleted. One taken while paired counts
+as seen at once. Nothing is kept past 180 days, even under a pact nobody ends.
+A buddy sees photos only while the pact is on: once both have gone, the card
+stays but the photos and the LinkedIn name do not.
+
+**A LinkedIn account vets one person at a time.** Unlinked, or with the
+account deleted, its hash is held for 30 days before another account here can
+link it, or for a year if the person was paused at the time. Without that, a
+paused person could unlink, sign up again and link the same LinkedIn.
+
+**No face-matching model.** The spec asks for the best model for the job, and
+the best here is none. A face-comparison model (an open one such as ArcFace, or
+a hosted one) would compare the selfie to the LinkedIn photo automatically, but
+it means processing biometric data, which some places regulate (Illinois'
+BIPA), it gives a false sense of certainty on exactly the cases that matter (a
+LinkedIn photo from ten years ago), and its failures land unevenly across skin
+tones. The person about to meet them looks at the two photos and the pose
+instead, and can step back without a reason.
+
+**What would prove it wrong.** The weakest assumption is that people have, and
+will link, a LinkedIn account. Plenty of people the app is for (students,
+retired people, anyone outside office work) do not. If the share of people who
+open the checks and never finish them is high, the LinkedIn step is what to
+look at first. Nothing records that yet.
+
+## A first triage for someone new to a city (2026-12-15)
+
+The ask: *"this should be like a first triage for folks moving to a city for
+the first time. a way to help folks."* Four choices were put back and
+answered: people first with practical setup kept light; for every kind of
+newcomer (moved for work and alone, students and graduates, from another
+country, couples and families); size someone up with a few questions, then
+one step with the reason; and a local welcomer.
+
+- *Two questions in the start.* After the city: **How long have you been
+  there?** (not moved yet, under a month, a few months, over six months), then
+  **Which of these is you?** (I do not know anyone there yet, moved for work,
+  here to study, from another country, with a partner or kids; any or none).
+  The tiles became **What do you miss doing, or want to start?** — the "what
+  you miss" of the brief. *When are you free* moved to tuning. The start is
+  four screens, not three: a deliberate trade against "flows take too many
+  steps", since both new ones are a single tap (the first) or optional (the
+  second), and they are what decides the step. The old "how new are you"
+  belonging question is skipped for anyone who answered the first.
+- *What they change, and what they do not.* Each answer keeps its own value
+  on the profile (`profile.newcomer`). A first month or not moved yet leans to
+  one-off; a few months, to weekly; for work, evenings and weekends; to study,
+  cheap. From abroad adds language exchanges and with kids adds parents, at
+  the weight of one picked interest. Nothing else is added to the interests:
+  a version that added *New in town* and *Low-key hangs* at strength put them
+  above what the person had picked, which is the opposite of people-first
+  done well. Instead `match.js` adds a bounded bonus (`newcomerFit`, at most
+  0.08 of a score) for places made for newcomers or for meeting people, and
+  for places easy to walk into alone. It tips close calls; it never outranks
+  what someone said they miss.
+- *One step, and why.* Up next's card gains one line when the person is new
+  or knows nobody: where they are in the move, then only what is true of the
+  place (free, a one-off, easy to walk into alone), then one clause on who it
+  suits when the place answers their situation (language exchanges from
+  abroad, kids welcome with a family, made for meeting people when alone).
+  `triage.js` writes it; a settled person who knows people gets no line. It
+  goes once a step on the place is ticked.
+- *Setup light.* **Your first week**, at the foot of Up next, for the first
+  six months and only in the thirteen hand-picked cities, all in the US: five
+  basics (forward your mail, a library card, a state ID or driver's license,
+  register to vote, health cover) plus the settling-in guide and a Social
+  Security number from abroad, and the school finder with kids. National,
+  government pages only, each opened and read on Dec 15 (several refuse
+  scripted requests, so a 403 from `curl` is not a dead link). Nothing curated
+  per city: that would rot, and the brief said light. Ticks and **Hide** are
+  in `localStorage`, with no count.
+- *A local welcomer.* A fourth way in **Who comes with you?**, **A local who
+  knows the city**, and the way it opens on for a newcomer when one is free.
+  Locals offer on You. It is the circle ask's shape (`asked`, theirs to
+  answer, the same `/accept`) with the server choosing who, so there is no
+  list of welcomers to browse and the newcomer learns the name only on a
+  yes. Two at a time per welcomer, so the generous few are not swamped.
+  Whether one is free is a yes or a no, like `nearby`. Cities are typed
+  freely on a profile, so both sides are read against the curated cities
+  (a welcomer in Oakland welcomes to the Bay Area). Moving city ends the
+  offer, since the year was about the old one; checks that lapse leave it on
+  but stop the asks, and the card says so.
+- *What it rests on.* "A year or more" is self-declared and the card says so.
+  What can be checked is: the same LinkedIn and selfie as anyone a stranger
+  meets, on both sides, the private question after the day, blocks, pauses,
+  and the 30-day gap after a no. Both are meeting a stranger; the first time
+  is somewhere public, as the sheet says.
+
+Tests: client `a first triage: newcomers, one step, the first week, a local`
+(the questions and profile, the bonus and its ceiling, the why line against
+the place's facts, the list's links and who gets them, the sheet's fourth
+way); server `a local welcomer: offered on You, asked from the sheet`
+(opting in and its refusals, yes-or-no availability, asking, anonymity
+until a yes, the cap of two, a no freeing the slot and not re-pairing, and
+stopping).
+
+#### Manual review: a first triage
+
+- [ ] Cleared storage, Portland, *Under a month*, *I do not know anyone* and
+      *From another country*: is the first place a good first week, and does
+      the why line say true things about it?
+- [ ] *Over six months* and nothing ticked: no why line, no first-week list.
+- [ ] A city outside the thirteen: no first-week list.
+- [ ] Each first-week link opens the right official page.
+- [ ] As a newcomer with a welcomer free: the sheet opens on *A local who
+      knows the city*; with none free, it says so and hides the form.
+- [ ] As the welcomer: the ask card, then yes; the newcomer's card names
+      them only after it. *Stop offering* and offering again on You.
+
 ## Security and privacy
 
 ### The threat model
@@ -254,6 +510,20 @@ Who we are defending against, and what stops them.
 | SQL injection | Every statement binds with `?`. The only interpolations are a placeholder count and a `PRAGMA table_info` over a hardcoded list. |
 | XSS | `el()` sets `textContent` and has no way to pass markup. The one attribute that dispatches on its content — a meetup's anchor link — is checked for `http(s):` on the way in *and* on the way out. |
 | A hidden interest being used to find you | Discovery and pairwise overlap both filter on `visible = 1` on both sides. |
+| Reading or acting on someone else's buddy pact | Every pact route goes through `requireBuddy`, which answers 404 to anyone not in it — whether pact 41 exists is not theirs to learn. |
+| A buddy link reaching the wrong person | Single-use, a week long, hashed at rest, in the URL fragment so it never reaches a log; anyone who has it sees the sender's name, place and day, never their plan. |
+| Matching used to reach strangers | Both sides verified, blocks and declined introductions honoured, three pacts at most and five started a day. |
+| Meeting someone who is not who they say | Everyone in a pact has linked LinkedIn through LinkedIn's sign-in and taken a live selfie in a pose the server picked; the buddy sees both before the day. |
+| Someone else's LinkedIn attached to your account | The sign-in's state is bound to the browser that started it by its own `SameSite=Lax` cookie; a state comes back once; the code is exchanged on the server with the secret. |
+| An old or borrowed photo passed off as a selfie | Camera only in the page, a pose chosen by the server and spent on one photo within ten minutes, a JPEG check on the bytes. |
+| A copied database or backup exposing faces | Selfies and LinkedIn photos are AES-256-GCM encrypted at rest, keyed outside the database. |
+| The LinkedIn photo fetch used to reach other hosts | https only, `*.licdn.com` only, no redirects followed, 512 KB cap, 8-second timeout. |
+| Someone who makes meetings feel unsafe carrying on | The private question after the day; two people saying so pauses their buddies until a moderator has looked. Unlinking or a new account does not shed the pause: the LinkedIn is held. |
+| Pausing somebody on purpose | A concern counts only through the question after a pact both sides were in, which opens only once both days have gone or both have said how it went. The ordinary report route refuses the reason. |
+| A buddy who is no longer vetted by the time of pairing | The other side is checked again when a link is joined or an ask accepted, and a waiter's selfie must still be fresh to be matched. |
+| Finding or targeting the people who welcome newcomers | No list: the server picks one welcomer per ask, and availability is a yes or a no. The newcomer sees who only after a yes and never who said no, on the card or in their export. Asking whether anyone is free is 30 cities an hour; asking counts against the day's new conversations, and both sides are vetted. |
+| Someone unvetted waiting in the match queue | A waiting pact shows nobody anything. It is only paired, by either side's search or by `pairWaiting` when its owner finishes the checks, if both sides are vetted at that moment. |
+| The development stand-in for LinkedIn left on | `LINKEDIN_FAKE` refuses to start with `SECURE=1`, and `createApp` throws if both are set. |
 | Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. |
 
 ### What is deliberately not defended
@@ -264,6 +534,15 @@ Who we are defending against, and what stops them.
   so the trust tiers are weaker than they look against somebody determined.
 - **The vouch graph can be gamed by one person with three addresses.** Tier 3
   is reachable without an independent party.
+- **A LinkedIn account can itself be fake**, and a determined person can feed a
+  camera a live deepfake. The checks raise the cost of pretending; they do not
+  make it impossible, and the app never says the person is verified.
+- **Two accounts could pause someone.** It takes two separate people with their
+  own LinkedIn and selfies, each in a pact with the target and each waiting for
+  the target's day, and a pause lasts only until a moderator looks; nothing is
+  deleted or shown to anyone. (A fresh review first found a route around this,
+  any two accounts filing the same reason through the report form; that is
+  closed and pinned by a test.)
 - **`script-src 'unsafe-inline'`** is a real weakening, scoped to the theme
   script in the page head. Removing it needs a nonce pipeline and a build step.
 
@@ -281,11 +560,15 @@ Sized for what this is: a few hundred to a few thousand people on one box.
 
 ## The interface
 
-**One frame, five tabs: Find · Saved · Circles · Inbox · You.** On a wide
-screen the tabs sit in the app bar; at 720px and under the same buttons become
-a bottom bar, which is where a thumb is. Signing out is an account action and
-lives on You, not in the navigation. People and Chats are two halves of one
-Inbox, switched with a segmented control rather than being two destinations.
+**One frame, four sections: Home · Find · People · You.** Above 720px they run
+down a sidebar, the way a Mac app lays out its places; at 720px and under the
+same buttons become a bottom bar, which is where a thumb is. No width puts
+them in a strip across the top (Dec 15: a narrow Mac window did, and read as
+a web page). Signing
+out is an account action and lives on You, not in the navigation. Circles,
+Chats and Everyone are three views of People, switched with a segmented
+control under its title rather than being three destinations. What is waiting
+is a dot on the section, never a count ([The look](#the-look)).
 
 **Find is a list and a detail pane.** Every match is one row — a name and a
 place — in a column that scrolls on its own, with the one you chose open
@@ -306,8 +589,204 @@ the circles screen alone.
 
 ### The look
 
-Warm, rounded, and with somebody on the first screen. Two passes got it here,
-and the second reversed part of the first, so both are written down.
+One outing: an app that looks like the system it runs on. The system's own
+face, large bold titles, white grouped lists on a grey ground, one tint, a
+tab bar on a phone and a sidebar on a Mac. And a flow built around one thing:
+somewhere to go, and someone to go with. Four passes got it here, and each
+reversed part of the one before, so all four are written down, newest first.
+
+**Dec 15 (later), "one outing".** Field notes went out the same day and
+still missed. Asked what was off, the answers were all four offered: it
+still looked generic, there was too much text, Home did not pull you in, and
+flows took too many steps. The ask was to rethink the flow, not restyle it,
+and to aim for Apple-native polish. Three journeys were mocked up (one
+outing, a weekly digest, a feed of people); this is the first.
+
+- *Three questions, then one place* (four since the first triage, above).
+  The start is city, what sounds good
+  (six tiles), and when you are free: `QUICK` in intake.js, asked in that
+  order, counted in three dots. Then straight to Up next, which opens on one
+  card: the best place to start, with its first step, its day, and two ways
+  to go. The other seventeen questions are still there, adaptive as before,
+  behind **Tune my suggestions** on You (`session.tuning`). Three answers
+  are enough for a profile and a match; the tests prove it for a real city.
+- *Going with someone is the filled button.* "Go with a buddy" is the one
+  filled button on the card and "Go on my own" is plain text under it:
+  going with someone is the strongest lever in the buddies table below
+  (Wing & Jeffery 1999). Going with a buddy saves the place and opens a
+  sheet.
+- *"Who comes with you?" is one sheet.* Three rows, a few words each:
+  Someone nearby, A friend (send a link), Someone from a circle. The day and
+  a one-line plan under them, then one line on the checks and *Find my
+  buddy*. The paragraph per way about how matching works is gone from the
+  screen; it is in the guide. The sheet is a `<dialog>`: from the bottom on
+  a phone, a centred panel on a Mac.
+- *The checks come once you are waiting.* A match no longer asks for
+  LinkedIn and a selfie before it starts. You are put in the queue at once,
+  and nobody is paired with you, or shown to you, until both are done. The
+  waiting card asks for them with *Do the checks*, and says whether someone
+  nearby fits: "Someone nearby is looking too. Two quick checks, then you
+  are paired." or, with nobody yet, "Two quick checks, so you can be paired
+  as soon as someone turns up." Whether, never how many, so the line cannot
+  be used to count who waits where. Finishing the checks pairs you on the
+  spot (`pairWaiting` in server/app.js), and every load of your buddies tries
+  again, because a lifted pause or block, a "no" past its 30 days, or a pact
+  between the two ending can each make a pair possible later. A friend or
+  a circle sees you straight away, so those still need the checks first. The
+  Big Five is optional: answered, it decides who among the people nearby;
+  unanswered, the longest-waiting fit does.
+- *Up next.* The section was Home. A large title, then one hero card: a
+  buddy pact if there is one, else the next saved place with a step left,
+  else the best place to start, with "More like this" as three rows under
+  it. A pact's card is the place's drawing on its group's colour with your
+  two faces on it, "{Place}, with {name}", the day and your plan, then the
+  one thing to do (Message before the day, *I went* after). The plans side
+  by side, why you two, and who they are fold under "Plans, and who {name}
+  is". Saved places are a grouped list: a row with an icon tile, the next
+  step, and a chevron that opens the steps.
+- *Explore.* Find, renamed. Same list and listing.
+- *Native, fully.* `-apple-system` / SF Pro everywhere, and the serif is
+  gone again: titles are large and bold instead. One tint, terracotta; the
+  blue `--mark` now holds the accent so nothing that uses it changed. The
+  ground is the grouped-list grey `#f2f2f7` with white cells and no
+  shadows; dark is true black with `#1c1c1e` cells. Filled buttons are
+  rounded rectangles, 50px tall on the hero; secondary buttons are tinted
+  text on grey. A selected section is tinted on a phone and a grey pill in
+  the sidebar.
+
+What would prove this wrong: people who want to browse first find Up next
+in the way, or skip the buddy every time and feel nagged by the filled
+button; or matching, now that it starts before the checks, leaves people
+waiting on someone who never finishes them. Each is in the checklist below.
+
+The suite pins it in `one outing: three questions, one place, who comes with
+you`: the three questions and their order, that three answers make a
+profile and a match, tuning picking up after them, the hero and its one
+filled button, the sheet's three rows and its one line on the checks, the
+waiting card, and the native list details. The server suite's
+`one outing: checks asked for once you are waiting` proves a match waits
+unvetted, pairs nobody before both checks, and pairs on the selfie that
+finishes them.
+
+#### Manual review: one outing
+
+- [ ] With storage cleared: three screens, then Up next with one place. Is
+      the place a good first suggestion for what you picked?
+- [ ] "Go with a buddy" signed out, signed in without checks, and signed in
+      with them: the sheet says the right thing each time, and *Do the
+      checks* closes it first.
+- [ ] Start a match without the checks: the waiting card asks for them; finish
+      them with someone waiting nearby, and you are paired straight away.
+- [ ] Up next with a pact, light and dark, phone and the Mac app (1040px):
+      the faces sit on the picture, one filled button, and the fold opens.
+- [ ] Saved rows: the chevron turns, the steps tick, Remove and Undo work.
+- [ ] You: *Tune my suggestions* picks up at question four, and Up next
+      changes once you finish.
+- [ ] VoiceOver: the sheet is announced as a dialog with its title, and the
+      dots say "Question 2 of 3".
+
+**Dec 15, "field notes".** Its colour split, its serif and Home's opening
+sentence were reversed by one outing the same day; the rest of what it did
+still holds. Two things drove it. Buddies had made the app about
+a person and a day, but the first screen was still a list of saved places, and
+Circles, Inbox and Saved each had a tab, a count and a look of their own.
+Then the baseline: Timeleft and 222, two apps that put strangers at one table.
+What carried over is how they are paced and how they explain themselves: a
+questionnaire in short parts you can come back to, one sentence on why you
+were matched (Timeleft's silence on this is a common complaint), a quiet
+private report after the day, and a page set like a magazine rather than a
+dashboard (222). What did not: countdowns, a confirmation the night before,
+rating people 1 to 5, and making the match a mystery on purpose.
+
+- *Four sections, Home first.* Home, Find, People, You. Home is the old Saved
+  panel (`?tab=plan` still lands there). It opens on a line of the date and
+  city, then one sentence about what is next: "Did you make it to Growing
+  Gardens?", "By Sunday 20 December, you and Maya go to Friends of Trees.", or
+  the first saved place with a step left. Under it, each buddy pact is a card,
+  then the saved places as a grid of cards with a drawing in the group's
+  colour. People holds Circles, Chats and Everyone behind one bar, and reopens
+  on whichever was open last.
+- *A dot, never a number.* The tab counts are gone. A small blue dot on Home
+  means a buddy is waiting on you; one on People means a circle or an
+  introduction is. The words are in the tab's accessible name ("People, 2 in
+  your circles and 1 introduction waiting"), via `flag()` in dom.js, which
+  keeps one dot lit while any of its sources has something.
+- *Two colours, two jobs.* The Nov 7 table gave the accent both *here* and
+  *do this*. They are split now:
+
+  | | means | where |
+  |---|---|---|
+  | **Accent** (terracotta `#b5562f`) | *do this* | the one filled button per screen |
+  | **Mark** (muted blue `#3d5a80`, dark `#9fb6d6`) | *you are here* | the selected section, the open listing, progress, the rung you are on, the part of the questions you are on, the dot, links, focus |
+  | **Moss** | *earned*, *confirmed*, *done* | unchanged |
+  | **Group hues** | *which kind of thing* | unchanged, now also the drawing on each saved card |
+
+- *A serif again, on the old lesson's terms.* Nov 7 dropped the serif because
+  a 22px serif under a 14px bold sans read upside down. It is back only where
+  that cannot happen: the title of a screen and the question being asked, set
+  large at a medium weight, and the words people wrote (a buddy's plan, a
+  note, a quote). Never a label, a button or a list name. It is the system's
+  (New York on Apple, then Iowan Old Style, Charter, Georgia), so still
+  nothing is downloaded. The sans is the plain system one; `ui-rounded` went
+  with the cream.
+- *Paper, not cream.* The ground is `#faf7f2`, the sidebar a shade under it
+  (`#f5f1ea`), hairlines `#ebe5dc`. Ink is warm near-black. Dark mode keeps
+  its warm near-black ground and gets a lighter blue for the mark.
+- *A sidebar wherever a phone's bar is not.* From 721px the sections run down
+  the left (188px, 224px from 1200px), the theme control at its foot, and the
+  page moves over. At 720px and under they are the bottom bar.
+  `--bar` carries the bar's height (56px, or 0 with the sidebar) so the Find
+  panes still fill the frame exactly.
+- *The buddy card says one thing.* "You and Maya", the faces, the place and
+  the day, then two columns: your plan and theirs, in the serif. Under them,
+  one line on why you two: "From Tuesday walkers, where you have both
+  spoken.", "A friend you invited.", or "Matched in Portland on gardening and
+  hiking, and on how you both answered the personality questions." The
+  personality answers are named as a reason and never shown. One filled
+  button: Message before the day, *I went* after it. "Been already? Say so"
+  is a quiet link before the day, so the check-in box doesn't sit there for a
+  week. A saved place's own card now only points to its pact.
+- *Twenty questions, five at a time.* The Mini-IPIP is four parts of five,
+  with "Part 2 of 4" and four short marks. Each part is checked before the
+  next, Back keeps what you answered, and the last button is *Save my answers*.
+- *You reads as settings.* On a wide screen each section is a row: its name
+  in a left column, what you can change on the right, hairlines between, no
+  boxes. Under the profile, the buddy checks at a glance (email, LinkedIn,
+  selfie, personality questions) with one button to review or finish them.
+
+What would prove this wrong: someone finds Home slower than the old list,
+because they came to tick a step and now scroll past a buddy card first; or
+the serif titles feel precious next to dense screens like a circle's chat.
+Both are in the checklist below. The server and the data did not change.
+
+The suite pins it in `field notes: a Home, four sections, a quieter look`:
+the four tabs and their order, no counts, `flag()` exercised in a sandbox,
+the sidebar, both colours in both palettes, where the serif may go (by
+selector, so a new use has to be added on purpose), Home's lead, the pact
+card's why line and its one filled button, the four parts, and the You
+layout. The older tests that pinned terracotta on progress, the listing and
+the ladder now pin the mark.
+
+#### Manual review: field notes
+
+- [ ] Home in both themes, wide and on a phone, with a buddy due, a buddy
+      coming up, and no buddy at all: does the sentence at the top say the
+      right thing in each case?
+- [ ] Mac app (1040px window): the sidebar is there, the theme control sits at
+      its foot, and the page doesn't slide under it.
+- [ ] Resize across 720px: the sidebar and the bottom bar swap cleanly, and
+      no width shows the sections across the top. Across 900px Find's two
+      panes still fill the frame with no page scroll.
+- [ ] People: Circles, Chats and Everyone each keep the bar; Back walks them in
+      order; leaving and coming back reopens the last one.
+- [ ] A circle's chat and the Everyone list in dark mode: is the mark blue
+      readable on the dark cards, and do the serif titles sit well above dense
+      lists?
+- [ ] VoiceOver on the tabs: Home and People say what is waiting in words.
+- [ ] The personality questions: Next with a gap says which are missing; Back
+      keeps answers; Save on part 4.
+
+The two passes before it:
 
 **Nov 7, "quiet".** One typeface, one accent, a near-neutral grey ground, tight
 10px corners, a hairline instead of a shadow, and an ink-black filled button.
@@ -352,9 +831,10 @@ moving, and empty space. The changes, one for each:
   questions don't jump, but it starts near the top. The guide's line, which
   used to be small grey text, is now a speech bubble beside it.
 
-What would prove this wrong: someone who liked the quiet version finds the
-cream and the group hues busy on the dense screens (Circles, the Inbox), which
-this pass did not redesign. The manual review checklist below says where to
+What would have proved this wrong: someone who liked the quiet version finds
+the cream and the group hues busy on the dense screens (Circles, the Inbox),
+which this pass did not redesign. Dec 15 kept the group hues and the motion and
+replaced the cream, the rounded face and the tab counts. The manual review checklist below says where to
 look.
 
 The suite pins all of it: one family, the accent pill, a ground that is cream
@@ -512,7 +992,7 @@ Two suites, no framework, no dependencies.
 npm test
 ```
 
-**`tests/run-tests.js`** — around 9,500 assertions over the data, the pure
+**`tests/run-tests.js`** — around 9,640 assertions over the data, the pure
 engines and the source itself. Every listing has a valid first step, an https
 URL, interests that exist and ratings in range — including all 27 fallback
 recipes, which go through the same card. City lookup and its regressions
@@ -523,10 +1003,10 @@ and its progress bar reaches the end of every run. The service worker is run
 for real in a VM under a subpath. And every text token is checked against every
 surface it sits on, in both palettes, for a contrast ratio of 4.5:1.
 
-**`tests/run-server-tests.js`** — around 460 assertions against a real HTTP
+**`tests/run-server-tests.js`** — around 680 assertions against a real HTTP
 server on a throwaway database: signup, sessions, the request/accept/message
 flow, outsiders locked out, blocking, reporting, rate limits, the whole life of
-a circle, and a group of regression tests for defects that were reproduced
+a circle, the whole life of a buddy pact by all three routes, and a group of regression tests for defects that were reproduced
 before they were fixed — an unlimited message flood, a cookie that made every
 route 500, a PATCH that blanked a profile, a declined connection that collided
 with its own unique index.
@@ -551,6 +1031,17 @@ world moves on.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.
+- **Buddy matching needs people.** In a small install most match requests
+  will lapse; the card says so and offers a friend instead.
+- **A buddy link points at the address the app was opened from.** From the
+  Mac app on loopback, or `localhost`, that is a link nobody else can open.
+  Invite links are for a deployed instance.
+- **Buddies need LinkedIn sign-in set up.** Until whoever runs the server
+  registers a LinkedIn app and sets `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`
+  and `LINKEDIN_REDIRECT_URI`, nobody can be vetted, so nobody can have a buddy.
+  The sign-in has been tested against a stub of LinkedIn's endpoints and the
+  local stand-in, not yet against LinkedIn itself.
+- **No LinkedIn, no buddy.** People without an account there cannot have one.
 
 ### And the limits of the circles argument
 

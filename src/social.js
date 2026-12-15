@@ -141,12 +141,14 @@
 
   // ---------- tabs ----------
   function paintAccountTabs() {
-    // Circles shows for anyone once there is a server to talk to — it is the
-    // only way to find out circles exist, and it is where an account is
-    // asked for. Inbox needs one to have anything in it.
-    var t = document.getElementById('tab-messages');
-    if (t) t.hidden = !S.user;
+    // People shows for anyone once there is a server to talk to — circles
+    // are the only way to find out circles exist, and they are where an
+    // account is asked for. Chats and Everyone need one, so the bar at the
+    // top of People offers them only when signed in. Signed out, the inbox's
+    // half of the dot goes too.
+    if (!S.user) D.flag('people-dot', 'msgs', 0);
     if (window.FYC_CIRCLES) window.FYC_CIRCLES.enable(S);
+    if (window.FYC_BUDDIES) window.FYC_BUDDIES.enable(S);
   }
 
   async function refreshCounts() {
@@ -154,18 +156,11 @@
     try {
       var r = await api('GET', '/api/requests');
       var n = r.incoming.length;
-      var badge = document.getElementById('msg-count');
-      // circles.js guards this lookup and this did not, so a missing badge
-      // would have thrown here and taken the circles refresh below with it.
-      if (!badge) return;
-      badge.textContent = String(n);
-      badge.hidden = n === 0;
-      var tab = document.getElementById('tab-messages');
-      if (tab) {
-        if (n) tab.setAttribute('aria-label', 'Inbox, ' + n + ' waiting');
-        else tab.removeAttribute('aria-label');
-      }
+      // A dot shared with circles.js, not a number. A missing dot is no
+      // reason to skip the circles refresh below, so flag() just says false.
+      D.flag('people-dot', 'msgs', n);
       if (window.FYC_CIRCLES) window.FYC_CIRCLES.refreshBadge();
+      if (window.FYC_BUDDIES) window.FYC_BUDDIES.refresh();
     } catch (e) { /* offline */ }
   }
 
@@ -285,7 +280,7 @@
     // the graph's jump-to-card landed on whichever copy came first.
     var mine = views.take();
     var host = $('#people-body');
-    function reset() { host.innerHTML = ''; host.appendChild(segBar('people')); }
+    function reset() { host.innerHTML = ''; var bar = segBar('people'); if (bar) host.appendChild(bar); }
     reset();
     host.appendChild(loading('Looking…'));
 
@@ -421,7 +416,7 @@
   async function renderMessages() {
     var mine = views.take();
     var host = $('#messages-body');
-    function reset() { host.innerHTML = ''; host.appendChild(segBar('chats')); }
+    function reset() { host.innerHTML = ''; var bar = segBar('chats'); if (bar) host.appendChild(bar); }
     reset();
     host.appendChild(loading('Loading…'));
     stopPolling();
@@ -715,7 +710,10 @@
       ]),
       emailMsg, emailErr,
       el('div', { class: 'actions' }, [
-        el('button', { class: 'btn sm', type: 'button', onclick: async function (ev) {
+        // Filled only while it is the thing to do. Once the address is
+        // confirmed, changing it is an option, and Save profile above is
+        // the screen's one filled button.
+        el('button', { class: u.emailVerified ? 'btn ghost sm' : 'btn sm', type: 'button', onclick: async function (ev) {
           emailErr.hidden = true; emailMsg.hidden = true;
           var btn = ev.currentTarget;
           btn.disabled = true;
@@ -772,6 +770,9 @@
               interests: interests.length ? interests : undefined
             });
             S.user = out.user;
+            // Buddies hold their own copy of who you are; a new city changes
+            // where you welcome newcomers, and whether you still do.
+            if (window.FYC_BUDDIES && window.FYC_BUDDIES.enable) window.FYC_BUDDIES.enable(S);
             saved.hidden = false;
             setTimeout(function () { saved.hidden = true; }, 1600);
           } catch (e) {
@@ -929,10 +930,8 @@
     // the one screen that is about you. You reads it from here.
     window.FYC_STORAGE_NOTE = 'Your profile, messages and circles are stored on this server. Anything you say in a circle is visible to that circle.';
 
-    // Turning the social half on is these tabs appearing. There was also a
-    // body.has-accounts class set here, which no stylesheet has ever matched
-    // and nothing has ever read.
-    document.getElementById('tab-messages').addEventListener('click', function () { show('messages'); });
+    // The People tab itself is shown and wired by circles.js's enable(),
+    // since circles are what it offers to someone signed out.
 
     // The app opens on the app. This used to raise a full-page sign-up over
     // it, which hid a finder that runs entirely in the browser and has never
@@ -949,7 +948,8 @@
       // The tab you were last on is worth reopening. app.js remembers it;
       // show() is this file's, the one that knows about accounts.
       var last = window.FYC_LAST_TAB ? window.FYC_LAST_TAB() : 'find';
-      if (last !== 'find' && document.getElementById('tab-' + last)) show(last);
+      var lastBtn = window.FYC_TAB_BUTTON ? window.FYC_TAB_BUTTON(last) : null;
+      if (last !== 'find' && lastBtn) show(last);
     } else {
       // Signed out, nothing above redraws You, and it was drawn without us.
       var youView = document.getElementById('view-you');
@@ -973,69 +973,96 @@
     S.counts = D.every(30000, refreshCounts);
   }
 
-  /** Which half of the inbox is showing. Remembered so the tab reopens where
-   *  you left it, the way a mail app does. */
-  var inboxSeg = 'chats';
+  /** Which of People's three views was open last. Remembered so the tab
+   *  reopens where you left it, the way a mail app does. */
+  var peopleSeg = 'circles';
+  var PEOPLE = { circles: 1, messages: 1, people: 1 };
 
   function show(which) {
-    // People is a segment inside the inbox now, so both panels answer to the
-    // Inbox tab and neither has a tab of its own.
-    var inbox = which === 'messages' || which === 'people';
+    // Field notes (2026-12-15): Circles, Chats and Everyone are three views
+    // behind one People tab. Each has its own panel, so each keeps its own
+    // DOM; the bar at the top of each switches between them.
+    if (which === 'people-tab') which = S.user ? peopleSeg : 'circles';
+    // Chats and Everyone need an account. Back or a stale ?tab= could still
+    // name them after signing out, and the People tab no longer hides, so
+    // the guard in app.js does not catch it: Circles explains itself instead.
+    if (!S.user && (which === 'messages' || which === 'people')) which = 'circles';
+    var inPeople = !!PEOPLE[which];
+    if (inPeople) peopleSeg = which;
     ['find', 'plan', 'you', 'circles', 'messages', 'people'].forEach(function (name) {
       var view = document.getElementById('view-' + name);
-      if (!view) return;
-      view.hidden = name === 'messages' ? !(inbox && inboxSeg === 'chats')
-        : name === 'people' ? !(inbox && inboxSeg === 'people')
-        : which !== name;
+      if (view) view.hidden = which !== name;
     });
-    ['find', 'plan', 'you', 'circles', 'messages'].forEach(function (name) {
+    ['find', 'plan', 'you', 'people'].forEach(function (name) {
       var tab = document.getElementById('tab-' + name);
-      if (tab) tab.setAttribute('aria-selected', (name === 'messages' ? inbox : which === name) ? 'true' : 'false');
+      if (tab) tab.setAttribute('aria-selected', (name === 'people' ? inPeople : which === name) ? 'true' : 'false');
     });
-    if (window.FYC_TAB_IN_VIEW) window.FYC_TAB_IN_VIEW(inbox ? 'messages' : which);
-    // Circles and Inbox reach this without going through app.js's showTab,
-    // so this is where they get remembered, pushed and named like the rest.
-    if (window.FYC_NAV) window.FYC_NAV.noteTab(inbox ? 'messages' : which);
+    var peopleTab = document.getElementById('tab-people');
+    if (peopleTab && inPeople) peopleTab.setAttribute('aria-controls', 'view-' + which);
+    if (window.FYC_TAB_IN_VIEW) window.FYC_TAB_IN_VIEW(which);
+    // People's views reach this without going through app.js's showTab, so
+    // this is where they get remembered, pushed and named like the rest.
+    if (window.FYC_NAV) window.FYC_NAV.noteTab(which);
     stopPolling();
     if (window.FYC_CIRCLES) {
       window.FYC_CIRCLES.stop();
       if (which === 'circles') window.FYC_CIRCLES.render();
     }
-    if (inbox) { if (inboxSeg === 'people') renderPeople(); else renderMessages(); }
+    if (which === 'people') renderPeople();
+    else if (which === 'messages') renderMessages();
     // The finder's own tabs are rendered by app.js.
     if (window.FYC_VIEWS && window.FYC_VIEWS[which]) window.FYC_VIEWS[which]();
     window.scrollTo({ top: 0 });
   }
 
-  /** The Chats / People switch at the top of the inbox. */
-  function segBar(active) {
-    var seg = el('div', { class: 'seg', role: 'tablist' }, [
-      ['chats', 'Chats'], ['people', 'People']
+  /** The Circles / Chats / Everyone switch at the top of People. Signed
+   *  out, there are only circles, and no bar to switch with. */
+  var segFocus = null;
+  var SEG_HOST = { circles: '#circles-body', chats: '#messages-body', people: '#people-body' };
+  function segBar(active, action) {
+    if (!S.user) return null;
+    var seg = el('div', { class: 'seg people-seg', role: 'tablist', 'aria-label': 'People' }, [
+      ['circles', 'Circles'], ['chats', 'Chats'], ['people', 'Everyone']
     ].map(function (pair) {
       return el('button', {
         class: 'seg-btn', type: 'button', role: 'tab',
         'data-seg': pair[0],
         'aria-selected': active === pair[0] ? 'true' : 'false',
         onclick: function () {
-          inboxSeg = pair[0];
-          show(pair[0] === 'people' ? 'people' : 'messages');
+          segFocus = { seg: pair[0], at: Date.now() };
+          show(pair[0] === 'chats' ? 'messages' : pair[0]);
           // show() re-renders the half it switched to, and that render builds
           // a fresh seg bar — so the button that was just clicked is gone and
           // focus has fallen to <body>. wireTablist finds its place in the
           // strip from document.activeElement, so an arrow key worked once
           // and then did nothing at all. Put focus on the button's
           // replacement, which is where the person thinks they are.
-          var again = document.querySelector(
-            (pair[0] === 'people' ? '#people-body' : '#messages-body') + ' [data-seg="' + pair[0] + '"]');
+          var again = document.querySelector(SEG_HOST[pair[0]] + ' [data-seg="' + pair[0] + '"]');
           if (again) again.focus();
         }
       }, [pair[1]]);
     }));
     D.wireTablist(seg);
-    return seg;
+    // Each view draws its bar again once its fetch returns (Circles draws it
+    // only then), which drops focus to <body> after the click above already
+    // put it back. So a bar for the view just chosen takes focus once it is
+    // in the page, if focus has nowhere better to be.
+    if (segFocus && segFocus.seg === active && Date.now() - segFocus.at < 4000) {
+      var mineBtn = seg.querySelector('[data-seg="' + active + '"]');
+      setTimeout(function () {
+        var a = document.activeElement;
+        if (mineBtn.isConnected && (!a || a === document.body || !a.isConnected)) mineBtn.focus();
+      }, 0);
+    }
+    // The title of all three views is People; the bar under it says which.
+    return el('div', { class: 'people-head' }, [
+      el('div', { class: 'screen-head' }, [el('h2', { text: 'People' }), action || null]),
+      seg
+    ]);
   }
 
   window.FYC_SHOW = show;
+  window.FYC_PEOPLE_BAR = segBar;
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

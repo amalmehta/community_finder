@@ -280,11 +280,45 @@
     };
   }
 
+  /**
+   * One dot on a tab, owned by more than one source. People's dot is lit by
+   * circles (unread, someone asking to join) and by the inbox (an
+   * introduction waiting), which refresh on their own clocks — so each says
+   * only whether it has something, and the dot is on while any of them do.
+   * A dot, not a number: it says "something here needs you", and the screen
+   * behind it says what.
+   */
+  function flag(id, source, n) {
+    var dot = document.getElementById(id);
+    if (!dot) return false;
+    n = Math.max(0, Number(n) || 0);
+    if (n) dot.setAttribute('data-' + source, String(n));
+    else dot.removeAttribute('data-' + source);
+    var any = Array.prototype.some.call(dot.attributes, function (a) { return a.name.indexOf('data-') === 0; });
+    dot.hidden = !any;
+    if (id === 'people-dot') sayPeople(dot);
+    return any;
+  }
+
+  /** What the People dot stands for, said in words to a screen reader,
+   *  after the visible label so saying 'People' still reaches it. */
+  function sayPeople(dot) {
+    var tab = document.getElementById('tab-people');
+    if (!tab) return;
+    var c = Number(dot.getAttribute('data-circles')) || 0;
+    var m = Number(dot.getAttribute('data-msgs')) || 0;
+    var bits = [];
+    if (c) bits.push(c + ' in your circles');
+    if (m) bits.push(m + (m === 1 ? ' introduction' : ' introductions'));
+    if (bits.length) tab.setAttribute('aria-label', 'People, ' + bits.join(' and ') + ' waiting');
+    else tab.removeAttribute('aria-label');
+  }
+
   g.FYC_DOM = {
     $: $, $$: $$, el: el, svg: svg,
     api: api, apiUrl: apiUrl, API_TIMEOUT: TIMEOUT,
     wireTablist: wireTablist, every: every, turnstile: turnstile,
     errLine: errLine, showErr: showErr, guard: guard,
-    label: label, ago: ago
+    label: label, ago: ago, flag: flag
   };
 }(typeof window !== 'undefined' ? window : globalThis));

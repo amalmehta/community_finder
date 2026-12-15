@@ -1,21 +1,33 @@
 # Community Finder
 
-For the problem of *"I live here and I don't know anyone."* It asks up to twenty
-short questions and returns real local groups — each with the one thing you
-cannot get without ringing round: **the concrete first step, what it costs,
-what the commitment is, and what actually happens when you turn up.**
+For the problem of *"I live here and I don't know anyone."* — most of all
+the first months after a move. It asks four questions and gives you one good
+place to start, and someone to go with —
+each place with the one thing you cannot get without ringing round: **the
+concrete first step, what it costs, what the commitment is, and what actually
+happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![The results: a column of matches with one open beside it, showing the first step for Alemany Farm, its badge in the green of the Grow group](docs/images/results.png)
+![Up next after four questions, for someone under a month in Portland from another country: Multnomah County Library's first step, a line saying why: free and easy to walk into alone, and language exchanges are full of people who are new here too; a filled Go with a buddy and a plain Go on my own, then three more places](docs/images/upnext.png)
 
-Twenty questions, chosen one at a time. What you have already said decides what
-comes next: pick "Give" and it asks what kind of useful; say a room of
-strangers is hard and it asks what would make it easier. Once your chosen areas
-are drilled out it probes the ones you skipped, at half weight — which is where
-the surprises come from.
+Where you are, how long you have been there, which kind of newcomer you are
+(on your own, here for work or to study, from another country, with a partner
+or kids), and what you miss doing. It is a first triage: those answers pick
+**one first step** and say why — something free, one-off and easy to walk into
+alone in your first weeks, among people who are new too — and **Go with a
+buddy** (or, with no server behind the app, **Save it**). Under it, for your
+first months, a short **first week** list of practical basics, each a
+government page: forwarding mail, a library card, your state ID, registering
+to vote, health cover, and from abroad or with kids the pages those need. And
+a newcomer can ask **a local who knows the city**: someone who has lived there
+a year or more, offered to welcome people, and done the same checks.
+Seventeen more questions are there when you want sharper suggestions (**Tune
+my suggestions**, on You), chosen one at a time: what you have already said
+decides what comes next, and once your chosen areas are drilled out it probes
+the ones you skipped, at half weight — which is where the surprises come from.
 
-![The first question: the guide waves beside a speech bubble, then "Where are you?" with a terracotta Continue button](docs/images/intake.png)
+![The third question, "Which of these is you?", with I do not know anyone there yet and From another country picked, four dots above it](docs/images/intake.png)
 
 It assumes you are capable. It does not write your messages for you, reassure
 you, or tell you it's okay to leave early. It tells you that the bird walk
@@ -42,16 +54,43 @@ worth your Saturday.
   and then only if enough people say yes. Every mechanic in it comes from the
   group-dynamics literature, and the numbers are
   [pinned by tests](docs/SYSTEM-DESIGN.md#why-circles-work-the-way-they-do).
+- **And accountability buddies**: one other person who holds you to the first
+  step of a place you saved. You each name a place, a day and how you will get
+  there; after the day, each of you says once whether you went. Matched with
+  someone in your city who wants something similar, a link sent to a friend,
+  or someone you have both spoken with in a circle. No streaks, no scores.
+  Everyone is vetted before they are paired, friends included: LinkedIn
+  linked through LinkedIn's own sign-in, and a live selfie in a pose the app
+  picks, which your buddy sees beside the LinkedIn photo once you are paired.
+  For a match you join the queue first and do the checks while you wait,
+  about a minute. Twenty Big Five questions, if you answer them, pick who
+  among the people nearby you are matched with. After the day, each of you is
+  asked privately whether anything felt off, and only a moderator sees the
+  answer.
+  [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
+
+![The Who comes with you? sheet over Up next: Someone nearby, A friend and Someone from a circle as three rows, the day, a one-line plan, a line on the checks, and Find my buddy](docs/images/sheet.png)
+
+![Up next with a buddy: Growing Gardens with sol_test, the place's drawing with both faces on it, the day, the plan, I went, and Message sol_test](docs/images/buddy.png)
+
+It opens on **Up next**: one card, your buddy if you have one, else the next
+place you saved, else the best place to start. The other sections are
+**Explore**, **People** (circles, chats, everyone) and **You**. It is meant to
+look like the system it runs on: SF Pro, large bold titles, white grouped
+lists on grey, one terracotta tint, a tab bar on a phone and a sidebar on a
+Mac ([why](docs/SYSTEM-DESIGN.md#the-look)).
 
 Dark mode is checked on every component:
 
-![The same results screen in dark mode](docs/images/results-dark.png)
+![Explore in dark mode: Portland's places in a column, with SCRAP Creative Reuse open beside it](docs/images/results-dark.png)
+
+![Explore in light mode, the same listing open](docs/images/results.png)
 
 ## How it works
 
 ```mermaid
 flowchart LR
-    A["Twenty adaptive<br/>questions"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when"]
+    A["Four questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
     B --> C{"Is this city<br/>curated?"}
     C -->|yes| D["305 hand-written<br/>listings"]
     C -->|no| E["27 recipes →<br/>real directory links"]
@@ -65,7 +104,7 @@ flowchart LR
 All of that runs in your browser. There is no build step, no dependency and no
 network call — the listings are plain `<script>` tags, so `open index.html`
 works off the disk. A service worker keeps a copy so it opens with no signal.
-With a Node server behind it the same app adds accounts, circles and messages;
+With a Node server behind it the same app adds accounts, circles, buddies and messages;
 without one it falls back to the finder alone.
 
 ## Run it
@@ -87,7 +126,7 @@ There is a native Mac wrapper too — `npm run mac`.
 npm test
 ```
 
-Around 9,500 assertions over the data and the engines, then 460 against a real
+Around 9,640 assertions over the data and the engines, then 680 against a real
 HTTP server. Both expect `0 failed`.
 
 ## Where everything is
