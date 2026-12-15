@@ -13,8 +13,8 @@ and **nothing is built** — what is in the repository is what runs.
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `index.html` | 210 | The whole frame: the app bar, five tab panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 1727 | Every style. One typeface, one accent, light and dark palettes, mobile-first breakpoints. The dark values are declared once as `--d-*` and assigned twice. |
+| `index.html` | 212 | The whole frame: the app bar (a sidebar from 900px), four sections (Home, Find, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
+| `assets/styles.css` | 1936 | Every style. System sans, with the system serif for titles and quoted words; terracotta for the one button and a muted blue for where you are; light and dark palettes, mobile-first breakpoints, a sidebar from 900px. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -30,8 +30,8 @@ rsvg-convert -w 180 -h 180 assets/icon.svg -o assets/apple-touch-icon.png
 ```bash
 rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 ```
-| `site.webmanifest` | — | Installability: name, icons, theme colours, and the Saved / You shortcuts. |
-| `sw.js` | 308 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
+| `site.webmanifest` | — | Installability: name, icons, theme colours, and the Home / You shortcuts. |
+| `sw.js` | 309 | The service worker. Network-first with a 2.5s stopwatch; a page served from the cache gets its scripts from the cache too. The cache name carries a version, the shell list and a digest of the shell's contents. |
 | `privacy.html` | — | What is stored, where, who can see it, and how to take it with you or end it. |
 | `terms.html` | — | The terms. |
 | `robots.txt` | — | The finder is indexable; anything to do with accounts is not. |
@@ -47,13 +47,13 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/intake.js` | 599 | The adaptive form: ~37 questions, a priority function, and an honest progress total. Pure, so it tests in Node. |
 | `src/match.js` | 273 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
-| `src/dom.js` | 288 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click. Written once, because three copies had drifted. |
-| `src/app.js` | 1680 | The finder's screens: the form, the results list and detail pane, the saved list, the You tab, the theme, the back button, feedback. |
+| `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
+| `src/app.js` | 1775 | The finder's screens: the form, the results list and detail pane, Home (what is next, then the saved places), the You section, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
-| `src/social.js` | 1044 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card. Inert with no backend. |
-| `src/circles.js` | 1558 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
-| `src/buddies.js` | 864 | Accountability buddies, drawn into the Saved tab: starting one three ways, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
-| `src/vetting.js` | 366 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions. Drawn once at the top of Saved. |
+| `src/social.js` | 1066 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
+| `src/circles.js` | 1550 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
+| `src/buddies.js` | 1035 | Accountability buddies, drawn onto Home as a card per pact with a line on why you two: starting one three ways, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
+| `src/vetting.js` | 410 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions in four parts. Drawn once at the top of Home. |
 
 ### Which file to open
 
@@ -85,7 +85,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `tests/run-tests.js` | 3296 | ~9,640 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-tests.js` | 3467 | ~9,700 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
 | `tests/run-server-tests.js` | 2692 | ~680 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs

@@ -131,7 +131,14 @@ open beside it. **↑ ↓** walk the list, **Enter** opens, **Escape** closes th
 detail pane on a narrow screen. Every listing carries the first step, what it
 costs, what the commitment is, and what actually happens when you turn up.
 
-**Save** puts something on the Saved tab with a four-step checklist. A saved
+The app has four sections: **Home**, **Find**, **People** and **You** (down the
+left on a wide screen, along the bottom on a phone). **Home** opens on one line
+about what is next for you, then any buddy you have, then what you saved.
+**People** holds **Circles**, **Chats** and **Everyone**, switched by the bar
+under its title. A small dot on Home or People means something there is
+waiting on you; there are no counts.
+
+**Save** puts something on Home, under Saved places, with a four-step checklist. A saved
 place follows the dataset, so a link fixed by the weekly checker reaches the
 list you kept. **What it involves** on each saved place folds out the same
 description and what-to-expect lines the Find pane shows. **Remove** and
@@ -161,28 +168,34 @@ the checks below, once.
   with someone in the place's city after something with an interest in common,
   **invite a friend** with a link, or **ask someone from a circle** you have
   both spoken in. Then a day (within three months) and how you will get there.
-- Your buddy sees the place, the day and the plan. Nothing else on your Saved
-  list leaves the browser.
-- **I went** is there whenever you have been; **I did not go** appears once
-  your day has gone. Either is said once, with an optional line. A miss
-  offers a new day. An ask from a circle waits a week for an answer. A small dot on Saved means
-  something there is waiting on you.
+- Each pact is a card on Home: the two of you, the place and the day, both
+  plans side by side, and one line on why you were paired (the circle you
+  share, the invite, or the city and interests you were matched on).
+- Your buddy sees the place, the day and the plan. Nothing else you have saved
+  leaves the browser.
+- Before your day the card's button is **Message**; if you have been early,
+  **Been already? Say so** opens the check-in. Once your day has gone,
+  **I went** and **I did not go** are there. Either is said once, with an
+  optional line. A miss offers a new day. An ask from a circle waits a week
+  for an answer. A small dot on Home means something there is waiting on you.
 - An invite link works once, for a week, and is shown only when it is made;
-  **Make a new link** replaces it. Opening one lands on Saved, with a sign-up
+  **Make a new link** replaces it. Opening one lands on Home, with a sign-up
   right there if you need one.
 - Three pacts at most at once. **Step back** ends one; your buddy sees only
   that you did.
 
 **The checks before a buddy.** **Do the checks** (or **Your buddy checks**)
-opens them at the top of Saved:
+opens them at the top of Home. The You section lists where each one stands,
+with **Review them** or **Finish them**:
 
 - **Link LinkedIn.** You sign in on LinkedIn and come back. It shares your name
   and profile photo, nothing else. **Unlink** undoes it.
 - **A live selfie.** **Open the camera**, do the pose it asks for, **Take it**,
   then **Use this**. Photos cannot be uploaded. A selfie lasts 30 days for
   starting pacts and is deleted when the last pact it was shown in ends.
-- **Twenty personality questions**, only for being matched with someone new.
-  Nobody sees your answers.
+- **Twenty personality questions**, only for being matched with someone new,
+  in four parts of five. **Next** checks the part; **Back** keeps your
+  answers. Nobody sees them.
 
 Once paired, **Who they are** on the card shows your buddy's selfie, the pose
 they were asked for, and their LinkedIn name and photo. After your day, the

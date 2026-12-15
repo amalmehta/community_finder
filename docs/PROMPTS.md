@@ -236,3 +236,40 @@ a 500. Plus smaller ones: a camera stream left running if cancelled during the
 permission prompt, a stale pose, sign-out not dropping a LinkedIn sign-in in
 progress, a key-file race, and a pact's number cut off a long note. All fixed;
 the server ones pinned by a new test group. Suites green at 9,642 and 676.
+
+## 2026-12-15 — a full UI/UX revamp, baselined on Timeleft and 222
+
+> open the mac app
+
+> this needs a full blown ui/ux revamp
+
+> look at classical apps for the baseline (timeleft, 222), then make it even
+> better
+
+Read how Timeleft and 222 pace strangers into a first meeting, and what their
+users praise and complain about. Then three mockups (Paper & ink, Warm
+companion, Field notes) on one page, and two questions:
+
+> **Which direction?** → C · Field notes (Recommended)
+> **How far should it go?** → Look + layout + flows (Recommended)
+
+Led to: four sections (Home, Find, People, You) with a sidebar from 900px;
+Home opening on one sentence about what is next, each buddy pact as its own
+card with a line on why the two of you were paired, and saved places as a
+grid; Circles, Chats and Everyone behind one People bar; quiet dots instead of
+tab counts; terracotta kept for the one filled button and a muted blue for
+where you are; a system serif for screen titles and for what people wrote;
+the twenty personality questions in four parts of five; You laid out as
+settings, with the buddy checks at a glance. Found on the way: Back blanked
+the title of whichever screen it restored. Server and data unchanged. The
+tests that pinned the old look were moved to the new one, and a `field notes`
+group was added. README screenshots retaken.
+
+Then a fresh reviewer read the change and found: signed out, Back could land
+on Chats; two filled buttons on Home (Message on every pact before the day,
+and again once "Been already" opened I went); an ended pact waiting on its
+private question blocked starting another buddy for the place; focus lost in
+the People bar and between the parts of the questions; Find's detail pane
+squeezed to 228px at 900px by the sidebar; a fixed aria-controls on People;
+and three docs lines still naming the old tabs. All fixed and pinned. Suites
+green at 9,711 and 676.

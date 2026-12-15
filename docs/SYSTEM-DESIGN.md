@@ -92,8 +92,8 @@ them existing.
 | `src/art.js` | Every drawing in the app, built as inline SVG at run time. Avatars, one pictogram per interest, five spot illustrations, a guide figure. |
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
-| `src/buddies.js` | Accountability buddies, drawn into the Saved tab: starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
-| `src/vetting.js` | The checks before a buddy: LinkedIn sign-in, a live selfie in a pose the server picks, the twenty Big Five questions. Drawn once, at the top of Saved, by buddies.js. |
+| `src/buddies.js` | Accountability buddies, drawn onto Home as one card per pact: starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
+| `src/vetting.js` | The checks before a buddy: LinkedIn sign-in, a live selfie in a pose the server picks, the twenty Big Five questions. Drawn once, at the top of Home, by buddies.js. |
 | `sw.js` | The service worker. Caches the shell so the app opens with no signal. |
 
 ### The server half
@@ -469,11 +469,13 @@ Sized for what this is: a few hundred to a few thousand people on one box.
 
 ## The interface
 
-**One frame, five tabs: Find · Saved · Circles · Inbox · You.** On a wide
-screen the tabs sit in the app bar; at 720px and under the same buttons become
-a bottom bar, which is where a thumb is. Signing out is an account action and
-lives on You, not in the navigation. People and Chats are two halves of one
-Inbox, switched with a segmented control rather than being two destinations.
+**One frame, four sections: Home · Find · People · You.** From 900px they run
+down a sidebar; between 720px and 900px they sit in the app bar; at 720px and
+under the same buttons become a bottom bar, which is where a thumb is. Signing
+out is an account action and lives on You, not in the navigation. Circles,
+Chats and Everyone are three views of People, switched with a segmented
+control under its title rather than being three destinations. What is waiting
+is a dot on the section, never a count ([The look](#the-look)).
 
 **Find is a list and a detail pane.** Every match is one row — a name and a
 place — in a column that scrolls on its own, with the one you chose open
@@ -494,8 +496,110 @@ the circles screen alone.
 
 ### The look
 
-Warm, rounded, and with somebody on the first screen. Two passes got it here,
-and the second reversed part of the first, so both are written down.
+Field notes: a warm paper ground, a serif for titles and for what people
+wrote, a muted blue for *where you are*, terracotta only on the one thing to
+do. Three passes got it here, and each reversed part of the one before, so all
+three are written down, newest first.
+
+**Dec 15, "field notes".** Two things drove it. Buddies had made the app about
+a person and a day, but the first screen was still a list of saved places, and
+Circles, Inbox and Saved each had a tab, a count and a look of their own.
+Then the baseline: Timeleft and 222, two apps that put strangers at one table.
+What carried over is how they are paced and how they explain themselves: a
+questionnaire in short parts you can come back to, one sentence on why you
+were matched (Timeleft's silence on this is a common complaint), a quiet
+private report after the day, and a page set like a magazine rather than a
+dashboard (222). What did not: countdowns, a confirmation the night before,
+rating people 1 to 5, and making the match a mystery on purpose.
+
+- *Four sections, Home first.* Home, Find, People, You. Home is the old Saved
+  panel (`?tab=plan` still lands there). It opens on a line of the date and
+  city, then one sentence about what is next: "Did you make it to Growing
+  Gardens?", "By Sunday 20 December, you and Maya go to Friends of Trees.", or
+  the first saved place with a step left. Under it, each buddy pact is a card,
+  then the saved places as a grid of cards with a drawing in the group's
+  colour. People holds Circles, Chats and Everyone behind one bar, and reopens
+  on whichever was open last.
+- *A dot, never a number.* The tab counts are gone. A small blue dot on Home
+  means a buddy is waiting on you; one on People means a circle or an
+  introduction is. The words are in the tab's accessible name ("People, 2 in
+  your circles and 1 introduction waiting"), via `flag()` in dom.js, which
+  keeps one dot lit while any of its sources has something.
+- *Two colours, two jobs.* The Nov 7 table gave the accent both *here* and
+  *do this*. They are split now:
+
+  | | means | where |
+  |---|---|---|
+  | **Accent** (terracotta `#b5562f`) | *do this* | the one filled button per screen |
+  | **Mark** (muted blue `#3d5a80`, dark `#9fb6d6`) | *you are here* | the selected section, the open listing, progress, the rung you are on, the part of the questions you are on, the dot, links, focus |
+  | **Moss** | *earned*, *confirmed*, *done* | unchanged |
+  | **Group hues** | *which kind of thing* | unchanged, now also the drawing on each saved card |
+
+- *A serif again, on the old lesson's terms.* Nov 7 dropped the serif because
+  a 22px serif under a 14px bold sans read upside down. It is back only where
+  that cannot happen: the title of a screen and the question being asked, set
+  large at a medium weight, and the words people wrote (a buddy's plan, a
+  note, a quote). Never a label, a button or a list name. It is the system's
+  (New York on Apple, then Iowan Old Style, Charter, Georgia), so still
+  nothing is downloaded. The sans is the plain system one; `ui-rounded` went
+  with the cream.
+- *Paper, not cream.* The ground is `#faf7f2`, the sidebar a shade under it
+  (`#f5f1ea`), hairlines `#ebe5dc`. Ink is warm near-black. Dark mode keeps
+  its warm near-black ground and gets a lighter blue for the mark.
+- *A sidebar where there is room.* From 900px the sections run down the left
+  (224px), the theme control at its foot, and the page moves over. Below it,
+  the bar is at the top and the sections at the bottom on a phone, as before.
+  `--bar` carries the bar's height (56px, or 0 with the sidebar) so the Find
+  panes still fill the frame exactly.
+- *The buddy card says one thing.* "You and Maya", the faces, the place and
+  the day, then two columns: your plan and theirs, in the serif. Under them,
+  one line on why you two: "From Tuesday walkers, where you have both
+  spoken.", "A friend you invited.", or "Matched in Portland on gardening and
+  hiking, and on how you both answered the personality questions." The
+  personality answers are named as a reason and never shown. One filled
+  button: Message before the day, *I went* after it. "Been already? Say so"
+  is a quiet link before the day, so the check-in box doesn't sit there for a
+  week. A saved place's own card now only points to its pact.
+- *Twenty questions, five at a time.* The Mini-IPIP is four parts of five,
+  with "Part 2 of 4" and four short marks. Each part is checked before the
+  next, Back keeps what you answered, and the last button is *Save my answers*.
+- *You reads as settings.* On a wide screen each section is a row: its name
+  in a left column, what you can change on the right, hairlines between, no
+  boxes. Under the profile, the buddy checks at a glance (email, LinkedIn,
+  selfie, personality questions) with one button to review or finish them.
+
+What would prove this wrong: someone finds Home slower than the old list,
+because they came to tick a step and now scroll past a buddy card first; or
+the serif titles feel precious next to dense screens like a circle's chat.
+Both are in the checklist below. The server and the data did not change.
+
+The suite pins it in `field notes: a Home, four sections, a quieter look`:
+the four tabs and their order, no counts, `flag()` exercised in a sandbox,
+the sidebar, both colours in both palettes, where the serif may go (by
+selector, so a new use has to be added on purpose), Home's lead, the pact
+card's why line and its one filled button, the four parts, and the You
+layout. The older tests that pinned terracotta on progress, the listing and
+the ladder now pin the mark.
+
+#### Manual review: field notes
+
+- [ ] Home in both themes, wide and on a phone, with a buddy due, a buddy
+      coming up, and no buddy at all: does the sentence at the top say the
+      right thing in each case?
+- [ ] Mac app (1040px window): the sidebar is there, the theme control sits at
+      its foot, and the page doesn't slide under it.
+- [ ] Resize across 900px: the sidebar and the bars swap cleanly, and Find's
+      two panes still fill the frame with no page scroll.
+- [ ] People: Circles, Chats and Everyone each keep the bar; Back walks them in
+      order; leaving and coming back reopens the last one.
+- [ ] A circle's chat and the Everyone list in dark mode: is the mark blue
+      readable on the dark cards, and do the serif titles sit well above dense
+      lists?
+- [ ] VoiceOver on the tabs: Home and People say what is waiting in words.
+- [ ] The personality questions: Next with a gap says which are missing; Back
+      keeps answers; Save on part 4.
+
+The two passes before it:
 
 **Nov 7, "quiet".** One typeface, one accent, a near-neutral grey ground, tight
 10px corners, a hairline instead of a shadow, and an ink-black filled button.
@@ -540,9 +644,10 @@ moving, and empty space. The changes, one for each:
   questions don't jump, but it starts near the top. The guide's line, which
   used to be small grey text, is now a speech bubble beside it.
 
-What would prove this wrong: someone who liked the quiet version finds the
-cream and the group hues busy on the dense screens (Circles, the Inbox), which
-this pass did not redesign. The manual review checklist below says where to
+What would have proved this wrong: someone who liked the quiet version finds
+the cream and the group hues busy on the dense screens (Circles, the Inbox),
+which this pass did not redesign. Dec 15 kept the group hues and the motion and
+replaced the cream, the rounded face and the tab counts. The manual review checklist below says where to
 look.
 
 The suite pins all of it: one family, the accent pill, a ground that is cream

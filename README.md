@@ -7,7 +7,7 @@ what the commitment is, and what actually happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![The results: a column of matches with one open beside it, showing the first step for Alemany Farm, its badge in the green of the Grow group](docs/images/results.png)
+![Find, beside the sidebar of four sections: Portland's matches in a column, with SCRAP Creative Reuse open beside it, its first step and a terracotta Open the page button](docs/images/results.png)
 
 Twenty questions, chosen one at a time. What you have already said decides what
 comes next: pick "Give" and it asks what kind of useful; say a room of
@@ -15,7 +15,7 @@ strangers is hard and it asks what would make it easier. Once your chosen areas
 are drilled out it probes the ones you skipped, at half weight — which is where
 the surprises come from.
 
-![The first question: the guide waves beside a speech bubble, then "Where are you?" with a terracotta Continue button](docs/images/intake.png)
+![The first question: the guide beside a speech bubble, then "Where are you?" set in a serif, with a terracotta Continue button](docs/images/intake.png)
 
 It assumes you are capable. It does not write your messages for you, reassure
 you, or tell you it's okay to leave early. It tells you that the bird walk
@@ -55,7 +55,14 @@ worth your Saturday.
   privately whether anything felt off, and only a moderator sees the answer.
   [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
 
-![A saved place with a buddy: your side and theirs, each with a place, a day and a plan, and an I went button](docs/images/buddy.png)
+![Home: "Did you make it to Growing Gardens?" above a card for you and your buddy, both plans side by side, one line on why you were matched, and an I went button](docs/images/buddy.png)
+
+It opens on **Home**: one sentence about what is next for you, then your
+buddy, then what you saved. The other sections are **Find**, **People**
+(circles, chats, everyone) and **You**. The look is a warm paper ground, a
+serif for titles and for what people wrote, a muted blue for where you are,
+and terracotta for the one thing to do on each screen
+([why](docs/SYSTEM-DESIGN.md#the-look)).
 
 Dark mode is checked on every component:
 
