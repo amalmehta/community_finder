@@ -136,7 +136,7 @@ HTTP server. Both expect `0 failed`.
 | **[Setting it up, running it, using it](docs/INSTRUCTIONS.md)** | Every command, checked by following it |
 | **[System design](docs/SYSTEM-DESIGN.md)** | Architecture, flows, where data lives, decisions, threat model, limits |
 | **[What is where](docs/FILE-STRUCTURE.md)** | Every file that matters, one line each |
-| **[Deploying](DEPLOY.md)** | Docker, TLS, and the checklist before letting anyone in |
+| **[Deploying](DEPLOY.md)** | Production on one VPS: `deploy/up.sh`, HTTPS by Caddy, email, encrypted backups, and the checklist before letting anyone in |
 | **[The API](server/README.md)** | Routes, safety rules, rate limits |
 | [Prompt log](docs/PROMPTS.md) | What was asked for in each session, and what it led to |
 | [Privacy](privacy.html) · [Terms](terms.html) | What is stored, where, and who can see it |

@@ -102,8 +102,10 @@ them existing.
 |---|---|
 | `server/app.js` | One HTTP server: routing, sessions, rate limits, the security headers, and the static files. No framework, no dependencies. |
 | `server/db.js` | The schema and every query. `node:sqlite`, prepared statements, `tx()` for the writes that must be atomic. |
-| `server/mail.js` | Verification mail. The default transport writes to `server/data/outbox/` so the whole flow works with no provider and no key. |
-| `tools/` | The things an operator runs: the link checker, backups, the moderation console, the daemon wrapper, and the service-worker stamp. |
+| `server/mail.js` | Verification mail. The default transport writes to `server/data/outbox/` so the whole flow works with no provider and no key; `resend` sends through Resend's HTTP API with the built-in `fetch`. |
+| `server/preflight.js` | The production settings, checked in one pure function. The server runs it at startup when `SECURE=1` and refuses to start on an error; `npm run preflight` prints it on demand. |
+| `tools/` | The things an operator runs: the link checker, backups, the moderation console, the daemon wrapper, the preflight, and the service-worker stamp. |
+| `deploy/` | Production on one VPS: `compose.yaml` (the app plus Caddy for HTTPS), the `Caddyfile`, `.env.example`, `up.sh` (check, back up, build, start, wait for healthy) and `backup.sh` (nightly snapshot, copied off the machine encrypted). [DEPLOY.md](../DEPLOY.md) is the runbook. |
 
 ## The main flows
 
@@ -204,6 +206,8 @@ after the day one outcome and an optional line. Both people see both sides.
 | Whether you answered the private question after a buddy's day | `buddy_checks` | You. A yes is a report (below), with your note. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
+| An email address you asked to verify, and the one email with its link | Resend, the mail service, for as long as it keeps delivery logs | Resend, to deliver it. Only with `MAIL_TRANSPORT=resend`; the privacy page names it. |
+| Snapshots of the whole database | `deploy/data/backups/` (the last 14), and an off-site bucket through an rclone crypt remote (30 days, by the bucket's lifecycle rule) | Whoever runs the server. Encrypted before it leaves the machine; the photo key is never stored with them. |
 
 One SQLite file, WAL mode, foreign keys on. `tools/backup.js` takes a
 consistent snapshot with `VACUUM INTO` while the server is running.
@@ -240,6 +244,31 @@ new HTML driving old JavaScript was a real bug here once. The live copy wins
 whenever there is one, with a 2.5-second stopwatch so a bad connection is not
 worse than no worker — and a page that *does* come from the cache has its
 scripts served from the cache too, so a load is always one build.
+
+**Production is one VPS, Docker Compose and Caddy (2026-12-15).** Not a
+platform (Fly.io, Render) and not Kubernetes: one process and one SQLite file
+need one disk, and a $5 VPS with Caddy's automatic certificates is the fewest
+moving parts that does TLS, restarts and log rotation. The trade is that OS
+updates, the firewall and backups are the operator's, which is why
+`deploy/up.sh` and `deploy/backup.sh` exist and DEPLOY.md is a runbook rather
+than a list of options. `SECURE=1` and `TRUST_PROXY=1` are fixed in the
+compose file because the layout decides them, and port 4000 is never
+published, so the forwarded header `TRUST_PROXY` believes can only come from
+Caddy.
+
+**Production settings fail loudly, before the first request.** Each one has a
+safe default for a laptop and a wrong one for the internet, and none of the
+wrong ones announce themselves: the page loads, and the first sign is an email
+that never arrives or a link to `http://`. So `server/preflight.js` checks
+them together and a `SECURE=1` server will not start with any wrong. A server
+that refuses to start is noticed in a minute; a half-working one, in a week.
+
+**Email through Resend, over `fetch`.** Zero dependencies ruled out an SMTP
+library, and SMTP by hand is a protocol to get wrong. Resend is one HTTPS
+POST, free at this volume, and sits behind the same two-method interface as
+the folder transport, so changing provider is one function. Runners-up:
+Postmark (better reputation for transactional mail, smaller free tier) and SES
+(cheapest at scale, needs request signing).
 
 **Rate limits in the database, not in memory.** One row per limited action in
 `actions`, pruned weekly. It survives a restart, and it gives a moderator
@@ -524,7 +553,11 @@ Who we are defending against, and what stops them.
 | Finding or targeting the people who welcome newcomers | No list: the server picks one welcomer per ask, and availability is a yes or a no. The newcomer sees who only after a yes and never who said no, on the card or in their export. Asking whether anyone is free is 30 cities an hour; asking counts against the day's new conversations, and both sides are vetted. |
 | Someone unvetted waiting in the match queue | A waiting pact shows nobody anything. It is only paired, by either side's search or by `pairWaiting` when its owner finishes the checks, if both sides are vetted at that moment. |
 | The development stand-in for LinkedIn left on | `LINKEDIN_FAKE` refuses to start with `SECURE=1`, and `createApp` throws if both are set. |
-| Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. |
+| Rate limits being sidestepped by a header | `X-Forwarded-For` is ignored unless `TRUST_PROXY` says how many proxies are in front, and then counted from the right. In production only Caddy can reach the app, and Caddy replaces the header a caller sent. |
+| A verification email that links somewhere else | Links are built from `PUBLIC_URL`, never from the `Host` header the caller writes; with `SECURE=1` the server will not start without an `https://` one. Pinned by a test that forges `Host`. |
+| A deployment running half-configured (mail to a folder, `http://` links, the fake LinkedIn) | `server/preflight.js` at startup under `SECURE=1`: any error and it does not start. |
+| A backup leaking the database | Encrypted by an rclone crypt remote before it leaves the machine; the photo key and the crypt passwords are kept apart from it. `rclone copy`, never `sync`, so emptying the server cannot empty the off-site copy. |
+| A secret leaking from the repository or the image | `deploy/.env` is git-ignored, mode 600, and `deploy/` is in `.dockerignore`; secrets reach the container as environment only. |
 
 ### What is deliberately not defended
 
@@ -1031,6 +1064,15 @@ world moves on.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.
+- **The production deploy has not run on a real VPS yet.** `deploy/compose.yaml`
+  is validated by `docker compose config`, the preflight, the Resend transport
+  and the `PUBLIC_URL` links are tested, but Caddy's certificate, Resend's
+  delivery and the rclone round trip are only proven by the first deploy and
+  the first restore drill, which DEPLOY.md's checklist asks for.
+- **The deployment is IPv4 only.** Docker's default network has no IPv6, so
+  an `AAAA` record would bring every IPv6 visitor in from one internal
+  address, sharing one set of rate limits. Turning on IPv6 for the compose
+  network (Docker 27+) is the fix when it matters.
 - **Buddy matching needs people.** In a small install most match requests
   will lapse; the card says so and offers a friend instead.
 - **A buddy link points at the address the app was opened from.** From the

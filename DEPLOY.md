@@ -18,92 +18,230 @@ charge of its own directory and below; and it must be served with
 held copy of it outlives a deploy by whatever it had cached. GitHub Pages does
 the right thing here on its own; the Node server is told to in `server/app.js`.
 
-## 2. The full app, with accounts and messaging
+## 2. The full app, in production
 
-```bash
-docker build -t community_finder .
-docker run -d --name community_finder \
-  -p 4000:4000 \
-  -e SECURE=1 \
-  -v community_data:/app/server/data \
-  --restart unless-stopped \
-  community_finder
+Accounts, circles, buddies and messaging. The shape is one small VPS, the
+existing Docker image, and Caddy in front for HTTPS, all in
+[`deploy/compose.yaml`](deploy/compose.yaml):
+
+```mermaid
+flowchart LR
+  P[People] -->|https 443| C[Caddy<br/>certificates, http→https]
+  C -->|http, private network| A[app: node server/app.js<br/>SECURE=1, TRUST_PROXY=1]
+  A --> D[(deploy/data/<br/>community.db, backups)]
+  A -->|verification email| R[Resend]
+  A -->|sign-in| L[LinkedIn]
+  K[host cron: deploy/backup.sh] --> D
+  K -->|rclone crypt| B[(off-site bucket)]
+  U[uptime check] -->|GET /api/health| C
 ```
 
-Or without Docker, on any host with Node 22+:
+One process and one SQLite file is the right size for this app now. What
+would have to change, and when, is under Scale in the
+[system design](docs/SYSTEM-DESIGN.md#scale).
+
+### What you set up, once
+
+Each of these is an account in your name. Nothing here was signed up for or
+bought for you.
+
+| Service | For | Cost (Dec 2026, check before signing up) |
+|---|---|---|
+| A VPS (Hetzner, DigitalOcean…) | The app. 1 vCPU, 1–2 GB, Ubuntu 24.04 is plenty | About $5–6 a month |
+| DNS for `amalmehta.com` | An `A` record, `community` → the VPS's IPv4 address. No `AAAA` record: Docker's default network is IPv4, so every IPv6 visitor would reach the app from one internal address and share one set of rate limits | Free |
+| [Resend](https://resend.com) | Verification email. Add the domain `mail.amalmehta.com`, add the DNS records it shows (SPF, DKIM), make an API key with **sending access** only | Free up to 3,000 a month, 100 a day |
+| [LinkedIn developer app](https://developer.linkedin.com) | Buddy vetting. Add the product *Sign In with LinkedIn using OpenID Connect*; authorized redirect URL `https://community.amalmehta.com/api/vetting/linkedin/callback` | Free |
+| A bucket: [Backblaze B2](https://www.backblaze.com/cloud-storage) or [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) | Off-site backups, encrypted before they leave | Cents a month at this size |
+| [UptimeRobot](https://uptimerobot.com) or similar | An email when the site stops answering | Free tier |
+
+### The server, once
+
+As root on a fresh Ubuntu 24.04 VPS:
 
 ```bash
-npm run start:bg        # detached, pid file and log in server/data/
-npm run status
-npm run stop
+adduser deploy && usermod -aG sudo deploy
+rsync --archive --chown=deploy:deploy ~/.ssh /home/deploy   # your SSH key, for the new user
+ufw allow OpenSSH && ufw allow 80,443/tcp && ufw allow 443/udp && ufw enable
+apt-get update && apt-get install -y unattended-upgrades git rclone
+dpkg-reconfigure -plow unattended-upgrades                 # security updates, on their own
+curl -fsSL https://get.docker.com | sh && usermod -aG docker deploy
 ```
+
+Then, as `deploy` (log in again so the docker group applies). `id -u` must
+say `1000`, the same uid as the app inside the container, so the backup cron
+can read what the app writes; `deploy/up.sh` refuses otherwise. On a fresh
+Ubuntu it is. If an image already has a uid-1000 user (often `ubuntu`), use
+that user instead of making `deploy`.
+
+```bash
+git clone https://github.com/amalmehta/community_finder.git
+cd community_finder
+cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+openssl rand -base64 32          # paste as DATA_KEY in deploy/.env, and into your password manager
+nano deploy/.env                 # PUBLIC_URL, RESEND_API_KEY, MAIL_FROM, DATA_KEY, LINKEDIN_*
+```
+
+`deploy/.env.example` says what each line is. `deploy/.env` is git-ignored,
+kept out of the image by `.dockerignore`, and readable only by `deploy`.
+
+### Deploy, and every update after
+
+```bash
+deploy/up.sh
+```
+
+It refuses without `deploy/.env`. It then gives `deploy/data/` to the app's
+user, builds the image, and runs the **preflight**. Then it backs up the
+database if the app is already running, starts the app and Caddy, and waits
+until the health check passes. Caddy gets its certificate on
+the first start, which takes about a minute and needs the DNS record in place.
+
+It finishes by asking `PUBLIC_URL/api/health` from outside, so "Live at"
+means DNS, the firewall and the certificate all work, not only the container.
+
+An update is `git pull && deploy/up.sh`. When the app is already running,
+`up.sh` takes a backup first, so every update has a snapshot from just before
+it. A rollback is `git checkout <the last good commit> && deploy/up.sh`, for
+any commit that has `deploy/` in it. If the update changed the database's
+shape, also restore that snapshot (below).
+
+### The preflight
+
+```bash
+docker compose -f deploy/compose.yaml run --rm --no-deps app node tools/preflight.js   # deploy/.env, as the container sees it
+npm run preflight                                                 # the current shell's environment
+```
+
+It checks every production setting at once and exits 1 on anything that would
+leave the deployment broken or unsafe. Those are: `SECURE` off, `PUBLIC_URL`
+missing, not `https://` or carrying a path, mail still going to a folder, a
+Resend key or sender missing, a `DATA_KEY` that is not 32 bytes, a LinkedIn
+redirect that is not `PUBLIC_URL`'s, or `LINKEDIN_FAKE` left on. It warns
+about what only switches a part off: no LinkedIn (no buddies), no `DATA_KEY`
+(the key is a file in `deploy/data/`), or `TRUST_PROXY=0`. The server runs the
+same check whenever it starts with `SECURE=1` and will not start on an error,
+so a deployment cannot quietly run half-configured.
+
+### What the compose file decides for you
+
+- **`SECURE=1` and `TRUST_PROXY=1` are fixed**, not left to `.env`. TLS ends at
+  Caddy, and Caddy is the one proxy. Caddy replaces any `X-Forwarded-For` a
+  caller sends with the address it saw, which is what the app counts from.
+- **Port 4000 is not published.** Only Caddy can reach the app. Published, it
+  would let anyone skip the proxy and forge the header `TRUST_PROXY` believes.
+- **The app's filesystem is read-only**, except `deploy/data/` and a `/tmp`
+  in memory. It has no Linux capabilities and cannot gain privileges.
+- **Logs rotate**: 10 MB × 5 per container (`docker compose logs app`). The
+  app logs one line per request, with no query strings, bodies or cookies.
+- **Both restart** unless you stop them, including after a reboot.
 
 ### Environment
 
 | Variable | Default | What it does |
 |---|---|---|
+| `PUBLIC_URL` | unset | Scheme and host people reach the app at, e.g. `https://community.amalmehta.com`. Verification links and the LinkedIn redirect are built from it, never from the request's `Host` header (which the caller writes). Caddy gets its certificate for this host. Required with `SECURE=1` |
 | `PORT` | `4000` | Port to listen on |
-| `TRUST_PROXY` | `0` | Number of reverse proxies in front of this process. Leave at `0` when nothing is, or the rate limits can be sidestepped with a header |
-| `SECURE` | unset | Set to `1` **only** behind TLS. Marks the session cookie `Secure` and sends HSTS |
-| `MAIL_TRANSPORT` | `file` | `file` writes verification emails to `server/data/outbox/` and the log. Anything else needs a transport implemented in `server/mail.js` |
+| `TRUST_PROXY` | `0` | Number of reverse proxies in front of this process. Leave at `0` when nothing is, or the rate limits can be sidestepped with a header. The compose file sets `1` |
+| `SECURE` | unset | Set to `1` **only** behind TLS. Marks the session cookie `Secure`, sends HSTS, and turns on the preflight at startup. The compose file sets it |
+| `MAIL_TRANSPORT` | `file` | `file` writes verification emails to `server/data/outbox/` and the log, for development. `resend` sends them through Resend |
+| `RESEND_API_KEY`, `MAIL_FROM` | unset | For `resend`: a sending-only key, and a sender on a domain verified in Resend, e.g. `Community Finder <hello@mail.amalmehta.com>` |
 | `DB` | `server/data/community.db` | Used by the backup and moderation tools |
-| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`, `LINKEDIN_REDIRECT_URI` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy. Keep the secret in your platform's secret store |
-| `DATA_KEY` | unset | 32 bytes, base64. Encrypts selfies and LinkedIn photos at rest. Unset, `server/data/data.key` is created on first run |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy |
+| `LINKEDIN_REDIRECT_URI` | `PUBLIC_URL` + `/api/vetting/linkedin/callback` | Only if it has to differ, which in production it cannot |
+| `DATA_KEY` | unset | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts selfies and LinkedIn photos at rest. Unset, `server/data/data.key` is created on first run |
 | `LINKEDIN_FAKE` | unset | `1` on a developer's machine only. Refused with `SECURE=1` |
 
-### Put it behind TLS
+Rotating a secret: a new Resend key or LinkedIn secret is edit `deploy/.env`,
+then `deploy/up.sh`, then revoke the old one at the provider. `DATA_KEY` does
+not rotate. A new one makes every stored photo unreadable. They are
+short-lived, so that is a lost day of selfies, not lost accounts.
 
-The server speaks plain HTTP by design; terminate TLS at a reverse proxy
-(Caddy, nginx, a platform router) and set `SECURE=1`. Without TLS the session
-cookie travels in the clear and the `Secure` flag must stay off, which is why it
-is opt-in rather than automatic.
+### Backups
 
-Caddy is two lines:
+`deploy/backup.sh` takes a consistent snapshot while the app keeps running
+(`npm run backup`: `VACUUM INTO`, read back and checked, the last 14 kept in
+`deploy/data/backups/`). It then copies the new ones off the machine with
+rclone. The snapshot holds messages, email addresses and password hashes, so
+it goes through an rclone **crypt** remote and is encrypted before it leaves.
 
+Once, as `deploy`. Make a bucket and an application key at B2 or R2, then:
+
+```bash
+rclone config        # n → "offsite-raw", the B2 or S3 (R2) type, your key
+                     # n → "offsite", type crypt, remote "offsite-raw:<bucket>/community-finder",
+                     #     let it generate both passwords, and put them in your password manager
+deploy/backup.sh offsite:                  # once by hand, to see it work
+crontab -e           # 15 3 * * *  $HOME/community_finder/deploy/backup.sh offsite: >> $HOME/backup.log 2>&1
 ```
-community.example.com {
-    reverse_proxy 127.0.0.1:4000
-}
+
+Set a lifecycle rule on the bucket to delete objects after 30 days. The script
+uses `rclone copy`, never `sync`: if `deploy/data/` were emptied, `sync` would
+empty the off-site copy to match.
+
+**Three things to keep in your password manager**, apart from the bucket:
+`DATA_KEY`, the two rclone crypt passwords, and `deploy/.env` itself. A backup
+is useless without the crypt passwords. Its photos stay unreadable without
+`DATA_KEY`, which is the point of keeping them apart.
+
+**Restore**, once a quarter as a drill and for real when needed:
+
+```bash
+cd ~/community_finder/deploy
+rclone lsf offsite:                                    # pick a community-<stamp>.db
+rclone copy offsite: data/restore --include 'community-<stamp>.db'
+docker compose stop app
+rm -f data/community.db-wal data/community.db-shm
+cp data/restore/community-<stamp>.db data/community.db
+rm -r data/restore                                     # the decrypted copy
+docker compose start app && docker compose ps
 ```
 
-Set `TRUST_PROXY=1` along with it. Caddy and nginx both appear to this process
-as a connection from `127.0.0.1`, so without it every visitor shares one
-address — and the signup and login limits, which are the only thing standing
-between a new deployment and a scripted form, become limits for the whole
-internet at once. Five accounts an hour and ten login attempts in fifteen
-minutes is a lock-out, not a defence.
+It decrypts into `data/restore/`, inside the git-ignored, private `data/`,
+never beside the code where a `git add` could pick it up. (The restore line
+`npm run backup` prints is for running without Docker; this is the Docker one.)
 
-Count the proxies, and set it to that many. One is the usual answer; two if a
-CDN sits in front of Caddy. It must stay `0` when the process is exposed
-directly, because then the only `X-Forwarded-For` header it could ever see is
-one the caller wrote themselves.
+On a new VPS: do *The server, once*, put back `deploy/.env` from your password
+manager and `rclone config` the crypt remote with the same passwords. Run
+`deploy/up.sh` once, which makes `data/` and an empty database. Then restore
+as above.
+
+### Watching it
+
+- **Uptime**: an HTTP(S) monitor on `https://community.amalmehta.com/api/health`,
+  every 5 minutes, alerting by email. It answers 200 with `db: "ok"`, or 503
+  if the database stops answering. It shows nothing private.
+- **Logs**: `docker compose -f deploy/compose.yaml logs --tail 100 app`. A
+  failed email shows as a `MAIL resend` line with Resend's reason.
+- **Backups**: `tail ~/backup.log`. A backup nobody looks at is a hope, not a
+  backup. Look after the first week, then at each restore drill.
+- **Reports**: `docker compose -f deploy/compose.yaml exec app npm run moderate reports`.
+
+Without Docker, on any host with Node 22+, `npm run start:bg`, `npm run status`
+and `npm run stop` run it detached, with the same environment variables. TLS,
+log rotation and restarts are then yours to arrange.
 
 ## Before you let anyone in
 
-- [ ] **TLS terminated** and `SECURE=1` set
-- [ ] **`TRUST_PROXY` set to the number of proxies in front.** Unset behind one,
-      the signup and login limits apply to everybody at once
-- [ ] **Email actually sends.** The default transport writes to a folder. Until
-      a real transport is configured nobody can verify an address, and
-      verification is what unlocks messaging — the social half of the app is
-      inert without it
-- [ ] **The photo key backed up, apart from the database backups.** A backup
-      cannot show its selfies without `DATA_KEY` (or `server/data/data.key`),
-      which is the point; keep the key in your secret store, not beside them.
-- [ ] **LinkedIn sign-in registered**, or buddies stay off for everyone.
-- [ ] **Backups scheduled.** `npm run backup` takes a consistent snapshot with
-      `VACUUM INTO` and keeps the last 14. A daily cron entry is enough.
-      Restore instructions print with every backup
+- [ ] **`deploy/up.sh` finished with "healthy"**, which means the preflight
+      passed: TLS via Caddy, `SECURE=1`, `TRUST_PROXY=1`, an `https://`
+      `PUBLIC_URL`, real email and a valid `DATA_KEY`
+- [ ] **Email actually arrives.** Sign up, add your own address, click the
+      link. Check it did not land in spam. If it did, Resend's domain page
+      shows which DNS record is missing. Verification is what unlocks
+      messaging, so the social half of the app is inert without it
+- [ ] **LinkedIn sign-in works end to end**, or buddies stay off for everyone
+- [ ] **`DATA_KEY`, the rclone crypt passwords and `deploy/.env` are in your
+      password manager**, and the key is not beside the backups
+- [ ] **Backups scheduled and one restored.** `npm run backup` runs inside
+      `deploy/backup.sh` from cron; do the restore drill once before launch
 - [ ] **Someone reads the reports.** `npm run moderate reports` is the whole
       moderation surface. An app where strangers message lonely people needs a
       person on the other end of that command
-- [ ] **Health check wired up.** `GET /api/health` returns 200 with `db: "ok"`,
-      503 if the database stops answering. The Dockerfile already uses it
-- [ ] **Log rotation.** The server writes one line per request to stdout;
-      `start:bg` appends to `server/data/server.log`, which nothing truncates
+- [ ] **Uptime check on `/api/health`**, alerting you by email
 - [ ] **Decide the privacy and terms pages are true for you.** They describe
       what the software does, including that messages are stored in plain text
-      and readable by whoever runs the server
+      and readable by whoever runs the server, and that verification email is
+      delivered through Resend
 - [ ] **Link check is green.** `npm run links` — the dataset decays, and CI runs
       it weekly only on the GitHub repository
 
@@ -115,3 +253,4 @@ one the caller wrote themselves.
 - **No horizontal scaling.** One process, one SQLite file. That is appropriate
   for the size this is; it is not a cluster
 - **No analytics.** None, anywhere, deliberately
+- **No billing.** It is free, and nothing in it charges anyone

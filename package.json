@@ -16,7 +16,8 @@
     "status": "node tools/server-daemon.js status",
     "log": "node tools/server-daemon.js log",
     "backup": "node tools/backup.js",
-    "moderate": "node tools/moderate.js"
+    "moderate": "node tools/moderate.js",
+    "preflight": "node tools/preflight.js"
   },
   "engines": {
     "node": ">=22"

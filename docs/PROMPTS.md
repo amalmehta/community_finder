@@ -367,3 +367,27 @@ the first six months in the thirteen US cities. And *A local who knows the
 city*: locals offer on You, a newcomer asks from the sheet, the server picks
 one, the name is shared only on a yes, two at a time each. A crash on an
 unnamed ask's card was found in the browser and fixed.
+
+---
+## 2026-12-15 — production on one VPS
+
+Started from another session, which relayed the request:
+
+> i want to productionize this
+
+Answers to the first batch of questions: one VPS with Docker; a subdomain of
+amalmehta.com; never charge money; the user sets up and pays for the
+LinkedIn OpenID app, email sending, off-site backups and uptime monitoring.
+Then, on the audit and plan: build all eight items, with Resend for email.
+
+Led to: `PUBLIC_URL`, so verification links stop coming from the `Host`
+header the caller writes; a Resend transport over `fetch`; `server/preflight.js`
+and `npm run preflight`, which a `SECURE=1` server runs at startup and refuses
+to start on; `deploy/` with Compose, Caddy, `.env.example`, `up.sh` and an
+encrypted off-site `backup.sh`; DEPLOY.md rewritten as the runbook; one line
+on the privacy page naming Resend; a `production` test group. A fresh
+reviewer then found five things that would have broken a real deploy (IPv6
+visitors sharing one rate limit, `up.sh` failing for a user that is not uid
+1000, a restore into a folder that did not exist yet, a decrypted copy left
+where `git add` could take it, two spellings of the backup remote) and five
+smaller ones; all fixed. Suites green at 9,818 and 800 after merging the sidebar change and the newcomer triage.

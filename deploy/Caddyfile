@@ -1,0 +1,8 @@
+# PUBLIC_URL comes from deploy/.env, e.g. https://community.amalmehta.com.
+# Caddy fetches and renews the certificate itself and redirects http:// to it.
+{$PUBLIC_URL} {
+	encode zstd gzip
+	# Caddy replaces any X-Forwarded-For the caller sent with the address it
+	# saw, which is what the app's TRUST_PROXY=1 counts on.
+	reverse_proxy app:4000
+}

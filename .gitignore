@@ -9,3 +9,5 @@ server/data/
 server/data/server.pid
 server/data/server.log
 server/data/backups/
+deploy/.env
+deploy/data/
