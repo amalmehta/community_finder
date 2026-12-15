@@ -325,3 +325,17 @@ first step; dead CSS and code; `nearby` as a count anyone could probe; and
 two docs lines. All fixed, and the server ones pinned (a lifted block now
 pairs on the next load). Suites green at 9,753 and 701.
 
+---
+
+## 2026-12-15 — tabs on the side
+
+> something is just wrong with the entire layout. structurally it should have
+> tabs on the side
+
+The window being looked at was an old copy of the Mac app, built on Nov 19
+from another branch, with tabs across the top, and blank because its server
+had stopped. This branch already had the sidebar from 900px, but between
+721px and 900px (a narrow Mac window, a tablet) it still fell back to tabs
+across the top. Led to: the sidebar from 721px, 188px wide below 1200px; the
+bottom bar on a phone unchanged; no width with top tabs. Layout tests moved
+to the new breakpoint.

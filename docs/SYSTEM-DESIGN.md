@@ -475,9 +475,11 @@ Sized for what this is: a few hundred to a few thousand people on one box.
 
 ## The interface
 
-**One frame, four sections: Home · Find · People · You.** From 900px they run
-down a sidebar; between 720px and 900px they sit in the app bar; at 720px and
-under the same buttons become a bottom bar, which is where a thumb is. Signing
+**One frame, four sections: Home · Find · People · You.** Above 720px they run
+down a sidebar, the way a Mac app lays out its places; at 720px and under the
+same buttons become a bottom bar, which is where a thumb is. No width puts
+them in a strip across the top (Dec 15: a narrow Mac window did, and read as
+a web page). Signing
 out is an account action and lives on You, not in the navigation. Circles,
 Chats and Everyone are three views of People, switched with a segmented
 control under its title rather than being three destinations. What is waiting
@@ -644,9 +646,9 @@ rating people 1 to 5, and making the match a mystery on purpose.
 - *Paper, not cream.* The ground is `#faf7f2`, the sidebar a shade under it
   (`#f5f1ea`), hairlines `#ebe5dc`. Ink is warm near-black. Dark mode keeps
   its warm near-black ground and gets a lighter blue for the mark.
-- *A sidebar where there is room.* From 900px the sections run down the left
-  (224px), the theme control at its foot, and the page moves over. Below it,
-  the bar is at the top and the sections at the bottom on a phone, as before.
+- *A sidebar wherever a phone's bar is not.* From 721px the sections run down
+  the left (188px, 224px from 1200px), the theme control at its foot, and the
+  page moves over. At 720px and under they are the bottom bar.
   `--bar` carries the bar's height (56px, or 0 with the sidebar) so the Find
   panes still fill the frame exactly.
 - *The buddy card says one thing.* "You and Maya", the faces, the place and
@@ -686,8 +688,9 @@ the ladder now pin the mark.
       right thing in each case?
 - [ ] Mac app (1040px window): the sidebar is there, the theme control sits at
       its foot, and the page doesn't slide under it.
-- [ ] Resize across 900px: the sidebar and the bars swap cleanly, and Find's
-      two panes still fill the frame with no page scroll.
+- [ ] Resize across 720px: the sidebar and the bottom bar swap cleanly, and
+      no width shows the sections across the top. Across 900px Find's two
+      panes still fill the frame with no page scroll.
 - [ ] People: Circles, Chats and Everyone each keep the bar; Back walks them in
       order; leaving and coming back reopens the last one.
 - [ ] A circle's chat and the Everyone list in dark mode: is the mark blue

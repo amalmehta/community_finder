@@ -13,8 +13,8 @@ and **nothing is built** — what is in the repository is what runs.
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `index.html` | 212 | The whole frame: the app bar (a sidebar from 900px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 2093 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 900px. The dark values are declared once as `--d-*` and assigned twice. |
+| `index.html` | 212 | The whole frame: the app bar (a sidebar from 721px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 24 `<script>` tags. The only HTML the app has. |
+| `assets/styles.css` | 2098 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 721px. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
