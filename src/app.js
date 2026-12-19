@@ -665,7 +665,8 @@
         el('span', { class: 'pic-badge', 'data-group': groupForOrg(org) }, [orgPic(org)]),
         el('div', {}, [
           el('h3', { text: org.firstStep.label }),
-          org.firstStep.when ? el('p', { class: 'when', text: org.firstStep.when }) : null
+          org.firstStep.when ? el('p', { class: 'when', text: org.firstStep.when }) : null,
+          nextLine(org) ? el('p', { class: 'when next', text: 'Next: ' + nextLine(org) }) : null
         ])
       ]),
       el('div', { class: 'actions' }, [
@@ -675,6 +676,7 @@
           onclick: function () { track('open', org); }
         }, [org.universal ? 'Open the directory \u2192' : 'Open the page \u2192']),
         saveBtn,
+        calendarButton(org),
         el('span', { class: 'share-wrap' }, [
           el('button', { class: 'btn ghost', type: 'button', onclick: function () {
             shareOrg(org).then(function (how) {
@@ -939,6 +941,34 @@
   // dataset and stopped there. The one place a corrected link matters most is
   // the list someone kept, and printed, and is about to act on.
   var liveById = null;
+  // ---------- when it next runs (schedule.js) ----------
+  /** "Sat 20 Dec, 8am · tomorrow", or null when the listing's schedule is
+   *  not sure enough to name a date. */
+  function nextLine(org) {
+    return org && FYC.schedule ? FYC.schedule.forOrg(org, Date.now()) : null;
+  }
+
+  /**
+   * "Add to calendar": an .ics for the next time it runs, opened by
+   * whatever calendar the device has. Only where nextLine() names a date.
+   */
+  function calendarButton(org) {
+    if (!org || !FYC.schedule || !FYC.schedule.nextFor(org, Date.now())) return null;
+    return el('button', { class: 'btn ghost', type: 'button', onclick: function () {
+      var now = Date.now();
+      var occ = FYC.schedule.nextFor(org, now);
+      if (!occ) return;
+      var blob = new Blob([FYC.schedule.ics(org, occ, now)], { type: 'text/calendar' });
+      var url = URL.createObjectURL(blob);
+      var a = el('a', { href: url, download: org.id + '-' + occ.date + '.ics', hidden: true });
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      track('calendar', org);
+    } }, ['Add to calendar']);
+  }
+
   function liveOrg(id) {
     if (!liveById) {
       liveById = Object.create(null);
@@ -1162,7 +1192,13 @@
   function placeHero(org, saved, next, quiet) {
     var item = saved || { id: org.id, name: org.name, attrs: { interests: org.interests } };
     var withBuddy = !!(buddies() && buddies().on && buddies().on());
-    var when = saved ? saved.when : (org.firstStep && org.firstStep.when) || '';
+    // A date when the listing's schedule is sure of one ("Sat 20 Dec, 8am ·
+    // tomorrow"), else its own words. Only while the first step is the one
+    // up: once it is ticked, the next step is not on that schedule.
+    var live = org || liveOrg(saved.id);
+    var firstUp = !saved || !(next && next.at >= 2);
+    var dated = firstUp ? nextLine(live) : null;
+    var when = dated || (saved ? saved.when : (org.firstStep && org.firstStep.when) || '');
     // The step that is next: the place's own first step until it is ticked,
     // then going (back) there.
     var step = saved ? (next && next.at >= 2 ? next.step : saved.stepLabel) : org.firstStep.label;
@@ -1498,6 +1534,33 @@
       ' · ',
       el('a', { href: 'https://github.com/amalmehta/community_finder', text: 'Source' })
     ]));
+    host.appendChild(buildLine());
+  }
+
+  /**
+   * Which build this is: the commit, its branch and the day it was built,
+   * from build.json (written by mac/build.sh into the Mac app, and answered
+   * by the server from its own checkout). An old Mac app copy built from
+   * another branch once passed for a layout bug; this says so at a glance.
+   * Nothing at all when there is no build.json, as when opened off the disk.
+   */
+  var buildInfo = null;
+  function buildLine() {
+    var line = el('p', { class: 'you-legal you-build', hidden: true });
+    function paint(b) {
+      if (!b || !b.commit) return;
+      var built = b.built ? new Date(b.built + 'T12:00:00Z') : null;
+      var when = built && !isNaN(built) ? built.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+      line.textContent = 'Build ' + b.commit + (b.dirty ? ' with uncommitted changes' : '') +
+        (b.branch && b.branch !== 'main' ? ' on ' + b.branch : '') + (when ? ' \u00b7 ' + when : '');
+      line.hidden = false;
+    }
+    if (buildInfo) paint(buildInfo);
+    else if (location.protocol !== 'file:' && window.fetch) {
+      fetch('build.json', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (b) { buildInfo = b; paint(b); }, function () { /* no build file: say nothing */ });
+    }
+    return line;
   }
 
   // ---------- tabs ----------

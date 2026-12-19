@@ -607,6 +607,14 @@ function cleanInterests(list) {
   }).filter(Boolean).slice(0, 12);
 }
 
+/** What a welcomer is up for: known ids only, each once, in the list's order. */
+const WELCOME_IDS = globalThis.FYC.WELCOME_FOR.map((w) => w.id);
+function cleanWelcomeFor(list) {
+  if (!Array.isArray(list)) return null;
+  return WELCOME_IDS.filter((id) => list.indexOf(id) !== -1);
+}
+const welcomeForOf = (u) => (u.welcome_for || '').split(',').filter((id) => WELCOME_IDS.indexOf(id) !== -1);
+
 const publicUser = (u, store) => ({
   id: u.id, username: u.username, display: u.display, city: u.city, bio: u.bio,
   discoverable: !!u.discoverable, createdAt: u.created_at,
@@ -814,6 +822,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     // same LinkedIn and selfie as anyone a stranger meets, and a city.
     // A move ends the offer: a year in the old city says nothing about the
     // new one, and a blank city leaves nowhere for newcomers to find you.
+    // Checked before anything is written, so a bad one changes nothing.
+    const welcomeFor = body.welcomeFor === undefined ? null : cleanWelcomeFor(body.welcomeFor);
+    if (body.welcomeFor !== undefined && !welcomeFor) return fail(res, 400, 'welcomeFor is a list.');
     const nextCity = body.city === undefined ? u.city : String(body.city || '').slice(0, 60);
     const moved = cityKey(nextCity) !== cityKey(u.city);
     if (body.welcomer === true && (!u.welcomer || moved)) {
@@ -836,6 +847,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       discoverable: body.discoverable === undefined ? !!u.discoverable : body.discoverable !== false
     });
     if (body.openToDirect !== undefined) store.setOpenToDirect(u.id, body.openToDirect !== false);
+    if (welcomeFor) store.setWelcomeFor(u.id, welcomeFor);
     if (body.interests) store.setInterests(u.id, cleanInterests(body.interests));
     send(res, 200, { user: publicUser(store.userById(u.id), store) });
   });
@@ -2375,6 +2387,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       startedByMe: b.a_id === me.id,
       asksMe,
       them: other ? { id: other.id, display: other.display } : null,
+      // What the local said they are up for, once the newcomer may know who
+      // they are: the same moment as their name.
+      upFor: b.via === 'local' && b.a_id === me.id && other ? welcomeForOf(other) : undefined,
       circleName: circle ? circle.name : null,
       mine: m, theirs: b.status === 'active' || asksMe ? t : null,
       expiresAt: b.expires_at || null,
@@ -2431,6 +2446,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       // the card has to say so rather than go quiet.
       welcomer: {
         on: !!u.welcomer, since: u.welcomer || null, open: store.openWelcomes(u.id), max: BUDDY.maxWelcomes,
+        upFor: welcomeForOf(u),
         city: u.city || '', findable: !!u.welcomer && !!cityKey(u.city) && vetted(u.id)
       },
       planAsk: PLAN_ASK, planMin: INTENTION.minChars
@@ -2760,6 +2776,22 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   ]);
   const SERVE_DIRS = ['assets/', 'src/'];
 
+  // Which commit this server runs, for the build line on You. From git when
+  // the server runs in a checkout; in an image, which has no .git, from
+  // BUILD_COMMIT (deploy/up.sh passes it); otherwise there is no build.json.
+  const BUILD = (() => {
+    if (process.env.BUILD_COMMIT) {
+      return { commit: String(process.env.BUILD_COMMIT).slice(0, 12), branch: process.env.BUILD_BRANCH || '',
+        built: process.env.BUILD_DATE || '', dirty: false };
+    }
+    try {
+      const git = (args) => require('node:child_process').execFileSync('git', args,
+        { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], timeout: 2000 }).toString().trim();
+      return { commit: git(['rev-parse', '--short', 'HEAD']), branch: git(['rev-parse', '--abbrev-ref', 'HEAD']),
+        built: git(['log', '-1', '--format=%cs']), dirty: git(['status', '--porcelain', '--untracked-files=no']) !== '' };
+    } catch (e) { return null; }
+  })();
+
   function serveStatic(req, res, pathname) {
     let rel;
     try {
@@ -2839,6 +2871,13 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       if (req.method !== 'GET') return fail(res, 405, 'Method not allowed');
       // The verification link is a page; the front end reads the token from it.
       if (pathname === '/verify') return serveStatic(req, res, '/index.html');
+      if (pathname === '/build.json') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (!BUILD) return fail(res, 404, 'Not found');
+        // A public server says which commit, not its branch or whether it
+        // runs uncommitted code.
+        return send(res, 200, process.env.SECURE === '1' ? { commit: BUILD.commit, built: BUILD.built } : BUILD);
+      }
       serveStatic(req, res, pathname);
     } catch (err) {
       // This used to be `fail(res, 400, err.message)` for everything, which

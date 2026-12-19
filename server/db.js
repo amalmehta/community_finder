@@ -419,6 +419,9 @@ const ADDED_COLUMNS = [
   // A local welcomer (2026-12-15): when they offered to welcome people new to
   // their city, 0 when they are not offering. Self-declared a year or more.
   ['users', 'welcomer', 'INTEGER NOT NULL DEFAULT 0'],
+  // What they are up for, comma-separated ids from FYC.WELCOME_FOR; empty is
+  // anything (2026-12-19).
+  ['users', 'welcome_for', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'open_to_direct', 'INTEGER NOT NULL DEFAULT 1'],
@@ -541,6 +544,9 @@ function createStore(db) {
     },
     setWelcomer(id, on) {
       q('UPDATE users SET welcomer = ? WHERE id = ?').run(on ? now() : 0, id);
+    },
+    setWelcomeFor(id, list) {
+      q('UPDATE users SET welcome_for = ? WHERE id = ?').run(list.join(','), id);
     },
     /** Everyone offering to welcome newcomers, longest-offering first, each
      *  with how many welcomes they have open (`open_welcomes`). Which city
@@ -1622,6 +1628,7 @@ function createStore(db) {
           email: u.email || null, emailVerified: !!u.email_verified,
           discoverable: !!u.discoverable, openToDirect: !!u.open_to_direct,
           welcomer: u.welcomer ? new Date(u.welcomer).toISOString() : null,
+          welcomeFor: (u.welcome_for || '').split(',').filter(Boolean),
           createdAt: new Date(u.created_at).toISOString(),
           lastSeen: new Date(u.last_seen).toISOString()
         },

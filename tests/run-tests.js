@@ -15,6 +15,8 @@ var cityFiles = require('fs').readdirSync(path.join(root, 'src/data'))
   .sort();
 cityFiles.forEach(function (f) { require(path.join(root, 'src/data', f)); });
 require(path.join(root, 'src/data/universal.js'));
+require(path.join(root, 'src/schedule.js'));
+require(path.join(root, 'src/data/schedules.js'));
 require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/preferences.js'));
 require(path.join(root, 'src/match.js'));
@@ -3636,6 +3638,132 @@ group('a first triage: newcomers, one step, the first week, a local (2026-12-15)
   ok(/var city = w\.city !== undefined \? w\.city/.test(buddies) &&
      /window\.FYC_BUDDIES\.enable\(S\);\n            saved\.hidden = false;/.test(read('src/social.js')),
      'and the card follows a saved city');
+});
+
+group('real dates: when a place next runs (2026-12-19)', function () {
+  var fs = require('fs');
+  var read = function (p) { return fs.readFileSync(path.join(root, p), 'utf8'); };
+  var S = FYC.schedule;
+  var orgs = FYC.allOrgs();
+  var DAYS = S.DAYS;
+
+  // Every listing decided on, null included, so a new one cannot arrive
+  // without somebody saying what goes there.
+  var data = read('src/data/schedules.js');
+  orgs.forEach(function (o) {
+    ok(data.indexOf("'" + o.id + "':") !== -1, o.id + ': has a line in schedules.js');
+  });
+  FYC.cities.forEach(function (c) { ok(!!S.TZ[c.id], c.id + ': has a time zone'); });
+
+  var withDates = 0, withTimes = 0;
+  orgs.forEach(function (o) {
+    var s = o.firstStep.schedule;
+    if (!s) return;
+    var n = o.id + ' schedule';
+    ok(Array.isArray(s.days) && s.days.length > 0 && s.days.every(function (d) { return DAYS.indexOf(d) !== -1; }),
+       n + ': days are day codes');
+    ok(!s.part || ['morning', 'afternoon', 'evening'].indexOf(s.part) !== -1, n + ': a known part of the day');
+    ok(!s.at || /^([01]\d|2[0-3]):[0-5]\d$/.test(s.at), n + ': a 24-hour start');
+    ok(!s.end || (s.at && s.end > s.at), n + ': an end after the start');
+    ok(!s.months || s.months.every(function (m) { return m >= 1 && m <= 12; }), n + ': months 1-12');
+    ok(s.every !== 'month' || [1, 2, 3, 4, -1].indexOf(s.nth) !== -1 || s.loose, n + ': a monthly one says which week');
+    // A time is a claim about the world: it names the page it came from.
+    if (s.at) {
+      withTimes++;
+      ok(/^https:\/\//.test(s.source || ''), n + ': a start time cites its page');
+      ok(/^\d{4}-\d{2}-\d{2}$/.test(s.checked || ''), n + ': and when it was checked');
+    }
+    if (S.precision(s) === 'time' || S.precision(s) === 'day') withDates++;
+  });
+  ok(withTimes >= 20, 'at least twenty listings carry a checked start time (' + withTimes + ')');
+  ok(withDates >= 25, 'and at least twenty-five can name a date (' + withDates + ')');
+
+  // The dates themselves. Saturday 19 Dec 2026, 7am in San Francisco.
+  var sat7 = Date.parse('2026-12-19T15:00:00Z');
+  var tz = 'America/Los_Angeles';
+  eq(S.next({ days: ['sat'], part: 'morning' }, tz, sat7, 1)[0].date, '2026-12-19', 'a Saturday morning thing is today at 7am');
+  eq(S.next({ days: ['sat'], part: 'morning' }, tz, Date.parse('2026-12-19T21:00:00Z'), 1)[0].date, '2026-12-26',
+     'and next week by 1pm');
+  eq(S.next({ days: ['sat'], at: '09:00' }, tz, Date.parse('2026-12-19T17:30:00Z'), 1)[0].date, '2026-12-26',
+     'a 9am start is gone by 9:30');
+  // The city's day, not the device's: 7pm Friday in LA is already Saturday in UTC.
+  eq(S.next({ days: ['fri'], at: '20:00' }, tz, Date.parse('2026-12-19T03:00:00Z'), 1)[0].date, '2026-12-18',
+     'Friday at 7pm in LA is still Friday there, whatever UTC says');
+  eq(S.next({ days: ['sat'], at: '13:00', months: [4, 5, 6, 7, 8, 9, 10] }, 'America/New_York', sat7, 1)[0].date,
+     '2027-04-03', 'a season starts at its first month');
+  eq(S.next({ days: ['sat'], every: 'month', nth: 1 }, tz, sat7, 1)[0].date, '2027-01-02', 'the first Saturday of the month');
+  eq(S.next({ days: ['thu'], every: 'month', nth: -1 }, tz, sat7, 1)[0].date, '2026-12-31', 'and the last Thursday');
+  // Across the March clock change, the date and the time stay put.
+  var occ = S.next({ days: ['sun'], at: '10:00' }, 'America/New_York', Date.parse('2027-03-13T17:00:00Z'), 2);
+  eq(occ.map(function (o) { return o.date; }).join(','), '2027-03-14,2027-03-21', 'Sundays straight across the clock change');
+
+  // How much is said depends on how sure it is.
+  eq(S.precision({ days: ['sat'], at: '09:00' }), 'time', 'a day and a time: a time');
+  eq(S.precision({ days: ['sat'], part: 'morning' }), 'day', 'a day alone: a day');
+  eq(S.precision({ days: ['sat', 'sun'], loose: true }), 'loose', '"most weekends": no date');
+  eq(S.precision({ days: ['sat'], at: '09:00', seasonal: true }), 'loose', 'a season with no months: no date, even with a time');
+  eq(S.precision({ days: DAYS.slice() }), 'loose', 'every day: no date, it says nothing');
+  eq(S.label({ days: ['sat', 'sun'], loose: true }, tz, sat7, 'en-GB'), null, 'so no line for it');
+  eq(S.label({ days: ['sat'], at: '09:00' }, tz, sat7, 'en-GB'), 'Sat 19 Dec, 9am \u00b7 today', 'the line for a time');
+  eq(S.label({ days: ['tue'], part: 'evening' }, tz, sat7, 'en-GB'), 'Tue 22 Dec, evening \u00b7 in 3 days', 'and for a day');
+  eq(S.clock('18:30'), '6:30pm', 'half past six in the evening');
+  eq(S.clock('00:00'), '12am', 'and midnight');
+  eq(S.suggest({ days: DAYS.slice() }, tz, sat7), null, 'no days offered for an every-day place');
+  eq(S.suggest({ days: ['sat', 'sun'], loose: true }, tz, sat7, 3).length, 3, 'but a loose weekend one still offers its days');
+
+  // Places with probably no session left: no date until somebody checks.
+  ['sf-parkrun', 'sf-ggmrc', 'chi-psone', 'pdx-ctrlh'].forEach(function (id) {
+    var o = orgs.filter(function (x) { return x.id === id; })[0];
+    ok(o && !o.firstStep.schedule, id + ': no date for a place that may have stopped');
+  });
+
+  // The calendar file.
+  var hack = orgs.filter(function (o) { return o.id === 'chi-hacknight'; })[0];
+  var ics = S.ics(hack, S.next(hack.firstStep.schedule, S.TZ.chi, sat7, 1)[0], sat7);
+  ok(/DTSTART:20261223T010000Z\r\n/.test(ics), '7pm in Chicago, written as the instant in UTC');
+  ok(/DTEND:20261223T040000Z\r\n/.test(ics), 'ending when the page says');
+  ok(ics.indexOf('TZID') === -1, 'with no zone a strict calendar would want defined');
+  var summer = S.ics(hack, { date: '2027-07-06', at: '19:00' }, sat7);
+  ok(/DTSTART:20270707T000000Z\r\n/.test(summer), 'and an hour earlier in UTC in summer time');
+  ok(ics.split('\r\n').every(function (l) { return unescape(encodeURIComponent(l)).length <= 75; }), 'every line folded to 75 octets');
+  ok(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/.test(ics), 'one calendar, CRLF throughout');
+  var day = orgs.filter(function (o) { return o.id === 'atx-parks'; })[0];
+  var allDay = S.ics(day, S.next(day.firstStep.schedule, S.TZ.atx, sat7, 1)[0], sat7);
+  ok(/DTSTART;VALUE=DATE:\d{8}\r\n/.test(allDay) && /Check the page for the time/.test(allDay.replace(/\r\n /g, '')),
+     'without a time, an all-day event that says to check it');
+
+  // Where it shows.
+  var app = read('src/app.js'), buddies = read('src/buddies.js'), html = read('index.html'), sw = read('sw.js');
+  ok(html.indexOf('src/data/universal.js') < html.indexOf('src/schedule.js') &&
+     html.indexOf('src/schedule.js') < html.indexOf('src/data/schedules.js') &&
+     html.indexOf('src/data/schedules.js') < html.indexOf('src/app.js'), 'loaded after the listings and before the app');
+  ok(sw.indexOf("'src/schedule.js'") !== -1 && sw.indexOf("'src/data/schedules.js'") !== -1, 'and kept for offline');
+  ok(/'Next: ' \+ nextLine\(org\)/.test(app), 'a listing says when it is next on');
+  ok(/calendarButton\(org\),/.test(app), 'with Add to calendar beside Save');
+  ok(/var dated = firstUp \? nextLine\(live\) : null;/.test(app), 'Up next names the date while the first step is up');
+  ok(/dayField\(key, null, item\.id\)/.test(buddies) && /S\.suggestFor\(org, Date\.now\(\), 3\)/.test(buddies),
+     'the buddy day starts on a day it runs, with the next few offered');
+  ok(FYC.prefs.ACTION_WEIGHTS.calendar >= FYC.prefs.ACTION_WEIGHTS.share, 'a calendar add counts at least as much as a share');
+  ok(/shouldPerformDownload \|\| url\.scheme == "blob"/.test(read('mac/Sources/main.swift')),
+     'and the Mac app opens the calendar file instead of dropping it');
+});
+
+group('which build, and what a welcomer is up for (2026-12-19)', function () {
+  var fs = require('fs');
+  var read = function (p) { return fs.readFileSync(path.join(root, p), 'utf8'); };
+  var build = read('mac/build.sh'), app = read('src/app.js'), buddies = read('src/buddies.js');
+  ok(/build\.json/.test(build) && /rev-parse --short HEAD/.test(build), 'the Mac build writes the commit it was built from');
+  ok(/Built from \$COMMIT/.test(build), 'into About as well');
+  ok(/"offline copy" \+ self\.bundledBuild\(\)/.test(read('mac/Sources/main.swift')), 'and the window says it when offline');
+  ok(/fetch\('build\.json'/.test(app) && /host\.appendChild\(buildLine\(\)\);/.test(app), 'You shows the build');
+  ok(/location\.protocol !== 'file:'/.test(app), 'but asks for nothing opened off the disk');
+  ok(/BUILD_COMMIT/.test(read('Dockerfile')) && /export BUILD_COMMIT=/.test(read('deploy/up.sh')),
+     'a production image is told its commit');
+
+  eq(FYC.WELCOME_FOR.map(function (w) { return w.id; }).join(','), 'coffee,walk,along,weekday-eve,weekend',
+     'five things a welcomer can be up for');
+  ok(/upForPicker\(w, err\)/.test(buddies), 'chosen on the welcomer card');
+  ok(/upForText\(b\.upFor\)/.test(buddies), 'and read by the newcomer with their name');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

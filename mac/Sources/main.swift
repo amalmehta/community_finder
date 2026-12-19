@@ -6,7 +6,7 @@ import WebKit
 /// The whole site ships inside the bundle at Contents/Resources/web and is
 /// served over loopback, so the app is fully offline and behaves identically
 /// to the browser build.
-final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate {
     private var window: NSWindow!
     private var webView: WKWebView!
     private var server: StaticServer!
@@ -40,10 +40,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                 self.webView.load(URLRequest(url: self.backendURL))
             } else {
                 self.usingBackend = false
-                self.window.subtitle = "offline copy"
+                self.window.subtitle = "offline copy" + self.bundledBuild()
                 self.loadBundled()
             }
         }
+    }
+
+    /// " · abc1234, 19 Dec" from the build.json mac/build.sh wrote, so an
+    /// old copy says how old it is. Empty when there is none.
+    private func bundledBuild() -> String {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("web/build.json"),
+              let data = try? Data(contentsOf: url),
+              let info = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let commit = info["commit"] as? String else { return "" }
+        var text = " \u{00B7} " + commit
+        if let built = info["built"] as? String {
+            let parse = DateFormatter()
+            parse.dateFormat = "yyyy-MM-dd"
+            parse.locale = Locale(identifier: "en_US_POSIX")
+            if let day = parse.date(from: built) {
+                let show = DateFormatter()
+                show.setLocalizedDateFormatFromTemplate("d MMM")
+                text += ", " + show.string(from: day)
+            }
+        }
+        return text
     }
 
     private func loadBundled() {
@@ -230,6 +251,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
             decisionHandler(.allow)
             return
         }
+        // A file the page made for you (the calendar file for a place's next
+        // session) is a download: there is no browser here to take it.
+        if navigationAction.shouldPerformDownload || url.scheme == "blob" {
+            decisionHandler(.download)
+            return
+        }
         // Our own pages, and LinkedIn's sign-in for linking a buddy's
         // account. That has to happen in this window: LinkedIn sends you
         // back here, and only this window has your session and the cookie
@@ -259,6 +286,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
                  type: WKMediaCaptureType,
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         decisionHandler(isOurs(origin.host) && type == .camera ? .grant : .deny)
+    }
+
+    // MARK: - Downloads
+
+    func webView(_ webView: WKWebView, navigationAction: WKNavigationAction,
+                 didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse,
+                 didBecome download: WKDownload) {
+        download.delegate = self
+    }
+
+    private var downloaded: [ObjectIdentifier: URL] = [:]
+
+    /// Into Downloads, under the name the page gave it, never over a file
+    /// already there.
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
+                  suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let name = (suggestedFilename as NSString).lastPathComponent
+        let base = (name as NSString).deletingPathExtension
+        let ext = (name as NSString).pathExtension
+        var dest = folder.appendingPathComponent(name)
+        var n = 2
+        while FileManager.default.fileExists(atPath: dest.path) {
+            dest = folder.appendingPathComponent("\(base) \(n)" + (ext.isEmpty ? "" : ".\(ext)"))
+            n += 1
+        }
+        downloaded[ObjectIdentifier(download)] = dest
+        completionHandler(dest)
+    }
+
+    /// A calendar file is opened, so Calendar offers to add the event, as a
+    /// browser would. Anything else is shown in Finder.
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let dest = downloaded.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        if dest.pathExtension.lowercased() == "ics" {
+            NSWorkspace.shared.open(dest)
+        } else {
+            NSWorkspace.shared.activateFileViewerSelecting([dest])
+        }
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        downloaded.removeValue(forKey: ObjectIdentifier(download))
     }
 
     /// target="_blank" links have no window to open into; hand them to the browser.

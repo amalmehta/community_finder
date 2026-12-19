@@ -41,7 +41,7 @@ worth your Saturday.
 
 - **Thirteen cities are hand-curated** — the SF Bay Area, New York, Los
   Angeles, Chicago, Seattle, Austin, Boston, Philadelphia, Washington DC, San
-  Diego, Denver, Portland and Minneapolis. 305 organisations, every link
+  Diego, Denver, Portland and Minneapolis. 310 organisations, every link
   checked weekly by CI. Every city covers every one of the 32 interests, and
   the test suite enforces it.
 - **Every other city works too.** A fallback engine builds live, working links
@@ -92,7 +92,7 @@ Dark mode is checked on every component:
 flowchart LR
     A["Four questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
     B --> C{"Is this city<br/>curated?"}
-    C -->|yes| D["305 hand-written<br/>listings"]
+    C -->|yes| D["310 hand-written<br/>listings"]
     C -->|no| E["27 recipes →<br/>real directory links"]
     D --> F["Score on six<br/>weighted dimensions"]
     E --> F
@@ -152,7 +152,7 @@ file, and delete the account outright. No analytics, anywhere, deliberately.
 ## Known limits
 
 Thirteen curated metros; everywhere else gets national directories, which is
-useful but not the same. Denver is the thinnest city — seventeen of its
+useful but not the same. Denver is the thinnest city — eleven of its
 thirty-two interests have exactly one listing. The data is a point-in-time
 snapshot, so the weekly link check catches a dead URL but not a group that
 still has a website and stopped meeting. The solo and gentleness ratings are

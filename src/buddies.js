@@ -219,12 +219,49 @@
     return node;
   }
 
-  function dayField(key, initial) {
+  /**
+   * The day, as a date input. Given the place (`orgId`), the next few days
+   * it usually runs (schedule.js) sit under it as pills and the first is
+   * the default, so the day you agree on is one it is on. Without a
+   * schedule, a week from now, as before.
+   */
+  function dayField(key, initial, orgId) {
+    var S = window.FYC && window.FYC.schedule;
+    var org = orgId && plan() && plan().live ? plan().live(orgId) : null;
+    var last = Date.now() + 90 * DAY;
+    var days = !initial && S && org ? (S.suggestFor(org, Date.now(), 3) || []).filter(function (o) {
+      return o.date >= isoDay(Date.now()) && o.date <= isoDay(last);
+    }) : [];
+    var fallback = initial ? isoDay(initial) : days.length ? days[0].date : isoDay(Date.now() + 7 * DAY);
     var input = keep(key, 'day', el('input', {
-      type: 'date', min: isoDay(Date.now()), max: isoDay(Date.now() + 90 * DAY),
-      value: draft(key, 'day', isoDay(initial || Date.now() + 7 * DAY))
+      type: 'date', min: isoDay(Date.now()), max: isoDay(last),
+      value: draft(key, 'day', fallback)
     }));
-    return { node: el('label', { class: 'field' }, [el('span', { text: 'By when' }), input]), input: input };
+    var pills = null;
+    if (days.length) {
+      var paint = function () {
+        Array.prototype.forEach.call(pills.children, function (b) {
+          b.setAttribute('aria-pressed', b.value === input.value ? 'true' : 'false');
+        });
+      };
+      pills = el('div', { class: 'pills day-pills', role: 'group', 'aria-label': 'Days it usually runs' },
+        days.map(function (o) {
+          return el('button', { class: 'pill', type: 'button', value: o.date, onclick: function () {
+            input.value = o.date;
+            input.dispatchEvent(new Event('change'));
+          } }, [S.dayLabel(o.date) + (o.at ? ', ' + S.clock(o.at) : '')]);
+        }));
+      input.addEventListener('change', paint);
+      input.addEventListener('input', paint);
+      paint();
+    }
+    return {
+      node: el('div', { class: 'field day-field' }, [
+        el('label', { class: 'field' }, [el('span', { text: 'By when' }), input]),
+        pills
+      ]),
+      input: input
+    };
   }
 
   function planField(key, initial) {
@@ -416,7 +453,7 @@
       ]));
     });
 
-    var day = dayField(key), pf = planField(key);
+    var day = dayField(key, null, item.id), pf = planField(key);
     go.addEventListener('click', guard(err, async function () {
       var body = sideFrom(item, day.input.value, pf.input.value);
       body.via = way;
@@ -515,7 +552,8 @@
   function whyLine(b) {
     var them = b.them ? b.them.display : 'They';
     if (b.via === 'circle') return 'From ' + (b.circleName || 'a circle') + ', where you have both spoken.';
-    if (b.via === 'local') return b.startedByMe ? them + ' has lived here a year or more and offered to welcome people new to it.'
+    if (b.via === 'local') return b.startedByMe ? them + ' has lived here a year or more and offered to welcome people new to it.' +
+        upForText(b.upFor)
       : them + ' is new here and asked for someone who knows the city.';
     if (b.via === 'invite') return b.startedByMe ? 'A friend you invited.' : 'You came in on ' + them + '’s link.';
     var mine = plan() && b.mine ? plan().live(b.mine.orgId) : null;
@@ -564,7 +602,7 @@
   function againBox(b) {
     var key = 'again:' + b.id;
     var err = errLine();
-    var day = dayField(key), pf = planField(key, b.mine.plan);
+    var day = dayField(key, null, b.mine.orgId), pf = planField(key, b.mine.plan);
     return el('div', { class: 'planbox' }, [
       el('p', { class: 'hint', text: 'Pick another day. The plan from last time is here to change: ' +
         'what got in the way is usually the part to plan around.' }),
@@ -1104,6 +1142,49 @@
    * rests on their word about the year — nothing can check that, and the
    * card says so — and on the same checks as every buddy, which can.
    */
+  /** " Up for a coffee or a walk, on weekends." from a welcomer's choices,
+   *  or nothing when they chose none (anything goes). */
+  function upForText(ids) {
+    var all = (window.FYC && window.FYC.WELCOME_FOR) || [];
+    var pick = function (want) {
+      return all.filter(function (w) { return want.indexOf(w.id) !== -1 && (ids || []).indexOf(w.id) !== -1; })
+        .map(function (w) { return w.label; });
+    };
+    var kinds = pick(['coffee', 'walk', 'along']), times = pick(['weekday-eve', 'weekend']);
+    var or = function (xs) { return xs.length > 1 ? xs.slice(0, -1).join(', ') + ' or ' + xs[xs.length - 1] : xs[0]; };
+    if (!kinds.length && !times.length) return '';
+    return ' Up for ' + (kinds.length ? or(kinds) : 'meeting') + (times.length ? ', on ' + or(times) : '') + '.';
+  }
+
+  /** The welcomer's own choices, as pills that save as they are tapped. */
+  function upForPicker(w, err) {
+    var chosen = (w.upFor || []).slice();
+    var all = (window.FYC && window.FYC.WELCOME_FOR) || [];
+    var row = el('div', { class: 'pills welcome-for', role: 'group', 'aria-label': 'What you are up for' },
+      all.map(function (opt) {
+        var b = el('button', { class: 'pill', type: 'button', 'aria-pressed': chosen.indexOf(opt.id) !== -1 ? 'true' : 'false' },
+          [opt.label.charAt(0).toUpperCase() + opt.label.slice(1)]);
+        b.addEventListener('click', guard(err, async function () {
+          var on = chosen.indexOf(opt.id) === -1;
+          var next = on ? chosen.concat(opt.id) : chosen.filter(function (x) { return x !== opt.id; });
+          b.setAttribute('aria-pressed', on ? 'true' : 'false');
+          try {
+            await api('PATCH', '/api/me', { welcomeFor: next });
+            chosen = next;
+            w.upFor = next;
+          } catch (e) {
+            b.setAttribute('aria-pressed', on ? 'false' : 'true');
+            throw e;
+          }
+        }));
+        return b;
+      }));
+    return el('div', { class: 'welcome-for-box' }, [
+      el('p', { class: 'hint', text: 'What you are up for. Whoever you say yes to sees this with your name. None picked means anything.' }),
+      row
+    ]);
+  }
+
   function welcomeCard() {
     var st = vetting(), w = B.data && B.data.welcomer;
     if (!B.on || !B.user || !st || !w) return null;
@@ -1126,6 +1207,7 @@
       var stale = !w.findable && st.needs.welcome.length;
       if (stale) kids.push(el('p', { class: 'hint', text: 'Nobody new is sent to you while your checks are out of date. ' +
         'Still needed: ' + needText(st.needs.welcome) + '.' }));
+      kids.push(upForPicker(w, err));
       kids.push(err);
       var row = [];
       if (stale) row.push(checks());

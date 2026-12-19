@@ -201,6 +201,53 @@
         expect: ['Expect an application, background check and interview — this is a real commitment', 'A caseworker supports the match, so you are never on your own', 'Usually a year and a couple of hours a month'],
         solo: 5, gentleness: 4, structure: 'register', commitment: 'seasonal', cost: 0,
         when: ['flexible'], size: 'large', goals: ['impact']
+      },
+      // A second listing for five interests that had one (2026-12-19), each
+      // checked on its own page that day.
+      {
+        id: 'den-spanish', name: 'Denver Free Spanish Conversation Network', neighborhood: 'Coffeehouses and homes across metro Denver',
+        blurb: 'A large group that holds free Spanish conversation meetups around Denver most days of the week. Beginners through native speakers are welcome, so you can pick a nearby table and just turn up.',
+        interests: ['language', 'social'], url: 'https://www.meetup.com/denver-free-spanish-conversation-network/',
+        firstStep: { kind: 'rsvp', label: 'RSVP to a Spanish conversation meetup at a coffeehouse near you', url: 'https://www.meetup.com/denver-free-spanish-conversation-network/events/', when: 'Several meetups a week, mornings and evenings' },
+        expect: ['Free to attend; you buy your own food or drinks if it is at a cafe or restaurant', 'Beginners, intermediate, advanced and native speakers all welcome', 'Some events have limited seats or ask for a basic level, so check the listing before you RSVP'],
+        solo: 4, gentleness: 4, structure: 'rsvp', commitment: 'one-off', cost: 0,
+        when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'small', goals: ['skill', 'friends']
+      },
+      {
+        id: 'den-frontrunners', name: 'Colorado Frontrunners', neighborhood: 'Capitol Hill (Saturdays) and Sloan\'s Lake (Tuesdays)',
+        blurb: 'A running and walking club for the LGBTIQ+ community and their friends, with weekly group runs in Denver. New people are paired with a buddy who runs their distance and pace.',
+        interests: ['running', 'lgbtq', 'social'], url: 'https://www.coloradofrontrunners.org/',
+        firstStep: { kind: 'dropin', label: 'Come to the Saturday 9:15am run or walk from Dora Moore Elementary', url: 'https://www.meetup.com/meetup-group-cofrontrunners/', when: 'Saturday mornings, weekly' },
+        expect: ['Fill in the participation waiver before your first run', 'Runners do about 3 or 6 miles and walkers about 3, at your own pace', 'Coffee together afterwards; they meet in any weather'],
+        solo: 5, gentleness: 5, structure: 'drop-in', commitment: 'weekly', cost: 0,
+        when: ['weekend', 'weekday-eve'], size: 'medium', goals: ['friends', 'routine']
+      },
+      {
+        id: 'den-boardgames', name: 'The Denver Boardgames Meetup Group', neighborhood: 'Game stores and taprooms around Denver',
+        blurb: 'A board game group with over 7,000 members that meets nearly every day at public venues around Denver. Events say outright that people completely new to the hobby are welcome.',
+        interests: ['games', 'social'], url: 'https://www.meetup.com/the-denver-boardgames-meetup-group/',
+        firstStep: { kind: 'rsvp', label: 'RSVP to a Saturday gaming session', url: 'https://www.meetup.com/the-denver-boardgames-meetup-group/events/', when: 'Saturdays from 10am, plus other days' },
+        expect: ['RSVP on Meetup and update it if you cannot come; waitlisted people may still show up', 'All levels welcome, from experts to people new to board games', 'Held at public venues like game stores and food halls, where you buy your own food and drinks'],
+        solo: 4, gentleness: 4, structure: 'rsvp', commitment: 'one-off', cost: 0,
+        when: ['weekend', 'weekday-eve'], size: 'medium', goals: ['friends']
+      },
+      {
+        id: 'den-tattered', name: 'Tattered Cover Book Clubs', neighborhood: 'Colfax, Union Station and Aspen Grove',
+        blurb: 'Denver\'s independent bookstore runs about ten monthly book clubs by genre, from literary fiction to sci-fi and romance. They are free and need no registration, so you can just come to the next meeting.',
+        interests: ['books', 'social'], url: 'https://www.tatteredcover.com/',
+        firstStep: { kind: 'dropin', label: 'Come to the TC Lit Club at the Colfax store', url: 'https://www.tatteredcover.com/pages/tattered-cover-book-clubs', when: 'Third Tuesday of the month, 5:30pm' },
+        expect: ['Free to attend, no registration needed', 'Each club reads a set book each month; the list is on the book club page', 'Silent Book Club (first Fridays, Union Station) is an option if you would rather read than discuss'],
+        solo: 4, gentleness: 4, structure: 'drop-in', commitment: 'one-off', cost: 0,
+        when: ['weekday-eve'], size: 'small', goals: ['friends', 'routine']
+      },
+      {
+        id: 'den-volo', name: 'Volo Sports Denver', neighborhood: 'Fields, courts and bars across Denver',
+        blurb: 'A social sports league running kickball, volleyball, pickleball, cornhole and more in Denver. Many players sign up on their own and Volo places them on a team with other individuals.',
+        interests: ['sports', 'social'], url: 'https://www.volosports.com/denver',
+        firstStep: { kind: 'register', label: 'Sign up as a free agent for a winter league', url: 'https://www.volosports.com/denver', when: 'Seasonal leagues; new winter leagues start in January' },
+        expect: ['Most leagues cost about $50 to $100 per player for the season', 'Sign up as a free agent and flag your skill level to be placed in the right division', 'Volunteering for Volo can earn you free leagues'],
+        solo: 4, gentleness: 3, structure: 'register', commitment: 'seasonal', cost: 2,
+        when: ['weekday-eve', 'weekend'], size: 'large', goals: ['friends', 'routine']
       }
     ]
   });

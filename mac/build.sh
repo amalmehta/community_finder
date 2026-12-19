@@ -34,6 +34,23 @@ cp "$ROOT/index.html" "$ROOT/privacy.html" "$ROOT/terms.html" \
    "$ROOT/site.webmanifest" "$ROOT/sw.js" "$APP/Contents/Resources/web/"
 cp -R "$ROOT/assets" "$ROOT/src" "$APP/Contents/Resources/web/"
 
+# Which commit this copy is, so an old app passing for a new one says so: in
+# the window's subtitle, on You and in About. Built once from another branch
+# and left in Applications, it looked exactly like a layout bug.
+COMMIT="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+# Only characters that need no escaping in JSON or the plist: a branch may
+# legally be called a"b or a&b.
+BRANCH="$(git -C "$ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null | tr -cd 'A-Za-z0-9._/-')"
+[ -n "$BRANCH" ] || BRANCH=unknown
+BUILT="$(date +%Y-%m-%d)"
+DIRTY=false
+DIRTY_TEXT=""
+if [ -n "$(git -C "$ROOT" status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+  DIRTY=true; DIRTY_TEXT=" with uncommitted changes"
+fi
+printf '{"commit":"%s","branch":"%s","built":"%s","dirty":%s}\n' "$COMMIT" "$BRANCH" "$BUILT" "$DIRTY" \
+  > "$APP/Contents/Resources/web/build.json"
+
 echo "→ icon"
 swift "$HERE/makeicon.swift" "$BUILD/AppIcon.iconset" >/dev/null
 iconutil -c icns "$BUILD/AppIcon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
@@ -56,7 +73,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.lifestyle</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSCameraUsageDescription</key><string>The camera takes the live selfie a buddy sees before you meet. It is only used when you open it on the Saved tab.</string>
-  <key>NSHumanReadableCopyright</key><string>community_finder</string>
+  <key>NSHumanReadableCopyright</key><string>Built from $COMMIT$DIRTY_TEXT on $BRANCH, $BUILT</string>
 </dict>
 </plist>
 PLIST

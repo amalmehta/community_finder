@@ -30,6 +30,10 @@ fi
 chmod 700 data
 
 echo "Building…"
+# Which commit this is, for the build line on You (the image has no .git).
+export BUILD_COMMIT="$(git rev-parse --short HEAD 2>/dev/null || true)"
+export BUILD_BRANCH="$(git rev-parse --abbrev-ref HEAD 2>/dev/null || true)"
+export BUILD_DATE="$(git log -1 --format=%cs 2>/dev/null || true)"
 docker compose build --pull app
 docker compose pull caddy
 
