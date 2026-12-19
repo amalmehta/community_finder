@@ -1,12 +1,13 @@
 /* community_finder — a small map of places (2026-12-19).
  *
- * Pins for listings on OpenStreetMap's tiles: drag to pan, wheel, pinch or
+ * Pins for listings on map tiles: drag to pan, wheel, pinch or
  * the buttons to zoom, arrow keys and +/- when it has focus. No library:
  * the page allows only its own scripts, and this needs a fraction of one.
  *
  * The tiles are the one thing in the app that comes from somewhere else,
- * and they come only once the map is opened. OpenStreetMap sees which tiles
- * are asked for, which is the area being looked at; privacy.html says so.
+ * and they come only once the map is opened. The tile source (src/data/
+ * tiles.js) sees which tiles are asked for, which is the area being looked
+ * at; privacy.html says so.
  *
  * FYC.map.project / unproject / fit are pure and tested in Node. The rest
  * needs a DOM.
@@ -17,7 +18,11 @@
 
   var TILE = 256;
   var MIN_Z = 9, MAX_Z = 17;
-  var TILE_URL = 'https://tile.openstreetmap.org/';
+  // The source is named once, in src/data/tiles.js.
+  function source() { return FYC.TILES; }
+  function tileUrl(z, x, y) {
+    return source().url.replace('{z}', z).replace('{x}', x).replace('{y}', y);
+  }
 
   /** Web Mercator: degrees to world pixels at zoom z. */
   function project(lat, lng, z) {
@@ -82,8 +87,8 @@
     box.appendChild(zoomBox);
 
     var credit = doc.createElement('p'); credit.className = 'map-credit';
-    var a = doc.createElement('a'); a.href = 'https://www.openstreetmap.org/copyright'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    a.textContent = '\u00a9 OpenStreetMap contributors';
+    var a = doc.createElement('a'); a.href = source().attributionUrl; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.textContent = source().attribution;
     credit.appendChild(a); box.appendChild(credit);
 
     var offline = doc.createElement('p'); offline.className = 'map-offline'; offline.hidden = true;
@@ -136,7 +141,7 @@
             img.addEventListener('load', function () { loaded++; this.classList.add('in'); offline.hidden = true; });
             img.addEventListener('error', function () { failed++; if (!loaded) offline.hidden = false; });
             var wx = ((tx % n) + n) % n;
-            img.src = TILE_URL + z + '/' + wx + '/' + ty + '.png';
+            img.src = tileUrl(z, wx, ty);
             tileEls[key] = img;
             tiles.appendChild(img);
           }
@@ -270,7 +275,7 @@
     };
   }
 
-  FYC.map = { project: project, unproject: unproject, fit: fit, draw: draw, TILE_URL: TILE_URL, MIN_Z: MIN_Z, MAX_Z: MAX_Z };
+  FYC.map = { project: project, unproject: unproject, fit: fit, draw: draw, tileUrl: tileUrl, MIN_Z: MIN_Z, MAX_Z: MAX_Z };
   g.FYC = FYC;
   if (typeof module !== 'undefined' && module.exports) module.exports = FYC.map;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

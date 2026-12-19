@@ -444,14 +444,16 @@ const MIME = {
 };
 
 // The app loads no third-party scripts, styles or fonts, so the policy can be
-// strict. The one outside image source is OpenStreetMap's tiles, for the map
-// on Explore, which loads them only once someone asks to see it. 'unsafe-inline' covers only the theme script in index.html,
-// which has to run before the stylesheet renders.
+// strict. The one outside image source is the map's tiles, named once in
+// src/data/tiles.js, which Explore loads only once someone asks to see them.
+// 'unsafe-inline' covers only the theme script in index.html, which has to
+// run before the stylesheet renders.
+const TILES = require(path.join(ROOT, 'src/data/tiles.js'));
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://tile.openstreetmap.org",
+  "img-src 'self' data:" + (TILES.host ? ' ' + TILES.host : ''),
   "connect-src 'self'",
   // The one <form> in the app cancels its own submit and sends the request
   // itself. index.html has said 'none' since it was written; this header was

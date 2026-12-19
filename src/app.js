@@ -669,6 +669,8 @@
   var mapState = load(KEY.mapview, { on: false, ok: false, view: null }) || { on: false, ok: false, view: null };
   var mapCtl = null;
   function placeOf(org) { return (FYC.PLACES && FYC.PLACES[org.id]) || null; }
+  // No tile source, no map: the switch never appears.
+  var MAP_READY = !!(FYC.TILES && FYC.TILES.host && FYC.map);
 
   var COMFORT_TEXT = { 1: 'Gentle starts only', 2: 'Fine with a reason to be there', 3: 'Anything, I will walk in' };
   var WHEN_TEXT = [['weekday-day', 'Weekdays'], ['weekday-eve', 'Weeknights'], ['weekend', 'Weekends']];
@@ -1132,7 +1134,7 @@
     var inList = {};
     items.forEach(function (it) { inList[it.r.org.id] = true; });
     var mapOrgs = (hasCurated ? m.results : []).map(function (r) { return r.org; }).filter(placeOf);
-    var mappable = mapOrgs.length >= 2;
+    var mappable = MAP_READY && mapOrgs.length >= 2;
     if (!mappable) mapState.on = false;
     wrap.classList.toggle('map-on', !!mapState.on);
     if (mapCtl) { mapCtl.destroy(); mapCtl = null; }
@@ -1185,8 +1187,8 @@
       if (!mapState.ok) {
         pane.appendChild(el('div', { class: 'map-ask' }, [
           el('h2', { text: 'See these on a map?' }),
-          el('p', { text: 'The map is drawn from OpenStreetMap. Your device asks it for the streets around ' + where +
-            ', so OpenStreetMap sees the area you look at, the way any map site would. Nothing about you or your answers goes with it.' }),
+          el('p', { text: 'The map is drawn from ' + FYC.TILES.name + '. Your device asks it for the streets around ' + where +
+            ', so ' + FYC.TILES.name + ' sees the area you look at, the way any map site would. Nothing about you or your answers goes with it.' }),
           el('div', { class: 'actions' }, [
             el('button', { class: 'btn', type: 'button', onclick: function () {
               mapState.ok = true; save(KEY.mapview, mapState); mapCtl = null; choose(at, false);

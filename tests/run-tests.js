@@ -23,6 +23,7 @@ require(path.join(root, 'src/match.js'));
 require(path.join(root, 'src/triage.js'));
 require(path.join(root, 'src/live.js'));
 require(path.join(root, 'src/data/places.js'));
+require(path.join(root, 'src/data/tiles.js'));
 require(path.join(root, 'src/map.js'));
 var FYC = globalThis.FYC;
 
@@ -2309,6 +2310,9 @@ group('seven smaller things, each in its own place', function () {
   //    missing a directive the other had.
   var meta = (html.match(/Content-Security-Policy" content="([^"]+)"/) || [])[1] || '';
   var sent = (server.match(/const CSP = \[([\s\S]*?)\]\.join/) || [])[1] || '';
+  // img-src is built from the tile host in src/data/tiles.js; read it as sent.
+  sent = sent.replace(/"img-src 'self' data:" \+ \(TILES\.host \? ' ' \+ TILES\.host : ''\)/,
+    '"img-src \'self\' data:' + (FYC.TILES && FYC.TILES.host ? ' ' + FYC.TILES.host : '') + '"');
   ok(meta.indexOf("object-src 'none'") !== -1, 'the page policy refuses plugins');
   ok(/"object-src 'none'"/.test(sent), 'as the header always did');
   ok(meta.indexOf("form-action 'none'") !== -1, 'the page policy allows no submission');
@@ -3847,10 +3851,23 @@ group('live results, the knobs, the map (2026-12-19)', function () {
 
   // Wiring.
   ok(/src\/live\.js/.test(html) && /src\/map\.js/.test(html) && /src\/data\/places\.js/.test(html), 'index.html loads the three');
-  ok(/img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/.test(html), 'the page lets in OpenStreetMap tiles and nothing else');
-  ok(/"img-src 'self' data: https:\/\/tile\.openstreetmap\.org"/.test(read('server/app.js')), 'and so does the server');
+  // One tile source, named once.
+  var T = FYC.TILES;
+  ok(/^https:\/\/[^/]+\/.*\{z\}.*\{x\}.*\{y\}/.test(T.url), 'tiles.js gives an https template with {z} {x} {y}');
+  eq((T.url.match(/\{[^}]*\}/g) || []).filter(function (p) { return !/^\{[zxy]\}$/.test(p); }).join(), '', 'and no other placeholder ({s}, {r}), which nothing fills in');
+  ok(/^https:\/\/[a-z0-9.-]+(:\d+)?$/i.test(T.host), 'its host is a plain host, fit for a content policy (no {s}, no user@)');
+  eq(T.host, T.url.match(/^https:\/\/[^/?#]+/)[0], 'and it is the URL\'s own');
+  ok(T.name && T.attribution && /^https:\/\//.test(T.attributionUrl) && /^https:\/\//.test(T.privacyUrl), 'with a name, attribution and privacy page');
+  ok(html.indexOf("img-src 'self' data: " + T.host + ';') !== -1, 'the page policy lets in that host and nothing else');
+  ok(/"img-src 'self' data:" \+ \(TILES\.host/.test(read('server/app.js')), 'and the server builds its policy from the same file');
+  ok(/src\/data\/tiles\.js/.test(read('tools/stamp.js')), 'npm run stamp keeps the page in step');
+  eq(M.tileUrl(3, 4, 5), T.url.replace('{z}', 3).replace('{x}', 4).replace('{y}', 5), 'tiles are asked for from that template');
+  ok(read('privacy.html').indexOf(T.name) !== -1, 'privacy.html names the tile source');
+  ok(/FYC\.TILES\.name/.test(app), 'and so does the question before the map loads');
+  ok(!/tile\.openstreetmap\.org/.test(read('src/map.js').replace(/^\s*\/\/.*$/mg, '')), 'map.js names no tile host of its own');
   ok(/mapState\.ok/.test(app) && /See these on a map\?/.test(app), 'the map asks before it loads anything');
-  ok(/OpenStreetMap/.test(read('privacy.html')) && /tile\.openstreetmap\.org/.test(read('privacy.html')), 'privacy.html says what the map loads');
+  ok(read('privacy.html').indexOf(T.host.replace(/^https:\/\//, '')) !== -1, 'privacy.html names the host the map loads from');
+  ok(read('privacy.html').indexOf(T.privacyUrl) !== -1, 'and links that source\'s own privacy policy');
   ok(/paintPeek\(profileWith\(q, picked\.slice\(\)\)\)/.test(app), 'the list so far moves on every pick, before Continue');
   ok(/function movePlan/.test(app) && /ArrowUp/.test(app), 'saved places reorder by drag and by keys');
   ok(/function vt\(fn\)/.test(app) && /prefers-reduced-motion: reduce/.test(app), 'transitions are skipped under Reduce Motion');

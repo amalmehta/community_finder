@@ -1178,6 +1178,10 @@ async function vet(call, name, answers) {
          `content security policy on ${p}`);
       ok((res.headers.get('content-security-policy') || '').includes("frame-ancestors 'none'"),
          `frame-ancestors on ${p}`);
+      // The tile host comes from src/data/tiles.js; the header says the same.
+      const TILES = require(path.join(__dirname, '..', 'src', 'data', 'tiles.js'));
+      ok((res.headers.get('content-security-policy') || '').includes("img-src 'self' data: " + TILES.host + ';'),
+        'the header lets in the map\'s tile host from tiles.js, and nothing else for images');
     }
     // HSTS only over TLS; sending it on plain http would be wrong.
     eq((await got('/')).headers.get('strict-transport-security'), null,
@@ -2889,7 +2893,13 @@ async function vet(call, name, answers) {
     const check = (over) => checkProduction(Object.assign({}, good, over));
     const has = (r, re) => r.errors.some((e) => re.test(e));
     eq(check({}).errors.length, 0, 'a complete production environment has nothing to fix');
-    eq(check({}).warnings.length, 0, 'and nothing to know about');
+    // Besides the map's tiles, while src/data/tiles.js names OpenStreetMap's
+    // own servers: those are for light use, which the warning says.
+    const tileWarn = (r) => r.warnings.filter((w) => /tile/i.test(w));
+    const onOsm = require(path.join(__dirname, '..', 'src', 'data', 'tiles.js')).host === 'https://tile.openstreetmap.org';
+    eq(check({}).warnings.length - tileWarn(check({})).length, 0, 'and nothing to know about');
+    eq(tileWarn(check({})).length, onOsm ? 1 : 0, 'except the map\'s tiles, while they are OpenStreetMap\'s own');
+    ok(!onOsm || /src\/data\/tiles\.js/.test(tileWarn(check({}))[0]), 'and that says which file to change');
     ok(has(check({ SECURE: undefined }), /SECURE/), 'SECURE unset is an error');
     ok(has(check({ PUBLIC_URL: undefined }), /PUBLIC_URL is not set/), 'PUBLIC_URL unset is an error');
     ok(has(check({ PUBLIC_URL: 'http://community.example.org' }), /https/), 'an http:// PUBLIC_URL is an error');
