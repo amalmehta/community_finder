@@ -476,23 +476,23 @@
         when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'routine', 'skill']
       },
       {
-        id: 'atx-partners',
-        name: 'Austin Partners in Education',
-        neighborhood: 'AISD schools',
-        blurb: 'Places volunteers in classrooms as reading and maths coaches, working with the same small group of students through the school year.',
-        interests: ['mentoring', 'volunteering', 'books'],
-        url: 'https://austinpartners.org/',
+        id: 'atx-ausome',
+        name: 'Austin Math Supporters of Education (AuSOME)',
+        neighborhood: 'AISD middle and high schools',
+        blurb: 'Places volunteers in Austin ISD maths classrooms, sitting with the same two or three students for about an hour each week through the semester.',
+        interests: ['mentoring', 'volunteering'],
+        url: 'https://austinmathsupporters.com/',
         firstStep: {
           kind: 'signup',
-          label: 'Apply as a classroom coach and attend the training',
-          url: 'https://austinpartners.org/',
-          when: 'School-year commitment, weekday mornings'
+          label: 'Pick a school and register on AISD\'s volunteer site, then do the short online training',
+          url: 'https://austinmathsupporters.com/',
+          when: 'Semester commitment, one weekday class a week'
         },
         expect: [
-          'Training is provided and assumes no teaching experience',
-          'You see the same students weekly, which is the point',
-          'Expect a background check and a school-year commitment',
-          'Free, and sessions are usually an hour a week'
+          'A brief virtual training first; no teaching experience assumed',
+          'You see the same students weekly, and the teacher is always in the room',
+          'Expect an AISD background check and a semester-long commitment',
+          'Free, and about an hour a week'
         ],
         solo: 5, gentleness: 4, structure: 'register', commitment: 'seasonal', cost: 0,
         when: ['weekday-day'], size: 'medium', goals: ['impact', 'skill']

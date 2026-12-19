@@ -49,7 +49,7 @@
     'atx-moha': null,  // Events through the month
     'atx-batrefuge': null,  // Varies - ask what they need
     'atx-emeraldtavern': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Open play daily; game nights through the week
-    'atx-partners': { days: ['mon','tue','wed','thu','fri'], part: 'morning', seasonal: true },  // School-year commitment, weekday mornings
+    'atx-ausome': { days: ['mon','tue','wed','thu','fri'], loose: true, seasonal: true },  // Semester commitment, one weekday class a week
 
     // bos
     'bos-np': { days: ['wed'], at: '06:30', checked: '2026-12-19', source: 'https://november-project.com/boston/' },  // Wednesday mornings (check the site for this week's location)
@@ -135,7 +135,7 @@
     'den-audubon': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Weekend and weekday mornings
     'den-center': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Programs most days
     'den-ddfl': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts most days
-    'den-bovine': { days: ['sun','sat'], loose: true, seasonal: true },  // Shows most weekends; classes in terms
+    'den-rise': { days: ['thu'], at: '18:00', end: '19:30', loose: true, checked: '2026-12-19', source: 'https://risecomedy.com/comedy-classes/improv-comedy-classes' },  // Drop-in class Thursdays 6pm; Improv 101 in terms (loose: the page lists drop-ins from Jan 7 only)
     'den-swallowhill': null,  // Terms start several times a year
     'den-asld': null,  // Courses and workshops year-round
     'den-denverfilm': { days: ['sun','mon','tue','wed','thu','fri','sat'], seasonal: true },  // Screenings daily; festival is seasonal
@@ -184,7 +184,7 @@
     'msp-millcity': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Several evenings and weekend mornings
     'msp-parks': null,  // Drop-in weekly; classes seasonal
     'msp-fmr': { days: ['sun','sat'], part: 'morning', seasonal: true },  // Weekend mornings in season
-    'msp-audubon': { days: ['sun','sat'], part: 'morning', seasonal: true },  // Weekend mornings, best in spring and autumn migration
+    'msp-audubon': { days: ['sun','sat'], loose: true },  // Field trips most months, mostly weekends; register for each one
     'msp-outfront': null,  // Events and programmes through the month
     'msp-humane': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts most days
     'msp-macphail': null,  // Terms through the year
@@ -215,7 +215,7 @@
     'nyc-audubon': { days: ['sun','mon','tue','wed','thu','fri','sat'], seasonal: true },  // Weekend and weekday mornings, strongest in spring and fall migration
     'nyc-marshall': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true },  // Most evenings; see the calendar
     'nyc-betanyc': null,  // Regular evening sessions
-    'nyc-fixers': null,  // Check the site for the current session schedule
+    'nyc-repaircafe': { days: ['sun'], at: '10:00', end: '13:00', loose: true, checked: '2026-12-19', source: 'https://www.repaircafe.nyc/upcoming-events' },  // Most months on a Sunday, 10am–1pm — check the events page
     'nyc-recenters': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Open daily; class schedules posted per center
     'nyc-acc': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations run regularly; shifts daily
     'nyc-parkslopeparents': null,  // Groups form continuously
@@ -236,7 +236,7 @@
     'phl-bicyclecoalition': null,  // Events through the riding season
     'phl-williamway': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Programs most days
     'phl-paws': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts most days
-    'phl-phit': { days: ['sun','sat'], loose: true, seasonal: true },  // Shows most weekends; classes in terms
+    'phl-phit': { days: ['sun','tue'], loose: true, seasonal: true },  // Improv 101 terms start through the year; next in early January
     'phl-fairmount': { days: ['sun','sat'], part: 'morning', seasonal: true },  // Weekend mornings in season
     'phl-settlement': null,  // Terms start a few times a year
     'phl-filmsociety': null,  // Festival volunteering is seasonal; screenings year-round
@@ -244,7 +244,7 @@
     'phl-muralarts': null,  // Paint days and tours through the year
     'phl-backonmyfeet': null,  // Runs three mornings a week, very early
     'phl-meditation': { days: ['sun'], at: '19:00', checked: '2026-12-19', source: 'https://philadelphiameditation.org/' },  // Weekly sittings - check the schedule
-    'phl-swing': null,  // Weekly dance night - check the site
+    'phl-jazzattack': { days: ['thu'], at: '20:00', end: '23:00', checked: '2026-12-19', source: 'https://www.jazzattackswings.com/' },  // Every Thursday, lesson 8pm, dancing 9–11pm
     'phl-pada': null,  // Seasonal leagues; pickup year-round
     'phl-bartrams': { days: ['sun','mon','tue','wed','thu','fri','sat'], seasonal: true },  // Open daily; volunteer sessions and free boating in season
     'phl-fleisher': null,  // Terms through the year
@@ -280,18 +280,18 @@
     // sd
     'sd-foodbank': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'afternoon', loose: true },  // Morning and afternoon shifts most days
     'sd-library': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Daily
-    'sd-fablab': null,  // Open hours and workshops through the month
+    'sd-idealab': { days: ['mon','tue','wed','thu','fri','sat'], part: 'afternoon', checked: '2026-12-19', source: 'https://www.sandiego.gov/public-library/central-library/idea-lab' },  // Weekday afternoons and Saturday midday; walk-ins Friday and Saturday
     'sd-center': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Programs most days
     'sd-humane': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts most days
     'sd-improv': { days: ['sun','sat'], loose: true, seasonal: true },  // Shows most weekends; classes in terms
     'sd-cleansd': { days: ['sun','sat'], loose: true },  // Cleanups most weekends
-    'sd-audubon': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Weekend and weekday mornings
+    'sd-audubon': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Weekend and weekday mornings; sign-up opens about a month ahead
     'sd-bike': null,  // Rides and classes through the year
     'sd-dharmabums': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Sessions and classes through the week
     'sd-athenaeum': null,  // Concerts, lectures and classes through the year
     'sd-mediaarts': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true, seasonal: true },  // Screenings most nights; festival is seasonal
     'sd-canyonlands': { days: ['sun','sat'], part: 'morning' },  // Weekend mornings through the year
-    'sd-trackclub': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Weekday evenings and weekend mornings
+    'sd-trackclub': { days: ['tue','thu'], at: '18:00', checked: '2026-12-19', source: 'https://sandiegotrackclub.org/' },  // Tuesdays and Thursdays, 6pm
     'sd-parksrec': null,  // Drop-in sessions weekly; classes run seasonally
     'sd-bikesdelpueblo': null,  // Open shop hours - check the site
     'sd-myco': null,  // Forays after rain; meetings through the year
@@ -307,7 +307,7 @@
     'sea-frontrunners': { days: ['sat'], at: '09:15', checked: '2026-12-19', source: 'https://seattlefrontrunners.org/saturday-morning' },  // Weekly group runs; check the site for times
     'sea-cascade': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true, seasonal: true },  // Rides most days; more in summer
     'sea-earthcorps': { days: ['sun','sat'], part: 'morning' },  // Weekend mornings, year-round
-    'sea-openseattle': null,  // Regular evening sessions
+    'sea-scn': { days: ['fri'], every: 'month', nth: 3, at: '18:30', checked: '2026-12-19', source: 'https://www.meetup.com/seattle-community-network/' },  // Third Friday of the month, 6:30pm
     'sea-foodlifeline': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Day and evening shifts, most days
     'sea-birdsconnect': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Weekend and weekday mornings
     'sea-gaycity': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Open weekdays; events through the week
@@ -337,7 +337,7 @@
     'sf-ggba': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Weekend mornings and some weekdays
     'sf-zen': { days: ['sat'], part: 'morning', loose: true },  // Saturday mornings (check the calendar first)
     'sf-chess': { days: ['mon','tue','wed','thu','fri'], part: 'evening', loose: true },  // Weekday evenings; see the club calendar
-    'sf-cfsf': { days: ['wed'], at: '18:30', loose: true, checked: '2026-12-19', source: 'https://www.meetup.com/sfcivictech/' },  // Weekly evening session
+    'sf-cfsf': { days: ['wed'], at: '18:30', loose: true, checked: '2026-12-19', source: 'https://www.meetup.com/sfcivictech/' },  // Wednesdays 6:30pm, online
     'sf-lgbtcenter': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Programs most days
     'sf-bats': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Evenings and weekends
     'sf-cmc': null,  // Terms start a few times a year

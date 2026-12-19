@@ -81,10 +81,10 @@
       },
       {
         id: 'msp-audubon', name: 'Land of Lakes Bird Alliance', neighborhood: 'Parks across the city',
-        blurb: 'Free bird walks and monthly meetings. Slow, quiet, outdoors — and the Mississippi flyway runs straight through the city.',
+        blurb: 'Free guided bird walks and a monthly coffee meetup for birders of every level. Slow, quiet, outdoors — and the Mississippi flyway runs straight through the city.',
         interests: ['nature', 'outdoors', 'environment'], url: 'https://landoflakesbirdalliance.org/events-list',
-        firstStep: { kind: 'rsvp', label: 'Join a free bird walk', url: 'https://landoflakesbirdalliance.org/events-list', when: 'Weekend mornings, best in spring and autumn migration' },
-        expect: ['Walks are free and open to non-members', 'Mostly standing still rather than hiking', 'Loaner binoculars are often available if you ask'],
+        firstStep: { kind: 'rsvp', label: 'Register for a free field trip', url: 'https://landoflakesbirdalliance.org/events-list', when: 'Field trips most months, mostly weekends; register for each one' },
+        expect: ['Walks are free and open to everyone, but each one needs registering for in advance', 'Mostly standing still rather than hiking', 'Binoculars are available on many walks for anyone who needs them'],
         solo: 5, gentleness: 5, structure: 'register', commitment: 'one-off', cost: 0,
         when: ['weekend', 'weekday-day'], size: 'small', goals: ['friends', 'skill']
       },

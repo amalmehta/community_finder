@@ -32,7 +32,7 @@
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'small', goals: ['friends', 'skill', 'routine']
       },
       {
-        id: 'pdx-ctrlh', name: 'ctrl-H', neighborhood: 'North Portland',
+        id: 'pdx-ctrlh', name: 'ctrl-H (PDX Hackerspace)', neighborhood: 'North Portland',
         blurb: 'Portland\'s volunteer-run hackerspace — electronics, 3D printing, lasers, lockpicking — with open nights for anyone who wants to look.',
         interests: ['making', 'tech', 'art'], url: 'https://pdxhackerspace.org/',
         firstStep: { kind: 'visit', label: 'Come to an open night', url: 'https://pdxhackerspace.org/', when: 'Weekly open evening — check the site' },

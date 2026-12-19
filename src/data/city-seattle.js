@@ -119,25 +119,25 @@
         when: ['weekend'], size: 'medium', goals: ['impact', 'friends']
       },
       {
-        id: 'sea-openseattle',
-        name: 'Open Seattle',
-        neighborhood: 'Civic tech, in person + online',
-        blurb: 'Volunteer civic technologists who build things with and for local nonprofits and government. Open meetups with explicit newcomer time.',
+        id: 'sea-scn',
+        name: 'Seattle Community Network',
+        neighborhood: 'University District (/dev/hack)',
+        blurb: 'A volunteer-run community internet network bringing free Wi-Fi and LTE to underserved neighbourhoods. Monthly hack nights where newcomers pick up a small project alongside regulars.',
         interests: ['tech', 'civic', 'volunteering'],
-        url: 'https://openseattle.org/',
+        url: 'https://seattlecommunitynetwork.org/',
         firstStep: {
           kind: 'rsvp',
-          label: 'RSVP to the next open meetup',
-          url: 'https://openseattle.org/',
-          when: 'Regular evening sessions'
+          label: 'RSVP to a monthly hack night',
+          url: 'https://www.meetup.com/seattle-community-network/',
+          when: 'Third Friday of the month, 6:30pm'
         },
         expect: [
-          'Non-developers are genuinely useful here',
-          'Meetings open with introductions',
+          'Volunteers work on small network mini-projects; you can watch and help before you know the kit',
+          'A monthly community meeting (third Mondays, with a Zoom option) is a gentler first look',
           'Free'
         ],
-        solo: 5, gentleness: 5, structure: 'drop-in', commitment: 'weekly', cost: 0,
-        when: ['weekday-eve'], size: 'medium', goals: ['impact', 'skill', 'friends']
+        solo: 4, gentleness: 4, structure: 'drop-in', commitment: 'one-off', cost: 0,
+        when: ['weekday-eve'], size: 'small', goals: ['impact', 'skill', 'friends']
       },
       {
         id: 'sea-foodlifeline',

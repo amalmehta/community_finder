@@ -53,25 +53,26 @@
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'small', goals: ['friends', 'skill', 'routine']
       },
       {
-        id: 'sd-fablab',
-        name: 'Fab Lab San Diego',
-        neighborhood: 'Barrio Logan',
-        blurb: 'A community fabrication lab with laser cutters, 3D printers and electronics, running workshops and open hours for people who are not members.',
+        id: 'sd-idealab',
+        name: 'Central Library IDEA Lab',
+        neighborhood: 'East Village',
+        blurb: 'A free public makerspace on the fourth floor of the Central Library, with a laser cutter, 3D printers, a small CNC mill, vinyl cutters and sewing machines, and walk-in hours for anyone.',
         interests: ['making', 'tech', 'art', 'crafts'],
-        url: 'https://fablabsd.org/',
+        url: 'https://www.sandiego.gov/public-library/central-library/idea-lab',
         firstStep: {
           kind: 'visit',
-          label: 'Come to open hours or take a beginner workshop',
-          url: 'https://fablabsd.org/',
-          when: 'Open hours and workshops through the month'
+          label: 'Walk in during open hours, or book a makerspace appointment',
+          url: 'https://www.sandiego.gov/public-library/central-library/idea-lab',
+          when: 'Weekday afternoons and Saturday midday; walk-ins Friday and Saturday'
         },
         expect: [
-          'Open hours exist so non-members can come and look',
-          'Asking what someone is building is always welcome',
-          'Visiting is usually free; workshops and materials cost money'
+          'Free; 3D printing costs nothing, but you bring your own materials for everything else',
+          'Read the equipment guides on the page before your first visit',
+          'Staff run the room, so asking how a machine works is the normal way in',
+          'Appointments are one per person per day, Monday to Thursday'
         ],
-        solo: 4, gentleness: 4, structure: 'drop-in', commitment: 'one-off', cost: 1,
-        when: ['weekday-eve', 'weekend'], size: 'small', goals: ['skill', 'friends']
+        solo: 4, gentleness: 4, structure: 'drop-in', commitment: 'one-off', cost: 0,
+        when: ['weekday-day', 'weekend'], size: 'small', goals: ['skill', 'friends']
       },
       {
         id: 'sd-center',
@@ -161,21 +162,21 @@
       },
       {
         id: 'sd-audubon',
-        name: 'San Diego Audubon',
+        name: 'San Diego Bird Alliance',
         neighborhood: 'Reserves across the county',
-        blurb: 'Free guided bird walks in one of the richest birding regions in the country. Slow, quiet, outdoors, and full of people delighted to explain things.',
+        blurb: 'Guided bird walks in one of the richest birding regions in the country. Slow, quiet, outdoors, and full of people delighted to explain things.',
         interests: ['nature', 'outdoors', 'environment'],
-        url: 'https://www.sandiegoaudubon.org/',
+        url: 'https://www.sandiegobirdalliance.org/',
         firstStep: {
           kind: 'rsvp',
-          label: 'Join a beginner bird walk',
-          url: 'https://www.sandiegoaudubon.org/',
-          when: 'Weekend and weekday mornings'
+          label: 'Register for a local birding outing',
+          url: 'https://www.sandiegobirdalliance.org/birding/local-birding-outings.html',
+          when: 'Weekend and weekday mornings; sign-up opens about a month ahead'
         },
         expect: [
-          'Loaner binoculars are often available if you ask when booking',
+          'Bring binoculars if you have them; ask the leader if you don\'t',
           'Mostly standing still rather than hiking',
-          'Most walks are free and open to non-members'
+          'Everyone is welcome; register online first'
         ],
         solo: 5, gentleness: 5, structure: 'register', commitment: 'one-off', cost: 0,
         when: ['weekend', 'weekday-day'], size: 'small', goals: ['friends', 'skill']
@@ -291,23 +292,23 @@
       {
         id: 'sd-trackclub',
         name: 'San Diego Track Club',
-        neighborhood: 'Group runs across the county',
-        blurb: 'A long-running club with free weekly group runs at a range of paces and beginner training programmes. Turning up alone is the standard way people join.',
+        neighborhood: 'Mira Mesa, San Marcos and Mission Bay',
+        blurb: 'A long-running club with weekly track and tempo workouts that guests are welcome to join. Turning up alone is the standard way people join.',
         interests: ['running', 'fitness', 'outdoors', 'social'],
-        url: 'https://sdtc.com/',
+        url: 'https://sandiegotrackclub.org/',
         firstStep: {
           kind: 'dropin',
-          label: 'Turn up to a weekly group run',
-          url: 'https://sdtc.com/',
-          when: 'Weekday evenings and weekend mornings'
+          label: 'Turn up to a Tuesday track or Thursday tempo workout',
+          url: 'https://sandiegotrackclub.org/',
+          when: 'Tuesdays and Thursdays, 6pm'
         },
         expect: [
-          'Pace groups mean there is always someone your speed',
-          'Weekly runs are usually free and open to non-members',
-          'Training programmes run in multi-week blocks with the same people'
+          'Guests welcome; regulars are asked to join the club',
+          'Track on Tuesdays, a tempo run on Thursdays',
+          'Tuesday track sessions move to trails in summer'
         ],
         solo: 4, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 0,
-        when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['routine', 'friends']
+        when: ['weekday-eve'], size: 'medium', goals: ['routine', 'friends']
       },
       {
         id: 'sd-parksrec',

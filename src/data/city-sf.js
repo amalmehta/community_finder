@@ -201,16 +201,16 @@
       },
       {
         id: 'sf-cfsf',
-        name: 'Code for San Francisco',
-        neighborhood: 'Civic tech, meets online & in person',
-        blurb: 'A weekly volunteer hack night where designers, coders and non-coders work on projects for local nonprofits and the city. Explicitly built for drop-ins.',
+        name: 'SF Civic Tech',
+        neighborhood: 'Civic tech, online (Zoom)',
+        blurb: 'Formerly Code for San Francisco: a weekly online volunteer hack night where designers, coders and non-coders work on projects for local nonprofits and the city. Explicitly built for drop-ins.',
         interests: ['tech', 'civic', 'volunteering'],
-        url: 'https://www.codeforsanfrancisco.org/',
+        url: 'https://www.sfcivictech.org/',
         firstStep: {
           kind: 'rsvp',
           label: 'RSVP to a weekly hack night',
-          url: 'https://www.codeforsanfrancisco.org/',
-          when: 'Weekly evening session'
+          url: 'https://www.meetup.com/sfcivictech/',
+          when: 'Wednesdays 6:30pm, online'
         },
         expect: [
           'The night starts with newcomer introductions and a tour of the projects',

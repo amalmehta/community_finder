@@ -110,12 +110,12 @@
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'large', goals: ['impact', 'routine', 'friends']
       },
       {
-        id: 'den-bovine', name: 'Bovine Metropolis Theater', neighborhood: 'Downtown',
-        blurb: 'Denver\'s improv theatre and school, with a level-one class made up entirely of people who have never done it and cheap shows most weekends.',
-        interests: ['theater', 'social'], url: 'https://bovinemetropolis.com/',
-        firstStep: { kind: 'register', label: 'See a cheap show, then book Level 1', url: 'https://bovinemetropolis.com/', when: 'Shows most weekends; classes in terms' },
-        expect: ['Level 1 assumes nothing and has no public performance early on', 'You will learn a dozen names in one evening', 'Classes cost money; a show is cheap reconnaissance'],
-        solo: 5, gentleness: 3, structure: 'course', commitment: 'seasonal', cost: 2,
+        id: 'den-rise', name: 'RISE Comedy', neighborhood: 'Five Points',
+        blurb: 'Denver\'s improv theatre and school, with an $11 drop-in intro class every Thursday and a six-week Improv 101 made up of people who have never done it.',
+        interests: ['theater', 'social'], url: 'https://risecomedy.com/',
+        firstStep: { kind: 'dropin', label: 'Try the Thursday drop-in intro class, then book Improv 101', url: 'https://risecomedy.com/comedy-classes/improv-comedy-classes', when: 'Drop-in class Thursdays 6pm; Improv 101 in terms' },
+        expect: ['The drop-in is for all levels and assumes nothing', 'You will learn a dozen names in one evening', 'Classes are for adults, 18+', 'The drop-in is cheap; Improv 101 is a paid six-week course'],
+        solo: 5, gentleness: 3, structure: 'drop-in', commitment: 'one-off', cost: 1,
         when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'skill']
       },
       {
