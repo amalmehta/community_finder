@@ -430,3 +430,21 @@ before it loads OpenStreetMap's tiles, with a pin for each listing that has
 one place, its address from the organisation's own page. The address check
 also found listings that closed, moved or whose domains now go elsewhere.
 
+---
+## 2026-12-19 — do it all
+
+> do it all
+
+Asked what "all" meant; all four were chosen: settle the listings left open,
+pin more of the map, make the tile source switchable for launch, and merge
+both PRs.
+
+Led to: five closed listings replaced from each organisation's own site
+(Jazz Attack, the Central Library IDEA Lab, RISE Comedy, Brooklyn Repair
+Cafe, AuSOME, Seattle Community Network) and six corrected (PHIT, both bird
+alliances, SF Civic Tech, the San Diego Track Club, ctrl-H); 198 of 309 listings on the map, up from 162, with
+library systems pinned at their central branch and saying any branch works;
+`src/data/tiles.js`, the one place the tile source is named, which the map,
+both content policies and the production preflight read, and a "Map tiles"
+runbook in DEPLOY.md. A provider account and key stay with you.
+

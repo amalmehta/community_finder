@@ -718,11 +718,12 @@ the tiles are dimmed, not inverted.
 **Where places are.** `src/data/places.js`, generated: for each listing with
 one place or one clear area, the address or area from the organisation's
 own page (that page is kept as `source`), geocoded with Nominatim, or the US
-Census geocoder where Nominatim matched only the street. 162 of 309 listings
+Census geocoder where Nominatim matched only the street. 198 of 309 listings
 have one; the rest happen across a city, move, or are online, and the map
 says so. A test keeps every point within 60 km of its city and every entry
-tied to a real listing with a source. Denver is thin here as in everything:
-11 of its 25.
+tied to a real listing with a source. A library system is pinned at its
+central library, and its card says any branch works. A match on the street
+rather than the building is dropped, not guessed at.
 
 Finding the addresses meant reading every listing's own site again, which
 turned up what a link check cannot:
@@ -742,14 +743,39 @@ turned up what a link check cannot:
   (was the Dumb Friends League), and about twenty new neighbourhoods,
   among them Digital Gym, Curious Comedy, SCRAP, Literary Arts, Nova Labs
   (Fairfax, not Reston) and the Philadelphia meditation centre (Havertown).
-- **Not settled:** Philly Swing's domain now shows a Delaware festival, the
-  San Diego fab lab and Denver's Bovine club could not be confirmed, NYC
-  Fixers' site has not changed since 2014, PHIT has no venue of its own,
-  and the bird alliance does not say its walks are free.
+- **Settled on a second pass**, each from the organisation's own site:
+  - Closed, and replaced with the nearest equivalent so no city loses an
+    interest:
+    - Philly Swing (its domain shows a Delaware festival) → Jazz Attack's
+      Thursday Lindy night.
+    - Fab Lab San Diego ("Operated 2007–2018") → the Central Library's
+      free IDEA Lab.
+    - Bovine Metropolis (a "Launching Soon" page) → RISE Comedy's Thursday
+      drop-in.
+    - NYC Fixers Collective (nothing since 2014) → Brooklyn Repair Cafe.
+    - Austin Partners in Education (its programmes moved to the district;
+      its homepage now carries injected spam links) → AuSOME, the maths
+      classroom volunteers it points to.
+    - Open Seattle (its domain carries casino spam; the Meetup group is
+      gone) → Seattle Community Network's monthly hack night.
+  - Renamed, with new domains: San Diego Bird Alliance (was San Diego
+    Audubon), SF Civic Tech (was Code for San Francisco, now online only),
+    the San Diego Track Club (sdtc.com is for sale), and ctrl-H, now PDX
+    Hackerspace. Claims their own sites no longer support were dropped:
+    loaner binoculars, pace groups, weekend runs.
+  - PHIT is at phillyimprovtheater.com now; phit.org is parked. Classes
+    are in Old City, and the first step is the intro workshop.
+  - The bird alliance's walks are free and open to all, but each needs
+    registering for, and they are not reliably weekend mornings.
 
-OpenStreetMap's tile servers are for light use; a public launch with real
-traffic should move to a tile provider (or self-hosted tiles), which is one
-URL in `src/map.js` and one host in each policy.
+**Where tiles come from.** `src/data/tiles.js` names the source once: the
+URL template, its name, attribution and privacy page. The map draws from
+it, the question before the map names it, the server builds its policy's
+`img-src` from it, and `npm run stamp` writes the same host into
+`index.html`'s policy; the tests fail if any of them disagree.
+OpenStreetMap's own servers are for light use, so the production preflight
+warns while they are the source. Moving to a provider is DEPLOY.md's "Map
+tiles": an account and a domain-restricted key, one file, `npm run stamp`.
 
 ## Scale
 
