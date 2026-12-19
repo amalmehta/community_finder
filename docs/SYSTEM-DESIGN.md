@@ -30,7 +30,7 @@ flowchart TB
         direction TB
         intake["intake.js<br/><i>20 adaptive questions</i>"]
         match["match.js<br/><i>six weighted dimensions</i>"]
-        data["data/core.js + 13 city files<br/>+ universal.js<br/><i>305 listings, 32 interests</i>"]
+        data["data/core.js + 13 city files<br/>+ universal.js<br/><i>310 listings, 32 interests</i>"]
         prefs["preferences.js<br/><i>what you actually click</i>"]
         app["app.js<br/><i>results, saved list, tabs</i>"]
         art["art.js · dom.js<br/><i>drawings, shared helpers</i>"]
@@ -82,7 +82,7 @@ them existing.
 | File | Its job |
 |---|---|
 | `src/data/core.js` | The interest taxonomy — 32 interests in 6 groups — the city registry, and the location matcher. Everything else reads from here. |
-| `src/data/city-*.js` | Thirteen hand-curated metros, 305 organisations. Each registers itself with `FYC.addCity`, so adding a city means adding a file (and a line in `index.html` and `sw.js`). |
+| `src/data/city-*.js` | Thirteen hand-curated metros, 310 organisations. Each registers itself with `FYC.addCity`, so adding a city means adding a file (and a line in `index.html` and `sw.js`). |
 | `src/data/universal.js` | 27 recipes that build real, working deep links into national directories for any city nobody has curated. They produce the same shape a curated listing has, so everything downstream treats them identically. |
 | `src/intake.js` | The adaptive form. Pure functions: a state object in, the next question out. No DOM, so it is tested in Node. |
 | `src/match.js` | The scoring engine. A profile in, ranked and explained results out. Also pure. |
@@ -221,7 +221,7 @@ is auditable in an afternoon, and there is no supply chain. For something
 people are asked to trust with "I don't know anyone here", that trade is worth
 making.
 
-**Curated data, not an API.** 305 listings written by hand, each with a first
+**Curated data, not an API.** 310 listings written by hand, each with a first
 step, a cost, a commitment and what actually happens when you turn up. No API
 gives you that, which is the entire product. The cost is decay, which is why
 `tools/check-links.js` runs weekly in CI and opens an issue.
@@ -522,6 +522,92 @@ stopping).
 - [ ] As the welcomer: the ask card, then yes; the newcomer's card names
       them only after it. *Stop offering* and offering again on You.
 
+## Real dates, the build, and a welcomer's terms (2026-12-19)
+
+From a list of five additions and three improvements, four were picked: a3
+(real dates instead of "Wednesday mornings"), i1 (show which build the Mac app
+is), i2 (welcomers say what they are up for) and i3 (fill Denver's thinnest
+interests).
+
+### When a place next runs
+
+Every listing said when it runs in words, and a buddy pact asks for a day, so
+the day people agreed on had nothing to do with the day the place is on.
+`src/data/schedules.js` now says the same thing as data, one line per listing,
+and `src/schedule.js` turns it into dates in the city's own time zone (a
+Saturday in Chicago is the Chicago Saturday, wherever the phone is).
+
+The rule is that a wrong date is worse than none, so how sure a schedule is
+decides how much it says:
+
+| Precision | When | Shown |
+|---|---|---|
+| time | days and a start time from the organisation's page | "Tue 22 Dec, 7pm · in 3 days" on Up next and the listing; a timed calendar event |
+| day | the days it runs, every week, nothing loose | "Sat 19 Dec, morning · today"; an all-day event that says to check the time |
+| loose | "most weekends", "in season", every day, or a page that hedges | the words only; the days are still offered when picking one for a buddy, unless that would be every day |
+| none | the words name no day | the words only |
+
+How the data was made: a classifier read each listing's words into days and a
+part of the day, the results were checked by hand with ten corrections, and
+then a researcher read the organisation's own page for the 45 listings whose
+words named a weekly session. 24 had a day and time stated there; each carries
+its `source` and `checked` date, and the weekly link check now visits those
+pages too. Five of them hedge (a dance "nearly every Friday", a shop open only
+on listed Saturdays in winter, tutoring by application, a group now online
+only, a schedule that changes by season) and stay `loose`. Four listings look
+like they have stopped (a parkrun the site says no longer runs, a club site
+unmaintained since 2018, a hackerspace whose Meetup group is gone, a domain
+taken over by something else): they get no date, and are left for whoever
+next reviews the data. Bikes Not Bombs had moved its volunteering to
+Saturday afternoons in season (twice a month in winter, on Saturdays the
+page does not name), and its listing was corrected; it stays `loose`. Four more
+have moved and still redirect, so their links work for now: Lindy Groove
+(lindygroove.la), Code for San Francisco (now SF Civic Tech), CRASH Space
+(its blog) and Friends of Trees' volunteer page.
+
+The calendar file is made on the device, an .ics with the start and end
+written in UTC (worked out from the city's zone, so no calendar has to know
+that zone's rules); the
+Mac app, which has no browser to hand it to, saves it to Downloads and opens
+it, so Calendar offers to add it. A calendar add counts as much as a save in
+the preference tracker.
+
+Limits: holidays are not known, so a date the week of Christmas may be a day
+the place is shut; "time" means the page stated it on the checked date, not
+that it still does.
+
+### Which build this is
+
+`mac/build.sh` writes `build.json` (commit, branch, day, uncommitted changes)
+into the bundle and the commit into About; the window's subtitle in offline
+mode reads "offline copy · c230df7, 19 Dec". The server answers `/build.json`
+from its own checkout, or from `BUILD_COMMIT`, which `deploy/up.sh` passes to
+the image; under `SECURE=1` it says the commit and its day only, not the
+branch or whether the code has uncommitted changes. You shows the line under Privacy and Terms. A warning on a
+mismatch between app and server was proposed and dropped: with a server, the
+Mac app loads the server's own pages, so the two cannot differ; without one
+there is nothing to compare against. Showing the build and its age is what
+would have caught the Nov 19 copy.
+
+### What a welcomer is up for
+
+Five choices on the welcomer card (a coffee, a walk, going along to their
+place, weekday evenings, weekends), saved as they are tapped, none meaning
+anything. The list is in `core.js` so the server stores only those. The
+newcomer sees them with the welcomer's name, once they have said yes, and not
+before: the server picks the welcomer, so there is no earlier moment at which
+a newcomer is choosing between them. It is in the account export and the
+privacy page.
+
+### Denver
+
+Five interests that had one Denver listing each got a second, chosen for what
+a newcomer's first weeks lean on, since there is no usage data to say which
+are picked most: Spanish conversation, a running club, a board game group,
+bookstore book clubs, and a social league that places people who sign up
+alone. Each was checked on its own page; two rely on Meetup pages, which the
+listings say. Eleven Denver interests still have one listing.
+
 ## Security and privacy
 
 ### The threat model
@@ -588,7 +674,7 @@ Sized for what this is: a few hundred to a few thousand people on one box.
 | One SQLite file, WAL | Reads are concurrent, writes are a trickle, and a backup is one `VACUUM INTO` | Sustained write concurrency. Postgres is the move, and `db.js` is the only file that changes. |
 | One process, no cluster | The whole working set fits in memory and scrypt now runs off-thread | More CPU than one core can serve. `db.js` behind a pool first. |
 | Polling, 5s open / 30s counts | Fewer moving parts than websockets; it pauses while the tab is hidden | A few thousand concurrent open conversations. Server-sent events next, not websockets. |
-| 305 listings as `<script>` tags | ~400KB, cached by the worker, no fetch, works from `file://` | Past a few thousand listings. Split per city and load on demand. |
+| 310 listings as `<script>` tags | ~400KB, cached by the worker, no fetch, works from `file://` | Past a few thousand listings. Split per city and load on demand. |
 | Rate limits as database rows | Survives a restart; gives moderators an audit trail | `actions` becoming the hot table. It is pruned weekly and indexed on `(who, kind, at)`. |
 
 ## The interface
@@ -1052,8 +1138,10 @@ world moves on.
 
 - **Thirteen cities are curated; everywhere else gets national directories.**
   Honest, and said on screen, but a directory is not a hand-checked listing.
-- **Denver is the thinnest city.** Seventeen of its thirty-two interests have
-  exactly one listing, so picking one of those shows you a single group. The
+- **Denver is the thinnest city.** Eleven of its thirty-two interests have
+  exactly one listing, so picking one of those shows you a single group.
+  Five more were given a second on 2026-12-19 (languages, running, board
+  games, books, team sports), and LGBTQ+ one along the way. The
   suite now reports per-city depth so this is visible at review time.
 - **The solo and gentleness ratings are judgement, not measurement.** They
   drive the comfort matching and nobody has checked them against what people

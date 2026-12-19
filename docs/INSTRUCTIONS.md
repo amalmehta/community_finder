@@ -22,7 +22,7 @@ tests — the finder itself needs nothing at all.
 open index.html
 ```
 
-That is genuinely it. No install, no build, no server. The 305 listings are
+That is genuinely it. No install, no build, no server. The 310 listings are
 plain `<script>` tags rather than fetched JSON, so the page works straight off
 the disk.
 
@@ -94,7 +94,7 @@ open "mac/dist/community_finder.app"
 ```
 
 It needs only the Xcode command line tools (`swiftc`, `iconutil`) — no npm, no
-Electron. The result is about 1.9 MB, most of which is the icon and the 305
+Electron. The result is about 1.9 MB, most of which is the icon and the 310
 listings.
 
 On launch it probes `http://127.0.0.1:4000/api/me` for two seconds. If a server
