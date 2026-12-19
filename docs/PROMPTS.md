@@ -410,3 +410,23 @@ server; five things a welcomer can say they are up for, shown to the newcomer
 with their name; five Denver listings. The research also found four listings
 that look closed and four that moved, listed in the design doc. Suites green
 at 11,456 and 813.
+
+---
+## 2026-12-19 — more dynamic and interactive
+
+> i want it to feel way more dynamic / interactive
+
+Asked which kinds; all four were chosen (live results, hands-on controls, a
+city map, motion), and a real map loaded online over a drawn one.
+
+Led to: `src/live.js`, the list so far beside the four questions, re-ranked
+on every tap and every letter of the city; knobs on Explore (interests on and
+off, a walking-in-alone slider, free-on days, cost) that re-rank in place and
+say what moved; saved places reordered by drag or arrow keys, which sets what
+Up next offers; view transitions between tabs and into a listing, rows that
+slide, a count that ticks, dates redrawn at midnight, all off under Reduce
+Motion; `src/map.js` and `src/data/places.js`, a map on Explore that asks
+before it loads OpenStreetMap's tiles, with a pin for each listing that has
+one place, its address from the organisation's own page. The address check
+also found listings that closed, moved or whose domains now go elsewhere.
+
