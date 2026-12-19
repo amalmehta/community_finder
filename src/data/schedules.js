@@ -47,7 +47,6 @@
     'atx-yellowbike': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true },  // Open shop several evenings a week
     'atx-myco': null,  // Forays after rain; workshops through the year
     'atx-moha': null,  // Events through the month
-    'atx-recycledreads': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Open several days a week
     'atx-batrefuge': null,  // Varies - ask what they need
     'atx-emeraldtavern': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Open play daily; game nights through the week
     'atx-partners': { days: ['mon','tue','wed','thu','fri'], part: 'morning', seasonal: true },  // School-year commitment, weekday mornings
@@ -152,6 +151,7 @@
     'den-volo': null,  // Seasonal leagues; new winter leagues start in January
 
     // la
+    'la-fridaygaming': { days: ['fri'], part: 'afternoon' },  // Every Friday, 2pm to 10pm
     'la-laworks': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Projects most days, including weekends
     'la-foodbank': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'afternoon', loose: true },  // Morning and afternoon shifts most days
     'la-lapl': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Daily
@@ -174,9 +174,9 @@
     'la-velaslavasay': { days: ['sun','sat'] },  // Weekend open hours plus events
     'la-clockshop': { days: ['sun','sat'], loose: true },  // Events through the year, mostly weekends
     'la-gardencouncil': null,  // Workdays vary by garden
-    'la-gamehaus': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Open daily, afternoons and evenings
 
     // msp
+    'msp-titr': { days: ['fri','sat','sun'], loose: true },  // Train once, then usher Friday or Saturday evenings or Sunday afternoons
     'msp-2harvest': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Day, evening and weekend shifts
     'msp-library': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Daily
     'msp-tcmaker': null,  // Regular open nights - check the calendar
@@ -187,7 +187,6 @@
     'msp-audubon': { days: ['sun','sat'], part: 'morning', seasonal: true },  // Weekend mornings, best in spring and autumn migration
     'msp-outfront': null,  // Events and programmes through the month
     'msp-humane': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts most days
-    'msp-huge': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true, seasonal: true },  // Shows most nights; classes in terms
     'msp-macphail': null,  // Terms through the year
     'msp-clay': null,  // Classes in terms; one-off workshops too
     'msp-trylon': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true },  // Screenings most nights

@@ -555,8 +555,8 @@
       {
         id: 'nyc-bigreuse',
         name: 'Big Reuse',
-        neighborhood: 'Gowanus & Astoria',
-        blurb: 'A reuse warehouse selling salvaged building materials, plus one of the city\'s largest community compost sites under the Queensboro Bridge.',
+        neighborhood: 'Gowanus & Bushwick',
+        blurb: 'A reuse warehouse selling salvaged building materials, plus community compost sites with volunteer sessions.',
         interests: ['environment', 'gardening', 'volunteering', 'making', 'outdoors'],
         url: 'https://www.bigreuse.org/',
         firstStep: {

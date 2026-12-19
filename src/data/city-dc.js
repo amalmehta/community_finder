@@ -58,7 +58,7 @@
       {
         id: 'dc-novalabs',
         name: 'Nova Labs',
-        neighborhood: 'Reston, VA',
+        neighborhood: 'Fairfax, VA',
         blurb: 'A large volunteer-run makerspace serving the DC area — woodworking, metal, electronics, lasers — with public open houses and classes for non-members.',
         interests: ['making', 'tech', 'art', 'crafts'],
         url: 'https://www.nova-labs.org/',
@@ -356,13 +356,13 @@
       {
         id: 'dc-bikehouse',
         name: 'The Bike House',
-        neighborhood: 'Petworth & around',
-        blurb: 'A free, volunteer-run bike repair collective that sets up in public parks \u2014 you bring a broken bike, and someone teaches you to fix it rather than fixing it for you.',
+        neighborhood: 'Petworth + Brookland',
+        blurb: 'A free, volunteer-run bike repair collective that runs weekend clinics at neighbourhood hardware stores \u2014 you bring a broken bike, and someone teaches you to fix it rather than fixing it for you.',
         interests: ['making', 'cycling', 'volunteering', 'social'],
         url: 'https://thebikehouse.org/',
         firstStep: {
           kind: 'dropin',
-          label: 'Bring a bike to a free clinic in the park',
+          label: 'Bring a bike to a free weekend clinic',
           url: 'https://thebikehouse.org/',
           when: 'Weekend clinics \u2014 check the site for locations'
         },
@@ -442,11 +442,11 @@
         neighborhood: 'Capitol Hill',
         blurb: 'An independent game shop running open play nights, learn-to-play sessions and tournaments \u2014 a neighbourhood institution rather than a chain.',
         interests: ['games', 'social'],
-        url: 'https://labyrinthgameshop.com/',
+        url: 'https://www.labyrinthdc.com/',
         firstStep: {
           kind: 'visit',
           label: 'Come to an open play or learn-to-play night',
-          url: 'https://labyrinthgameshop.com/',
+          url: 'https://www.labyrinthdc.com/',
           when: 'Game nights through the week'
         },
         expect: [

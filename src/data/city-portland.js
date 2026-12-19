@@ -32,10 +32,10 @@
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'small', goals: ['friends', 'skill', 'routine']
       },
       {
-        id: 'pdx-ctrlh', name: 'ctrl-H', neighborhood: 'Southeast Portland',
+        id: 'pdx-ctrlh', name: 'ctrl-H', neighborhood: 'North Portland',
         blurb: 'Portland\'s volunteer-run hackerspace — electronics, 3D printing, lasers, lockpicking — with open nights for anyone who wants to look.',
-        interests: ['making', 'tech', 'art'], url: 'https://ctrl-h.org/',
-        firstStep: { kind: 'visit', label: 'Come to an open night', url: 'https://ctrl-h.org/', when: 'Weekly open evening — check the site' },
+        interests: ['making', 'tech', 'art'], url: 'https://pdxhackerspace.org/',
+        firstStep: { kind: 'visit', label: 'Come to an open night', url: 'https://pdxhackerspace.org/', when: 'Weekly open evening — check the site' },
         expect: ['Open nights exist so strangers can wander in', 'Visiting is free; membership costs money', 'Nobody expects you to know how anything works'],
         solo: 4, gentleness: 3, structure: 'drop-in', commitment: 'one-off', cost: 0,
         when: ['weekday-eve'], size: 'small', goals: ['skill', 'friends']
@@ -104,10 +104,10 @@
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'large', goals: ['impact', 'routine', 'friends']
       },
       {
-        id: 'pdx-curious', name: 'Curious Comedy Theater', neighborhood: 'NE Alberta',
+        id: 'pdx-curious', name: 'Curious Comedy Theater', neighborhood: 'NE MLK',
         blurb: 'A non-profit improv theatre with beginner classes and cheap shows, where the level-one room is entirely people who have never done it.',
-        interests: ['theater', 'social'], url: 'https://curiouscomedy.org/',
-        firstStep: { kind: 'register', label: 'See a cheap show, then book a beginner class', url: 'https://curiouscomedy.org/', when: 'Shows most weekends; classes in terms' },
+        interests: ['theater', 'social'], url: 'https://www.curiouscomedy.org/',
+        firstStep: { kind: 'register', label: 'See a cheap show, then book a beginner class', url: 'https://www.curiouscomedy.org/', when: 'Shows most weekends; classes in terms' },
         expect: ['Beginner classes assume nothing', 'You will know a dozen names after one evening', 'Classes cost money; a show is cheap reconnaissance'],
         solo: 5, gentleness: 3, structure: 'course', commitment: 'seasonal', cost: 2,
         when: ['weekday-eve', 'weekend'], size: 'small', goals: ['friends', 'skill']
@@ -194,16 +194,16 @@
         when: ['weekend'], size: 'small', goals: ['impact', 'friends', 'skill']
       },
       {
-        id: 'pdx-scrap', name: 'SCRAP Creative Reuse', neighborhood: 'North Portland',
+        id: 'pdx-scrap', name: 'SCRAP Creative Reuse', neighborhood: 'Central Eastside',
         blurb: 'A shop selling donated craft and art materials by the bagful, with volunteer sorting shifts and cheap workshops.',
-        interests: ['crafts', 'art', 'environment', 'volunteering', 'making'], url: 'https://www.scrappdx.org/',
-        firstStep: { kind: 'visit', label: 'Visit the shop, or sign up for a volunteer sorting shift', url: 'https://www.scrappdx.org/', when: 'Shop open most days; workshops monthly' },
+        interests: ['crafts', 'art', 'environment', 'volunteering', 'making'], url: 'https://portland.scrapcreativereuse.org/',
+        firstStep: { kind: 'visit', label: 'Visit the shop, or sign up for a volunteer sorting shift', url: 'https://portland.scrapcreativereuse.org/', when: 'Shop open most days; workshops monthly' },
         expect: ['Sorting donated materials needs no skills at all', 'Free to volunteer; materials are cheap', 'Workshops send you home with a finished thing'],
         solo: 5, gentleness: 5, structure: 'shift', commitment: 'one-off', cost: 0,
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'small', goals: ['impact', 'friends', 'skill']
       },
       {
-        id: 'pdx-literaryarts', name: 'Literary Arts', neighborhood: 'Downtown',
+        id: 'pdx-literaryarts', name: 'Literary Arts', neighborhood: 'Central Eastside',
         blurb: 'Runs Portland Book Festival, Portland Arts & Lectures and a programme of adult writing classes, plus volunteer roles at every event.',
         interests: ['writing', 'books', 'social', 'volunteering'], url: 'https://literary-arts.org/',
         firstStep: { kind: 'register', label: 'Take one short writing class, or volunteer at an event', url: 'https://literary-arts.org/', when: 'Classes in terms; events year-round' },

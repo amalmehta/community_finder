@@ -142,7 +142,7 @@
       {
         id: 'sea-foodlifeline',
         name: 'Food Lifeline',
-        neighborhood: 'SODO / Hunger Solution Center',
+        neighborhood: 'South Seattle / Hunger Solution Center',
         blurb: 'Warehouse shifts sorting donated food for the region. Music on, simple task, a room full of people doing it beside you.',
         interests: ['volunteering', 'food'],
         url: 'https://foodlifeline.org/',
@@ -336,7 +336,7 @@
       {
         id: 'sea-insight',
         name: 'Seattle Insight Meditation Society',
-        neighborhood: 'Central Seattle + online',
+        neighborhood: 'University District + online',
         blurb: 'Large secular-leaning meditation community with free weekly sittings and talks, and introductory courses for people who have never sat still on purpose.',
         interests: ['stillness', 'faith', 'support'],
         url: 'https://seattleinsight.org/',

@@ -294,7 +294,7 @@
       {
         id: 'phl-meditation',
         name: 'Philadelphia Meditation Center',
-        neighborhood: 'Center City',
+        neighborhood: 'Havertown + online',
         blurb: 'A small, non-sectarian meditation centre with free weekly sittings and introductions aimed squarely at people who have never done it.',
         interests: ['stillness', 'faith', 'support'],
         url: 'https://philadelphiameditation.org/',
@@ -470,11 +470,11 @@
         neighborhood: 'South Street',
         blurb: 'A board game cafe with hundreds of games, a game guide who recommends and teaches them, and open tables where strangers end up playing together.',
         interests: ['games', 'social'],
-        url: 'https://queenandrook.com/',
+        url: 'https://queenandrookcafe.com/',
         firstStep: {
           kind: 'visit',
           label: 'Come in and ask the game guide to teach you something',
-          url: 'https://queenandrook.com/',
+          url: 'https://queenandrookcafe.com/',
           when: 'Open most days and evenings'
         },
         expect: [

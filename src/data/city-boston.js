@@ -393,14 +393,14 @@
       {
         id: 'bos-recordco',
         name: 'The Record Co.',
-        neighborhood: 'Roxbury',
+        neighborhood: 'Mass Ave + Dorchester',
         blurb: 'A nonprofit offering absurdly cheap rehearsal and recording rooms, plus community events \u2014 built so that being in a band does not require money.',
         interests: ['music', 'making', 'social'],
-        url: 'https://therecord.co/',
+        url: 'https://therecordco.org/',
         firstStep: {
           kind: 'visit',
           label: 'Book a cheap rehearsal hour, or come to a community event',
-          url: 'https://therecord.co/',
+          url: 'https://therecordco.org/',
           when: 'Rooms bookable daily; events through the month'
         },
         expect: [
@@ -457,7 +457,7 @@
       {
         id: 'bos-boylston',
         name: 'Boylston Chess Club',
-        neighborhood: 'Somerville',
+        neighborhood: 'Downtown',
         blurb: 'One of the oldest chess clubs in the country, running casual play alongside tournaments in its own dedicated space.',
         interests: ['games', 'social'],
         url: 'https://boylstonchess.org/',

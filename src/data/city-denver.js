@@ -38,7 +38,7 @@
         when: ['weekday-day', 'weekend'], size: 'small', goals: ['impact', 'skill', 'friends']
       },
       {
-        id: 'den-denhac', name: 'denhac', neighborhood: 'Northeast Denver',
+        id: 'den-denhac', name: 'denhac', neighborhood: 'Lincoln Park, Kalamath St',
         blurb: 'Denver\'s hackerspace: laser cutters, electronics, woodworking and 3D printing, run by members, with open nights for anyone curious.',
         interests: ['making', 'tech', 'art', 'crafts'], url: 'https://www.denhac.org/',
         firstStep: { kind: 'visit', label: 'Come to an open night', url: 'https://www.denhac.org/', when: 'Weekly open evening — check the site' },
@@ -101,10 +101,10 @@
         when: ['weekday-eve', 'weekend'], size: 'large', goals: ['friends', 'routine']
       },
       {
-        id: 'den-ddfl', name: 'Denver Dumb Friends League', neighborhood: 'Quebec Street + Buddy Center',
+        id: 'den-ddfl', name: 'Humane Colorado', neighborhood: 'Quebec Street + Buddy Center',
         blurb: 'One of the oldest and largest shelters in the country, with a big volunteer programme — dog walking, cat care, adoption support.',
-        interests: ['animals', 'volunteering'], url: 'https://www.ddfl.org/',
-        firstStep: { kind: 'signup', label: 'Apply and attend a volunteer orientation', url: 'https://www.ddfl.org/', when: 'Orientations regularly; shifts most days' },
+        interests: ['animals', 'volunteering'], url: 'https://humanecolorado.org/',
+        firstStep: { kind: 'signup', label: 'Apply and attend a volunteer orientation', url: 'https://humanecolorado.org/', when: 'Orientations regularly; shifts most days' },
         expect: ['Application and orientation come before your first shift', 'Recurring shifts mean the same volunteers each week', 'Free, with a minimum commitment once trained'],
         solo: 5, gentleness: 5, structure: 'register', commitment: 'weekly', cost: 0,
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'large', goals: ['impact', 'routine', 'friends']
@@ -157,8 +157,8 @@
       {
         id: 'den-turnverein', name: 'Denver Turnverein', neighborhood: 'Capitol Hill',
         blurb: 'A German-American social club founded in 1865 that now runs swing, salsa and ballroom dances with a beginner lesson before each one.',
-        interests: ['dance', 'music', 'social', 'fitness'], url: 'https://denverturnverein.org/',
-        firstStep: { kind: 'dropin', label: 'Arrive early for the beginner lesson, then stay for the dance', url: 'https://denverturnverein.org/', when: 'Dances several nights a week' },
+        interests: ['dance', 'music', 'social', 'fitness'], url: 'https://denverturnverein.com/',
+        firstStep: { kind: 'dropin', label: 'Arrive early for the beginner lesson, then stay for the dance', url: 'https://denverturnverein.com/', when: 'Dances several nights a week' },
         expect: ['A beginner lesson runs before the dance and partners rotate', 'No partner and no experience needed', 'Small door charge'],
         solo: 5, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 1,
         when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'skill', 'routine']
@@ -175,7 +175,7 @@
       {
         id: 'den-toollibrary',
         name: 'Denver Tool Library',
-        neighborhood: 'Globeville',
+        neighborhood: 'Santa Fe Drive',
         blurb: 'A lending library for tools rather than books, with a workshop, classes and volunteer nights. Membership costs less than buying one decent drill.',
         interests: ['making', 'tech', 'environment', 'volunteering', 'crafts'],
         url: 'https://denvertoollibrary.org/',

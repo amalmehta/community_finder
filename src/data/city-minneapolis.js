@@ -80,10 +80,10 @@
         when: ['weekend', 'weekday-day'], size: 'medium', goals: ['impact', 'friends']
       },
       {
-        id: 'msp-audubon', name: 'Minneapolis Audubon Chapter', neighborhood: 'Parks across the city',
+        id: 'msp-audubon', name: 'Land of Lakes Bird Alliance', neighborhood: 'Parks across the city',
         blurb: 'Free bird walks and monthly meetings. Slow, quiet, outdoors — and the Mississippi flyway runs straight through the city.',
-        interests: ['nature', 'outdoors', 'environment'], url: 'https://audubonchapterofminneapolis.org/',
-        firstStep: { kind: 'rsvp', label: 'Join a free bird walk', url: 'https://audubonchapterofminneapolis.org/', when: 'Weekend mornings, best in spring and autumn migration' },
+        interests: ['nature', 'outdoors', 'environment'], url: 'https://landoflakesbirdalliance.org/events-list',
+        firstStep: { kind: 'rsvp', label: 'Join a free bird walk', url: 'https://landoflakesbirdalliance.org/events-list', when: 'Weekend mornings, best in spring and autumn migration' },
         expect: ['Walks are free and open to non-members', 'Mostly standing still rather than hiking', 'Loaner binoculars are often available if you ask'],
         solo: 5, gentleness: 5, structure: 'register', commitment: 'one-off', cost: 0,
         when: ['weekend', 'weekday-day'], size: 'small', goals: ['friends', 'skill']
@@ -105,15 +105,6 @@
         expect: ['Application and orientation come before your first shift', 'Recurring shifts mean the same volunteers each week', 'Free, with a minimum commitment once trained'],
         solo: 5, gentleness: 5, structure: 'register', commitment: 'weekly', cost: 0,
         when: ['weekday-day', 'weekday-eve', 'weekend'], size: 'large', goals: ['impact', 'routine', 'friends']
-      },
-      {
-        id: 'msp-huge', name: 'HUGE Improv Theater', neighborhood: 'Lyn-Lake',
-        blurb: 'A non-profit improv theatre running shows most nights and beginner classes where everyone in the room has never done it.',
-        interests: ['theater', 'social'], url: 'https://hugetheater.com/',
-        firstStep: { kind: 'register', label: 'See a cheap show, then book a beginner class', url: 'https://hugetheater.com/', when: 'Shows most nights; classes in terms' },
-        expect: ['Beginner classes assume nothing', 'You will know a dozen names after one evening', 'Shows are cheap; classes cost money'],
-        solo: 5, gentleness: 3, structure: 'course', commitment: 'seasonal', cost: 2,
-        when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'skill']
       },
       {
         id: 'msp-macphail', name: 'MacPhail Center for Music', neighborhood: 'Downtown riverfront',
@@ -204,7 +195,16 @@
         expect: ['No growing experience needed', 'You work alongside the youth crew rather than supervising them', 'Free'],
         solo: 5, gentleness: 5, structure: 'shift', commitment: 'one-off', cost: 0,
         when: ['weekday-day', 'weekend'], size: 'small', goals: ['impact', 'friends', 'skill']
-      }
+      },
+      {
+        id: 'msp-titr', name: 'Theatre in the Round Players', neighborhood: 'Cedar-Riverside',
+        blurb: 'A community theatre staging plays in the round on the West Bank, with a full season of shows. Volunteer ushers watch the show free, and auditions are open to anyone.',
+        interests: ['theater', 'volunteering'], url: 'https://www.theatreintheround.org/',
+        firstStep: { kind: 'signup', label: 'Sign up for usher training, then pick a performance to usher', url: 'https://www.theatreintheround.org/volunteering/', when: 'Train once, then usher Friday or Saturday evenings or Sunday afternoons' },
+        expect: ['Ushers watch the performance free', 'A short training session or shadowing a regular usher, nothing else assumed', 'About four hours a shift; the ask is four performances a season', 'Open auditions too, if you want to go further'],
+        solo: 5, gentleness: 4, structure: 'shift', commitment: 'seasonal', cost: 0,
+        when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'routine']
+      },
     ]
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);

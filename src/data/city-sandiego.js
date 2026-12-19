@@ -119,7 +119,7 @@
       {
         id: 'sd-improv',
         name: 'Finest City Improv',
-        neighborhood: 'North Park',
+        neighborhood: 'Hillcrest',
         blurb: 'Improv theatre and school with cheap shows and a level-one class made up entirely of people who have never done it before.',
         interests: ['theater', 'social'],
         url: 'https://finestcityimprov.com/',
@@ -205,7 +205,7 @@
       {
         id: 'sd-dharmabums',
         name: 'The Dharma Bum Temple',
-        neighborhood: 'Bankers Hill',
+        neighborhood: 'University Heights',
         blurb: 'A deliberately beginner-focused Buddhist temple whose entire premise is introducing newcomers — free classes, free meditation and no expectation that you join anything.',
         interests: ['stillness', 'faith', 'support', 'social'],
         url: 'https://thedharmabums.org/',
@@ -248,7 +248,7 @@
       {
         id: 'sd-mediaarts',
         name: 'Media Arts Center San Diego',
-        neighborhood: 'Digital Gym Cinema, El Cajon Blvd',
+        neighborhood: 'Digital Gym Cinema, Downtown',
         blurb: 'Independent cinema plus filmmaking classes and youth programmes, with volunteer roles at screenings and the San Diego Latino Film Festival.',
         interests: ['filmphoto', 'art', 'volunteering', 'social'],
         url: 'https://mediaartscenter.org/',
@@ -441,7 +441,7 @@
       {
         id: 'sd-chessclub',
         name: 'San Diego Chess Club',
-        neighborhood: 'North Park',
+        neighborhood: 'Balboa Park',
         blurb: 'A long-running club with casual play nights alongside rated events, in a city where chess is also played outdoors in Balboa Park.',
         interests: ['games', 'social'],
         url: 'https://sandiegochessclub.org/',

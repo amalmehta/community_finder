@@ -316,11 +316,11 @@
         neighborhood: 'Silver Lake',
         blurb: 'A non-profit community music school with adult group classes and ensembles, and a financial aid programme that is central to how it runs rather than an afterthought.',
         interests: ['music', 'social'],
-        url: 'https://silverlakeconservatory.com/',
+        url: 'https://silverlakeconservatory.org/',
         firstStep: {
           kind: 'email',
           label: 'Ask which adult group classes take absolute beginners',
-          url: 'https://silverlakeconservatory.com/',
+          url: 'https://silverlakeconservatory.org/',
           when: 'Terms start a few times a year'
         },
         expect: [
@@ -482,26 +482,27 @@
         when: ['weekend', 'weekday-day'], size: 'small', goals: ['friends', 'impact', 'skill']
       },
       {
-        id: 'la-gamehaus',
-        name: 'The Game Haus Cafe',
-        neighborhood: 'Glendale',
-        blurb: 'A board game cafe with a library of well over a thousand games and staff whose job is to teach them to you and seat you with other people.',
+        id: 'la-fridaygaming',
+        name: 'Friday Night Board Gaming',
+        neighborhood: 'Sherman Oaks (Paper Hero\'s Games)',
+        blurb: 'An open board-game group (nearly 1,900 members) that takes over the tables at a Valley game shop every Friday. Regulars bring a stack of games and will teach anyone who sits down.',
         interests: ['games', 'social'],
-        url: 'https://gamehauscafe.com/',
+        url: 'https://www.meetup.com/fridaynightboardgaming/',
         firstStep: {
-          kind: 'visit',
-          label: 'Come in alone and ask to be seated with a group',
-          url: 'https://gamehauscafe.com/',
-          when: 'Open daily, afternoons and evenings'
+          kind: 'dropin',
+          label: 'Turn up on a Friday and ask to join a table',
+          url: 'https://www.meetup.com/fridaynightboardgaming/',
+          when: 'Every Friday, 2pm to 10pm'
         },
         expect: [
-          'A board game is the easiest possible structure for talking to strangers',
-          'Small cover charge for unlimited play',
-          'In a city where everything requires a plan, this requires none'
+          'Beginners are taught the rules; nobody expects you to know the games',
+          'People come and go across the evening, so you can arrive late',
+          'RSVP is optional — many regulars never click it',
+          'No fee listed; it is a shop, so buying a drink or snack is polite'
         ],
-        solo: 5, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 1,
-        when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'routine', 'skill']
-      }
+        solo: 5, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 0,
+        when: ['weekday-eve'], size: 'small', goals: ['friends', 'routine']
+      },
     ]
   });
 })(typeof globalThis !== 'undefined' ? globalThis : this);
