@@ -8,7 +8,12 @@ name: community-finder
 
 services:
   app:
-    build: ..
+    build:
+      context: ..
+      args:
+        BUILD_COMMIT: ${BUILD_COMMIT:-}
+        BUILD_BRANCH: ${BUILD_BRANCH:-}
+        BUILD_DATE: ${BUILD_DATE:-}
     image: community-finder:latest
     env_file: .env
     environment:

@@ -3,6 +3,12 @@
 FROM node:22-slim
 
 ENV NODE_ENV=production PORT=4000
+# The commit the image is built from, for the build line on You. The image
+# has no .git; deploy/up.sh passes these.
+ARG BUILD_COMMIT=""
+ARG BUILD_BRANCH=""
+ARG BUILD_DATE=""
+ENV BUILD_COMMIT=$BUILD_COMMIT BUILD_BRANCH=$BUILD_BRANCH BUILD_DATE=$BUILD_DATE
 WORKDIR /app
 
 # Only what the server needs at runtime.

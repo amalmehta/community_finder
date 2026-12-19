@@ -93,6 +93,17 @@
   var STRUCTURE = ['drop-in', 'register', 'course', 'shift', 'rsvp', 'search'];
   var COMMITMENT = ['one-off', 'weekly', 'seasonal'];
 
+  // What a local welcomer is up for (2026-12-19). Shared with the server so
+  // it stores only these. Kinds of outing, then when; a newcomer sees them
+  // once the welcomer has said yes.
+  var WELCOME_FOR = [
+    { id: 'coffee', label: 'a coffee' },
+    { id: 'walk', label: 'a walk' },
+    { id: 'along', label: 'going along to their place' },
+    { id: 'weekday-eve', label: 'weekday evenings' },
+    { id: 'weekend', label: 'weekends' }
+  ];
+
   // --- Circles: what a chat-first group needs before it meets ---------------
   // Shared with the server so the prompt a circle sees and the prompt the
   // server stores are the same list, and nobody can post an invented one.
@@ -186,6 +197,7 @@
   FYC.GOALS = GOALS;
   FYC.STRUCTURE = STRUCTURE;
   FYC.COMMITMENT = COMMITMENT;
+  FYC.WELCOME_FOR = WELCOME_FOR;
   FYC.cities = FYC.cities || [];
 
   /**

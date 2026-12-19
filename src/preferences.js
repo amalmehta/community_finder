@@ -22,6 +22,7 @@
     open: 2,        // followed the link to the organisation
     share: 3,       // sent it to someone — real intent
     plan: 4,        // saved it
+    calendar: 4,    // put the next one in their calendar
     step: 3,        // ticked off one of the plan steps
     unplan: -3,     // removed it again
     skip: -1        // explicitly dismissed

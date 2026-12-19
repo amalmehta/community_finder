@@ -373,14 +373,14 @@
         id: 'bos-bikesnotbombs',
         name: 'Bikes Not Bombs',
         neighborhood: 'Jamaica Plain',
-        blurb: 'A bike shop and youth programme that ships refurbished bicycles overseas, with volunteer wrench nights where you learn repair while doing something useful.',
+        blurb: 'A bike shop and youth programme that ships refurbished bicycles overseas, with volunteer service days where you learn repair while doing something useful.',
         interests: ['making', 'cycling', 'volunteering', 'mentoring'],
         url: 'https://bikesnotbombs.org/',
         firstStep: {
           kind: 'visit',
-          label: 'Come to a volunteer wrench night',
-          url: 'https://bikesnotbombs.org/',
-          when: 'Weekly volunteer nights'
+          label: 'Come to a Saturday Service Day',
+          url: 'https://bikesnotbombs.org/volunteer/',
+          when: 'Saturday afternoons, weekly April to October; twice a month in winter'
         },
         expect: [
           'You are taught as you go; no mechanical knowledge assumed',
@@ -388,7 +388,7 @@
           'The bikes go somewhere, so the work is not busywork'
         ],
         solo: 5, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 0,
-        when: ['weekday-eve', 'weekend'], size: 'small', goals: ['impact', 'skill', 'friends']
+        when: ['weekend'], size: 'small', goals: ['impact', 'skill', 'friends']
       },
       {
         id: 'bos-recordco',

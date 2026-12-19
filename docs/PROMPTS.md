@@ -391,3 +391,22 @@ visitors sharing one rate limit, `up.sh` failing for a user that is not uid
 1000, a restore into a folder that did not exist yet, a decrypted copy left
 where `git add` could take it, two spellings of the backup remote) and five
 smaller ones; all fixed. Suites green at 9,818 and 800 after merging the sidebar change and the newcomer triage.
+
+---
+## 2026-12-19 — real dates, the build, a welcomer's terms, Denver
+
+> 0, 5/10, 3/10
+
+then, from the list that came back:
+
+> a3 i1 i2 i3
+
+Led to: `src/schedule.js` and `src/data/schedules.js`, a schedule for every
+listing and a checked start time for 24, read from each organisation's own
+page; dates on Up next and in a listing with Add to calendar, the buddy day
+picker starting on a day the place runs; the Mac app opening calendar files;
+the build on You, in the Mac window and in About, and `/build.json` on the
+server; five things a welcomer can say they are up for, shown to the newcomer
+with their name; five Denver listings. The research also found four listings
+that look closed and four that moved, listed in the design doc. Suites green
+at 11,456 and 813.

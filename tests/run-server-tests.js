@@ -3026,6 +3026,45 @@ async function vet(call, name, answers) {
     fs.rmSync(tmp4, { recursive: true, force: true });
   });
 
+  await group('what a welcomer is up for, and which build this is (2026-12-19)', async () => {
+    const mk = async (name) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: 'Omaha' });
+      await verifyEmail(c, name + '@example.com');
+      await vet(c, name);
+      return c;
+    };
+    const wel = await mk('upwel'), neu = await mk('upneu');
+    eq((await wel('PATCH', '/api/me', { welcomer: true, yearHere: true })).status, 200, 'a welcomer in Omaha');
+    eq((await wel('GET', '/api/buddies')).data.welcomer.upFor.length, 0, 'up for anything until they say');
+    let r = await wel('PATCH', '/api/me', { welcomeFor: ['weekend', 'coffee', 'skydiving', 'coffee'] });
+    eq(r.status, 200, 'saying what they are up for');
+    eq((await wel('GET', '/api/buddies')).data.welcomer.upFor.join(','), 'coffee,weekend',
+       'kept in the list\'s order, once each, and nothing the list does not have');
+    eq((await wel('PATCH', '/api/me', { welcomeFor: 'coffee', city: 'Lincoln' })).status, 400, 'a list, not a string');
+    eq((await wel('GET', '/api/me')).data.user.city, 'Omaha', 'and a refused one changes nothing else in the request');
+    eq((await wel('GET', '/api/me/export')).data.account.welcomeFor.join(','), 'coffee,weekend', 'and the export has it');
+
+    const soon = Date.now() + 4 * 86400000;
+    r = await neu('POST', '/api/buddies', { via: 'local', orgId: 'om-a', orgName: 'Place', cityName: 'Omaha',
+      interests: ['books'], due: soon, plan: 'Saturday at ten, the bus from the station.' });
+    eq(r.status, 201, 'a newcomer asks');
+    let seen = (await neu('GET', '/api/buddies')).data.buddies.filter((b) => b.id === r.data.id)[0];
+    ok(!seen.upFor, 'and learns nothing about the local before a yes, this included');
+    await wel('POST', '/api/buddies/' + r.data.id + '/accept', { orgId: 'om-a', orgName: 'Place', cityName: 'Omaha',
+      due: soon, plan: 'I will be at the door at ten with a coffee.' });
+    seen = (await neu('GET', '/api/buddies')).data.buddies.filter((b) => b.id === r.data.id)[0];
+    eq((seen.upFor || []).join(','), 'coffee,weekend', 'after it, with their name');
+    const welSees = (await wel('GET', '/api/buddies')).data.buddies.filter((b) => b.id === r.data.id)[0];
+    ok(welSees.upFor === undefined, 'the welcomer is not shown their own choices back on the pact');
+
+    // The build line on You: this server runs in a git checkout.
+    const b = await client()('GET', '/build.json');
+    eq(b.status, 200, 'build.json answers from the checkout');
+    ok(/^[0-9a-f]{7,12}$/.test(b.data.commit || ''), 'with a short commit (' + b.data.commit + ')');
+    ok(typeof b.data.dirty === 'boolean', 'and whether it had uncommitted changes');
+  });
+
   // fetch() keeps its sockets alive between requests, and closing the server
   // out from under an idle one surfaces as an unhandled `read ECONNRESET`
   // with a bare TCP stack and no test attached — which is exactly as much

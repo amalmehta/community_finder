@@ -2110,3 +2110,11 @@ ul.list { list-style: none; margin: 0; padding: 0; }
   .plan-item .actions button { display: none !important; }
   .buddy-ask, .card.vet { display: none !important; }
 }
+
+/* The days a place usually runs, under the buddy day picker (2026-12-19). */
+.day-field { margin: 0 0 14px; }
+.day-field > .field { margin-bottom: 8px; }
+.day-pills .pill { font-size: 13.5px; padding: 6px 11px; }
+.step-box .when.next { color: var(--ink); font-weight: 600; }
+.you-build { margin-top: 4px; }
+.welcome-for-box { margin: 0 0 var(--s4); }

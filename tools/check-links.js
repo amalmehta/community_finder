@@ -18,6 +18,8 @@ var cityFiles = require('fs').readdirSync(path.join(root, 'src/data'))
   .sort();
 cityFiles.forEach(function (f) { require(path.join(root, 'src/data', f)); });
 require(path.join(root, 'src/data/universal.js'));
+require(path.join(root, 'src/schedule.js'));
+require(path.join(root, 'src/data/schedules.js'));
 var FYC = globalThis.FYC;
 
 var UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125 Safari/537.36';
@@ -31,6 +33,9 @@ function add(url, label) {
 FYC.allOrgs().forEach(function (o) {
   add(o.url, o.name);
   add(o.firstStep && o.firstStep.url, o.name + ' (first step)');
+  // The page a start time was read from: if it goes, the time is unchecked.
+  var sch = o.firstStep && o.firstStep.schedule;
+  add(sch && sch.source, o.name + ' (schedule source)');
 });
 if (process.argv.indexOf('--all') !== -1) {
   FYC.buildUniversal('Boise, ID', Object.keys(FYC.INTERESTS)).forEach(function (o) {
