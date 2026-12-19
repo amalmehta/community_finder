@@ -242,8 +242,38 @@ log rotation and restarts are then yours to arrange.
       what the software does, including that messages are stored in plain text
       and readable by whoever runs the server, and that verification email is
       delivered through Resend
+- [ ] **Map tiles from a provider**, if you expect real traffic. Below.
 - [ ] **Link check is green.** `npm run links` — the dataset decays, and CI runs
       it weekly only on the GitHub repository
+
+### Map tiles
+
+The map on Explore draws OpenStreetMap's tiles from `tile.openstreetmap.org`
+by default. Those servers are run by volunteers for light use, and their
+[tile policy](https://operations.osmfoundation.org/policies/tiles/) asks heavy
+users to go elsewhere. A small launch is fine; for real traffic, switch to a
+provider. Any that serves raster tiles from an `https` URL template works,
+for example MapTiler, Stadia Maps or Thunderforest, or tiles you host.
+
+1. **Make an account with the provider** and create a key restricted to your
+   domain (`PUBLIC_URL`'s host). The key ships in the page, as every web
+   map's does; the domain restriction is what protects it.
+2. **Edit `src/data/tiles.js`:** `url` becomes the provider's template with
+   the key in it. Only `{z}`, `{x}` and `{y}` are filled in per tile: pick
+   one subdomain in place of `{s}`, and write `@2x` or nothing in place of
+   `{r}`. Then `name`,
+   `attribution`, `attributionUrl` and `privacyUrl` become the provider's, as
+   its terms ask.
+3. **Name the provider in `privacy.html`**, in "The map": its name, the
+   host tiles come from, and the link to its privacy policy, in place of
+   OpenStreetMap's.
+4. **`npm run stamp`**, which writes the new host into `index.html`'s policy,
+   then **`npm test`**, which fails if the page, the server, the privacy
+   page and `tiles.js` disagree. The server builds its own policy from `tiles.js`.
+5. Deploy as usual, and rebuild the Mac app if you ship it.
+
+Nothing else names the tile host. The map asks before it loads any tile,
+whichever source it is.
 
 ## What is deliberately not here
 

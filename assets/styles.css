@@ -1102,7 +1102,7 @@ main { padding: var(--s6) 0 var(--s7); }
 #view-find > .wrap { max-width: var(--maxw-wide); }
 
 .browse-bar {
-  display: flex; align-items: baseline; gap: var(--s4);
+  display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; row-gap: var(--s2);
   margin: 0 0 var(--s2); padding-bottom: var(--s3);
   border-bottom: 1px solid var(--line);
 }
@@ -2118,3 +2118,134 @@ ul.list { list-style: none; margin: 0; padding: 0; }
 .step-box .when.next { color: var(--ink); font-weight: 600; }
 .you-build { margin-top: 4px; }
 .welcome-for-box { margin: 0 0 var(--s4); }
+
+/* ---------- the list so far, beside the questions (2026-12-19) ----------
+   Wide: a column to the right of the question. Narrow: a short card under
+   it, three places, so the question keeps the screen. */
+.peek {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--bg-sunk);
+  padding: var(--s4); margin-top: var(--s5);
+}
+.peek-head { margin: 0; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.peek-n { color: var(--ink-faint); font-size: var(--t-meta); font-variant-numeric: tabular-nums; }
+.peek-sub { margin: 2px 0 var(--s3); color: var(--ink-faint); font-size: var(--t-meta); min-height: 1.4em; }
+.peek-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s2); }
+.peek-list li { display: flex; align-items: center; gap: var(--s3); padding: var(--s2); border-radius: 8px; background: var(--bg); }
+.peek-list li.came { box-shadow: inset 3px 0 0 var(--mark); }
+@media (max-width: 899px) { .peek-list li:nth-child(n+4) { display: none; } }
+@media (min-width: 900px) {
+  #view-find .wrap.with-peek {
+    display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s6); align-items: start;
+  }
+  #view-find .wrap.with-peek > :not(#intake):not(#peek) { grid-column: 1 / -1; }
+  #view-find .wrap.with-peek #intake { grid-column: 1; grid-row: 1; }
+  .peek { grid-column: 2; grid-row: 1; margin-top: var(--s7); position: sticky; top: var(--s5); }
+}
+.peek, .peek-list li, .peek .row-text { min-width: 0; }
+.peek .row-sub, .peek .row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.peek-list { grid-template-columns: minmax(0, 1fr); }
+
+/* ---------- the knobs on Explore (2026-12-19) ---------- */
+.knobs { border: 1px solid var(--line); border-radius: 12px; padding: 0; margin: 0 0 var(--s4); display: grid; gap: 0; background: var(--bg-sunk); }
+.knob { display: grid; gap: 6px; }
+.knob-label { font-size: var(--t-meta); font-weight: 600; color: var(--ink-faint); }
+.knob-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.kpill {
+  font: inherit; font-size: var(--t-meta); padding: 5px 11px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--bg); color: var(--ink);
+  transition: background .15s, color .15s, border-color .15s, transform .1s;
+}
+.kpill[aria-pressed="true"] { background: var(--mark); border-color: var(--mark); color: #fff; }
+.kpill:active { transform: scale(.96); }
+.knob-range { display: grid; gap: 2px; }
+.knob-range input { width: 100%; accent-color: var(--mark); margin: 0; }
+.knob-value { font-size: var(--t-meta); }
+.knobs-foot { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); min-height: 1.4em; }
+.knobs-said { margin: 0; font-size: var(--t-meta); color: var(--ink-faint); }
+.knobs-reset { font-size: var(--t-meta); }
+.knobs > summary { cursor: pointer; padding: var(--s2) var(--s3); font-size: var(--t-meta); font-weight: 600; display: flex; justify-content: space-between; list-style: none; }
+.knobs > summary::-webkit-details-marker { display: none; }
+.knobs > summary::after { content: '\25BE'; color: var(--ink-faint); transition: transform .2s; }
+.knobs[open] > summary::after { transform: rotate(180deg); }
+.knobs-n { color: var(--mark-ink); font-weight: 600; margin-left: auto; margin-right: var(--s2); }
+.knobs[open] { padding-bottom: var(--s3); }
+.knobs > .knob, .knobs > .knobs-foot { margin: 0 var(--s3) var(--s3); }
+.knobs > .knobs-foot { margin-bottom: 0; }
+
+/* ---------- saved places you can reorder (2026-12-19) ---------- */
+.grip {
+  flex: none; width: 28px; height: 36px; margin: -4px 0 -4px -6px; border: 0; background: none;
+  color: var(--ink-faint); font-size: 18px; cursor: grab; touch-action: none; border-radius: 6px;
+}
+.grip:hover, .grip:focus-visible { color: var(--ink); background: var(--bg-sunk); }
+.saved-list > .plan-item { transition: transform .18s cubic-bezier(.2,.7,.3,1); }
+.saved-list > .plan-item.dragging { transition: none; position: relative; z-index: 2; box-shadow: var(--shadow); cursor: grabbing; }
+
+/* ---------- motion (2026-12-19) ----------
+   Calm: things ease into place, nothing bounces. All of it is off under
+   Reduce Motion (the rule near the top, and vt() in app.js). */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .2s; animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+::view-transition-group(org-pic) { animation-duration: .28s; animation-timing-function: cubic-bezier(.2,.7,.3,1); }
+.row, .cell, .pill, .choice, .kpill, .grip { transition: transform .12s ease, background-color .15s ease; }
+.row:active, .cell:active { transform: scale(.985); }
+.cell-fold[open] > .cell-body { animation: fyc-rise .22s cubic-bezier(.2,.7,.3,1) both; }
+.peek-list li.came { animation: fyc-rise .26s cubic-bezier(.2,.7,.3,1) both; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* ---------- the map (2026-12-19) ---------- */
+.viewseg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 999px; padding: 2px; margin-left: auto; flex: none; }
+.viewseg button { font: inherit; font-size: var(--t-meta); border: 0; background: none; color: var(--ink-soft, var(--ink)); padding: 3px 10px; border-radius: 999px; cursor: pointer; }
+.viewseg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.browse-bar .viewseg + .linkish { margin-left: var(--s2); }
+.map-pane { display: grid; gap: var(--s3); height: 100%; grid-template-rows: minmax(300px, 1fr) auto auto; }
+.map-stage { position: relative; min-height: 300px; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: var(--bg-sunk); }
+.map { position: absolute; inset: 0; overflow: hidden; cursor: grab; touch-action: none; outline-offset: -3px; user-select: none; -webkit-user-select: none; }
+.map.dragging { cursor: grabbing; }
+.map-tiles, .map-pins { position: absolute; inset: 0; }
+.map-tile { position: absolute; left: 0; top: 0; width: 256px; height: 256px; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.map-tile.in { opacity: 1; }
+/* The tiles are drawn for a light page. In the dark they are dimmed, not
+   inverted: inverted maps read as a photo negative. */
+:root[data-theme="dark"] .map-tile.in { filter: brightness(.72) contrast(1.05) saturate(.8); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .map-tile.in { filter: brightness(.72) contrast(1.05) saturate(.8); } }
+.map-pin {
+  position: absolute; left: 0; top: 0; width: 18px; height: 18px; margin: -9px 0 0 -9px; padding: 0;
+  border-radius: 50%; border: 2px solid #fff; background: var(--mark); cursor: pointer;
+  box-shadow: 0 1px 4px rgba(0,0,0,.35); animation: fyc-pin .25s cubic-bezier(.2,.7,.3,1) both;
+}
+.map-pin.area { width: 44px; height: 44px; margin: -22px 0 0 -22px; background: color-mix(in srgb, var(--mark) 22%, transparent); border: 2px dashed var(--mark); box-shadow: none; }
+.map-pin:hover, .map-pin:focus-visible { z-index: 2; outline: 3px solid color-mix(in srgb, var(--mark) 40%, transparent); }
+.map-pin.on { z-index: 3; width: 26px; height: 26px; margin: -13px 0 0 -13px; background: var(--ink); }
+.map-pin.area.on { width: 52px; height: 52px; margin: -26px 0 0 -26px; background: color-mix(in srgb, var(--ink) 18%, transparent); border-color: var(--ink); }
+@keyframes fyc-pin { from { opacity: 0; scale: .4; } to { opacity: 1; scale: 1; } }
+.map.zooming .map-pin { transition: transform .15s ease; }
+.map-zoom { position: absolute; right: 10px; top: 10px; display: grid; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.25); z-index: 4; }
+.map-zoom button { width: 32px; height: 32px; border: 0; background: var(--bg); color: var(--ink); font-size: 18px; cursor: pointer; }
+.map-zoom button + button { border-top: 1px solid var(--line); }
+.map-credit { position: absolute; right: 0; bottom: 0; margin: 0; padding: 1px 6px; font-size: 11px; background: color-mix(in srgb, var(--bg) 80%, transparent); z-index: 4; }
+.map-offline { position: absolute; left: 10px; top: 10px; right: 56px; margin: 0; padding: 6px 10px; font-size: var(--t-meta); background: var(--bg); border-radius: 8px; z-index: 4; }
+.map-card { display: flex; align-items: center; gap: var(--s3); padding: var(--s3); border: 1px solid var(--line); border-radius: 12px; animation: fyc-rise .2s cubic-bezier(.2,.7,.3,1) both; }
+.map-card-text { display: grid; min-width: 0; flex: 1; font-size: var(--t-meta); }
+.map-card-text b { font-size: var(--t-body, 16px); }
+.map-card-when { color: var(--mark-ink); }
+.map-note { margin: 0; font-size: var(--t-meta); color: var(--ink-faint); }
+.map-ask { max-width: 46ch; padding: var(--s5) 0; }
+.map-ask p { color: var(--ink-soft, var(--ink)); }
+@media (max-width: 899px) {
+  .browse.map-on .browse-detail { display: block; }
+  .browse.map-on .rows, .browse.map-on .knobs { display: none; }
+  .browse.map-on .map-stage { min-height: 60vh; }
+}
+@media (prefers-reduced-motion: reduce) { .map-tile { transition: none; } }
+/* With the List/Map switch the bar has four things in 320px: the city and
+   its count on one line, the switch and "Change answers" under them. */
+.browse-bar h2 { min-width: 0; }
+.browse-bar .viewseg { order: 3; margin-left: 0; }
+.browse-bar .linkish { order: 4; margin-left: auto; }
+.browse-bar .viewseg ~ .linkish { flex: none; }
+.browse-bar:has(.viewseg) h2 { flex-basis: calc(100% - 4em); }
+.browse-list { overflow-x: hidden; }
+.map-pin.faint { background: var(--bg); border-color: var(--mark); border-width: 3px; }
+.map-pin.area.faint { background: transparent; }

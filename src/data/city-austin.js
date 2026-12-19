@@ -76,15 +76,15 @@
       },
       {
         id: 'atx-hackerspace',
-        name: 'ATX Hackerspace',
-        neighborhood: 'South Austin',
+        name: 'Asmbly',
+        neighborhood: 'North Austin, Dessau Rd',
         blurb: 'A member-run workshop with woodworking, metal, electronics, lasers and 3D printing, plus open nights and classes you can attend without joining.',
         interests: ['making', 'tech', 'art', 'crafts'],
-        url: 'https://atxhackerspace.org/',
+        url: 'https://asmbly.org/',
         firstStep: {
           kind: 'visit',
           label: 'Come to an open house or a class',
-          url: 'https://atxhackerspace.org/',
+          url: 'https://asmbly.org/',
           when: 'Open nights and classes — check the calendar'
         },
         expect: [
@@ -142,8 +142,8 @@
       {
         id: 'atx-hideout',
         name: 'The Hideout Theatre',
-        neighborhood: 'Downtown, Congress Ave',
-        blurb: 'Improv theater and school with beginner classes and cheap shows in a coffeehouse downtown. The beginner level is entirely people who have never tried it.',
+        neighborhood: 'North Lamar',
+        blurb: 'Improv theater and school with beginner classes and cheap shows in a small theatre on North Lamar. The beginner level is entirely people who have never tried it.',
         interests: ['theater', 'social'],
         url: 'https://www.hideouttheatre.com/',
         firstStep: {
@@ -435,28 +435,6 @@
         when: ['weekday-eve', 'weekend'], size: 'small', goals: ['friends', 'skill']
       },
       {
-        id: 'atx-recycledreads',
-        name: 'Recycled Reads',
-        neighborhood: 'North Austin',
-        blurb: 'The public library\'s own second-hand bookstore, where withdrawn books cost a dollar or two and volunteers sort donations in the back.',
-        interests: ['books', 'volunteering', 'environment', 'social'],
-        url: 'https://library.austintexas.gov/recycled-reads',
-        firstStep: {
-          kind: 'visit',
-          label: 'Visit the shop, or ask about a volunteer shift',
-          url: 'https://library.austintexas.gov/recycled-reads',
-          when: 'Open several days a week'
-        },
-        expect: [
-          'Sorting and shelving books is a genuinely calming first volunteer job',
-          'Free to volunteer, and the books cost almost nothing',
-          'You see the same volunteers each week',
-          'Quiet work, which suits people who find events draining'
-        ],
-        solo: 5, gentleness: 5, structure: 'shift', commitment: 'weekly', cost: 0,
-        when: ['weekday-day', 'weekend'], size: 'small', goals: ['impact', 'friends', 'routine']
-      },
-      {
         id: 'atx-batrefuge',
         name: 'Austin Bat Refuge',
         neighborhood: 'East Austin',
@@ -483,11 +461,11 @@
         neighborhood: 'North Austin',
         blurb: 'A board game cafe with a large lending library of games, open play tables and regular game nights where staff will match you into a group.',
         interests: ['games', 'social'],
-        url: 'https://emeraldtavern.com/',
+        url: 'https://emeraldtaverngames.com/',
         firstStep: {
           kind: 'visit',
           label: 'Come to an open game night and ask to be put in a game',
-          url: 'https://emeraldtavern.com/',
+          url: 'https://emeraldtaverngames.com/',
           when: 'Open play daily; game nights through the week'
         },
         expect: [
@@ -498,23 +476,23 @@
         when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'routine', 'skill']
       },
       {
-        id: 'atx-partners',
-        name: 'Austin Partners in Education',
-        neighborhood: 'AISD schools',
-        blurb: 'Places volunteers in classrooms as reading and maths coaches, working with the same small group of students through the school year.',
-        interests: ['mentoring', 'volunteering', 'books'],
-        url: 'https://austinpartners.org/',
+        id: 'atx-ausome',
+        name: 'Austin Math Supporters of Education (AuSOME)',
+        neighborhood: 'AISD middle and high schools',
+        blurb: 'Places volunteers in Austin ISD maths classrooms, sitting with the same two or three students for about an hour each week through the semester.',
+        interests: ['mentoring', 'volunteering'],
+        url: 'https://austinmathsupporters.com/',
         firstStep: {
           kind: 'signup',
-          label: 'Apply as a classroom coach and attend the training',
-          url: 'https://austinpartners.org/',
-          when: 'School-year commitment, weekday mornings'
+          label: 'Pick a school and register on AISD\'s volunteer site, then do the short online training',
+          url: 'https://austinmathsupporters.com/',
+          when: 'Semester commitment, one weekday class a week'
         },
         expect: [
-          'Training is provided and assumes no teaching experience',
-          'You see the same students weekly, which is the point',
-          'Expect a background check and a school-year commitment',
-          'Free, and sessions are usually an hour a week'
+          'A brief virtual training first; no teaching experience assumed',
+          'You see the same students weekly, and the teacher is always in the room',
+          'Expect an AISD background check and a semester-long commitment',
+          'Free, and about an hour a week'
         ],
         solo: 5, gentleness: 4, structure: 'register', commitment: 'seasonal', cost: 0,
         when: ['weekday-day'], size: 'medium', goals: ['impact', 'skill']

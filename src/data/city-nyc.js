@@ -359,25 +359,26 @@
         when: ['weekday-eve'], size: 'medium', goals: ['impact', 'skill', 'friends']
       },
       {
-        id: 'nyc-fixers',
-        name: 'Fixers Collective',
-        neighborhood: 'Brooklyn',
-        blurb: 'A repair collective where people bring broken lamps, toasters and radios and fix them together. Bringing a problem is the perfect excuse to talk to a stranger.',
+        id: 'nyc-repaircafe',
+        name: 'Brooklyn Repair Cafe',
+        neighborhood: 'Crown Heights',
+        blurb: 'A monthly repair cafe where volunteer fixers help you mend clothes, toys, small appliances and bikes for free. Bringing a problem is the perfect excuse to talk to a stranger.',
         interests: ['making', 'environment', 'social'],
-        url: 'https://fixerscollective.org/',
+        url: 'https://www.repaircafe.nyc/',
         firstStep: {
           kind: 'visit',
-          label: 'Bring one broken thing to a session',
-          url: 'https://fixerscollective.org/',
-          when: 'Check the site for the current session schedule'
+          label: 'Tell them what you are bringing, then bring one broken thing',
+          url: 'https://www.repaircafe.nyc/get-something-fixed',
+          when: 'Most months on a Sunday, 10am–1pm — check the events page'
         },
         expect: [
-          'No skills required — you work alongside someone who knows more',
-          'Usually free or donation-based',
+          'No skills required — you sit with a volunteer and fix it together',
+          'Free',
+          'No phone or computer repairs',
           'There is no expectation that the thing gets fixed'
         ],
         solo: 5, gentleness: 5, structure: 'drop-in', commitment: 'one-off', cost: 0,
-        when: ['weekday-eve', 'weekend'], size: 'small', goals: ['skill', 'friends', 'impact']
+        when: ['weekend'], size: 'small', goals: ['skill', 'friends', 'impact']
       },
       {
         id: 'nyc-recenters',
@@ -555,8 +556,8 @@
       {
         id: 'nyc-bigreuse',
         name: 'Big Reuse',
-        neighborhood: 'Gowanus & Astoria',
-        blurb: 'A reuse warehouse selling salvaged building materials, plus one of the city\'s largest community compost sites under the Queensboro Bridge.',
+        neighborhood: 'Gowanus & Bushwick',
+        blurb: 'A reuse warehouse selling salvaged building materials, plus community compost sites with volunteer sessions.',
         interests: ['environment', 'gardening', 'volunteering', 'making', 'outdoors'],
         url: 'https://www.bigreuse.org/',
         firstStep: {

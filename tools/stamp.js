@@ -59,6 +59,24 @@ function digest(shell) {
   return fnv1a(Buffer.concat(parts));
 }
 
+// The map's tile host, from src/data/tiles.js, into index.html's policy. The
+// page's <meta> policy and the server's header both apply, so a host missing
+// from either one blocks every tile. This runs first: index.html is a shell
+// file, so its bytes are part of the digest below.
+const INDEX = path.join(ROOT, 'index.html');
+const TILES = require(path.join(ROOT, 'src/data/tiles.js'));
+const imgSrc = "img-src 'self' data:" + (TILES.host ? ' ' + TILES.host : '') + ';';
+const page = fs.readFileSync(INDEX, 'utf8');
+const pageWant = page.replace(/img-src 'self' data:[^;]*;/, imgSrc);
+if (pageWant !== page) {
+  if (process.argv.includes('--check')) {
+    console.error(`index.html's img-src does not name the tile host in src/data/tiles.js.\n  Fix it:  npm run stamp`);
+    process.exit(1);
+  }
+  fs.writeFileSync(INDEX, pageWant);
+  console.log(`index.html: ${imgSrc}`);
+}
+
 const src = fs.readFileSync(SW, 'utf8');
 const want = digest(shellOf(src));
 const have = (src.match(/var SHELL_HASH = '([^']*)'/) || [])[1];

@@ -144,20 +144,20 @@
       {
         id: 'phl-phit',
         name: 'Philly Improv Theater (PHIT)',
-        neighborhood: 'Center City',
-        blurb: 'Improv and sketch school with cheap shows and a beginner level-one class made up entirely of people who have never done it.',
+        neighborhood: 'Old City',
+        blurb: 'An improv school without a theatre of its own: eight-week classes in Old City, starting with Improv 101 for people who have never done it, plus a monthly Community Night show at a Gayborhood venue.',
         interests: ['theater', 'social'],
-        url: 'https://phit.org/',
+        url: 'https://phillyimprovtheater.com/',
         firstStep: {
           kind: 'register',
-          label: 'Watch a cheap show, then sign up for Level 1',
-          url: 'https://phit.org/',
-          when: 'Shows most weekends; classes in terms'
+          label: 'Take the 90-minute intro workshop, then sign up for Improv 101',
+          url: 'https://phillyimprovtheater.com/intro-to-improv/',
+          when: 'Improv 101 terms start through the year; next in early January'
         },
         expect: [
-          'Level 1 assumes nothing and has no public performance early on',
+          'Improv 101 assumes nothing and has no public performance early on',
           'You will be on first-name terms with a dozen people within two sessions',
-          'Classes cost money; a show is cheap reconnaissance',
+          'Classes cost money; the monthly Community Night (21+, $10 cover) is cheap reconnaissance',
           'Being bad at it together is the entire activity'
         ],
         solo: 5, gentleness: 3, structure: 'course', commitment: 'seasonal', cost: 2,
@@ -294,7 +294,7 @@
       {
         id: 'phl-meditation',
         name: 'Philadelphia Meditation Center',
-        neighborhood: 'Center City',
+        neighborhood: 'Havertown + online',
         blurb: 'A small, non-sectarian meditation centre with free weekly sittings and introductions aimed squarely at people who have never done it.',
         interests: ['stillness', 'faith', 'support'],
         url: 'https://philadelphiameditation.org/',
@@ -314,25 +314,26 @@
         when: ['weekday-eve', 'weekend'], size: 'small', goals: ['routine', 'friends']
       },
       {
-        id: 'phl-swing',
-        name: 'Philly Swing Dance Society',
-        neighborhood: 'Center City',
-        blurb: 'Weekly swing dances with a beginner lesson beforehand. The lesson rotates partners, so you arrive alone and have danced with fifteen people by the end of the night.',
+        id: 'phl-jazzattack',
+        name: 'Jazz Attack',
+        neighborhood: 'Spring Garden',
+        blurb: 'Philly\'s weekly Lindy Hop and swing night: a drop-in beginner lesson, then two hours of social dancing, with a live band about once a month. Partners rotate in the lesson, so you arrive alone and have danced with fifteen people by the end of the night.',
         interests: ['dance', 'music', 'social', 'fitness'],
-        url: 'https://phillyswing.com/',
+        url: 'https://www.jazzattackswings.com/',
         firstStep: {
           kind: 'dropin',
-          label: 'Turn up for the beginner lesson before the dance',
-          url: 'https://phillyswing.com/',
-          when: 'Weekly dance night \u2014 check the site'
+          label: 'Turn up for the 8pm Lindy 101 lesson',
+          url: 'https://www.jazzattackswings.com/',
+          when: 'Every Thursday, lesson 8pm, dancing 9–11pm'
         },
         expect: [
-          'A beginner lesson runs before the dance — turn up for that and you are taught the basics',
-          'Partners rotate during the lesson, so you do not need to bring one',
+          'The beginner lesson is included with admission — arrive before 8:15 or you will not be let in',
+          'No partner or experience needed; partners rotate during the lesson',
+          'Around $10 on DJ nights and $15 on band nights, less for students and if you buy a day ahead',
           'One fixed night a week, which is what turns faces into friends'
         ],
         solo: 5, gentleness: 4, structure: 'drop-in', commitment: 'weekly', cost: 1,
-        when: ['weekday-eve', 'weekend'], size: 'medium', goals: ['friends', 'skill', 'routine']
+        when: ['weekday-eve'], size: 'medium', goals: ['friends', 'skill', 'routine']
       },
       {
         id: 'phl-pada',
@@ -470,11 +471,11 @@
         neighborhood: 'South Street',
         blurb: 'A board game cafe with hundreds of games, a game guide who recommends and teaches them, and open tables where strangers end up playing together.',
         interests: ['games', 'social'],
-        url: 'https://queenandrook.com/',
+        url: 'https://queenandrookcafe.com/',
         firstStep: {
           kind: 'visit',
           label: 'Come in and ask the game guide to teach you something',
-          url: 'https://queenandrook.com/',
+          url: 'https://queenandrookcafe.com/',
           when: 'Open most days and evenings'
         },
         expect: [

@@ -231,7 +231,7 @@
       {
         id: 'chi-cic',
         name: 'CIC Theater',
-        neighborhood: 'Uptown',
+        neighborhood: 'North Center',
         blurb: 'An indie improv theater with cheap classes and shows, less intimidating than the big schools and full of people doing this for the joy of it.',
         interests: ['theater', 'social'],
         url: 'https://www.cictheater.com/',
@@ -467,14 +467,14 @@
       {
         id: 'chi-chesscenter',
         name: 'Chicago Chess Center',
-        neighborhood: 'Rogers Park',
+        neighborhood: 'The Loop',
         blurb: 'A nonprofit chess club with open play, lessons and tournaments, set up specifically so the city has a permanent place to just turn up and play.',
         interests: ['games', 'social'],
-        url: 'https://chicagochesscenter.com/',
+        url: 'https://www.chichess.org/',
         firstStep: {
           kind: 'visit',
           label: 'Come to an open play session',
-          url: 'https://chicagochesscenter.com/',
+          url: 'https://www.chichess.org/',
           when: 'Open play most evenings; check the calendar'
         },
         expect: [

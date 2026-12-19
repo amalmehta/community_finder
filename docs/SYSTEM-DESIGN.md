@@ -30,7 +30,7 @@ flowchart TB
         direction TB
         intake["intake.js<br/><i>20 adaptive questions</i>"]
         match["match.js<br/><i>six weighted dimensions</i>"]
-        data["data/core.js + 13 city files<br/>+ universal.js<br/><i>310 listings, 32 interests</i>"]
+        data["data/core.js + 13 city files<br/>+ universal.js<br/><i>309 listings, 32 interests</i>"]
         prefs["preferences.js<br/><i>what you actually click</i>"]
         app["app.js<br/><i>results, saved list, tabs</i>"]
         art["art.js · dom.js<br/><i>drawings, shared helpers</i>"]
@@ -82,7 +82,7 @@ them existing.
 | File | Its job |
 |---|---|
 | `src/data/core.js` | The interest taxonomy — 32 interests in 6 groups — the city registry, and the location matcher. Everything else reads from here. |
-| `src/data/city-*.js` | Thirteen hand-curated metros, 310 organisations. Each registers itself with `FYC.addCity`, so adding a city means adding a file (and a line in `index.html` and `sw.js`). |
+| `src/data/city-*.js` | Thirteen hand-curated metros, 309 organisations. Each registers itself with `FYC.addCity`, so adding a city means adding a file (and a line in `index.html` and `sw.js`). |
 | `src/data/universal.js` | 27 recipes that build real, working deep links into national directories for any city nobody has curated. They produce the same shape a curated listing has, so everything downstream treats them identically. |
 | `src/intake.js` | The adaptive form. Pure functions: a state object in, the next question out. No DOM, so it is tested in Node. |
 | `src/match.js` | The scoring engine. A profile in, ranked and explained results out. Also pure. |
@@ -221,7 +221,7 @@ is auditable in an afternoon, and there is no supply chain. For something
 people are asked to trust with "I don't know anyone here", that trade is worth
 making.
 
-**Curated data, not an API.** 310 listings written by hand, each with a first
+**Curated data, not an API.** 309 listings written by hand, each with a first
 step, a cost, a commitment and what actually happens when you turn up. No API
 gives you that, which is the entire product. The cost is decay, which is why
 `tools/check-links.js` runs weekly in CI and opens an issue.
@@ -664,6 +664,118 @@ Who we are defending against, and what stops them.
   closed and pinned by a test.)
 - **`script-src 'unsafe-inline'`** is a real weakening, scoped to the theme
   script in the page head. Removing it needs a nonce pipeline and a build step.
+
+## More dynamic: live results, knobs, a map, motion (2026-12-19)
+
+The app was a form and then lists you read. Each answer did nothing visible
+until the end, and a list was a verdict you could only change by answering
+again. Four changes, each built so that doing something shows its effect.
+
+**The list so far.** Beside the four questions (under them on a phone), the
+city, how many places, and the first five, re-ranked on every pick before
+Continue and on every letter of the city. Before any interest is picked it
+is the whole city. A pick says what it did ("That answer: 2 new"), and new
+places are marked. `FYC.live.preview` ranks a copy of the session with the
+unsaved pick applied (`profileWith`), so nothing is recorded until Continue.
+
+**Knobs on Explore.** Folded under "Adjust the list": the interests answered,
+each a switch; how easy a place must be to walk into alone, a three-stop
+slider; free on weekdays, weeknights, weekends; cost. `FYC.live.tweak` lays
+them over the profile without changing it, so "Back to my answers" is
+exact. The rows slide to their new places (FLIP, in `FYC.live.flip`) and a
+line says what moved. Stored in `fyc.tweaks.v1`; Start over clears them.
+
+**Saved places in order.** Up next is the first saved place not done, so the
+order of Saved is the plan. A grip on each row drags it (pointer events, so
+mouse and touch), and with the grip focused the arrow keys move it, with the
+new position announced.
+
+**Motion.** Tab changes and opening a listing are view transitions, the
+row's picture growing into the listing's where the browser has the API
+(Safari 18, Chrome 111). Rows slide rather than jump, the count in the list
+so far ticks to its new value, rows and pills give under a press, and a
+folded saved row eases open. "In 3 days" is redrawn when the date turns and
+when the app comes back to the front on a later day, because the Mac app
+stays open for days. Under Reduce Motion none of it moves: `vt()` and
+`flip()` check the setting, and the stylesheet turns off transitions.
+
+**The map.** A List/Map switch on Explore when at least two matches have a
+spot. `src/map.js` is a small slippy map with no library (the page's policy
+allows only its own scripts): OpenStreetMap tiles, drag, wheel, pinch,
+double-click, keys, a pin per place, and dashed circles for places that are
+an area rather than an address. Every match in the city with a spot is
+pinned; the ones in your list are drawn full. Picking a pin opens its card
+(where, the next date, and Open or the organisation's own page) and its row.
+
+The map is the first thing the app loads from somewhere else, so it asks
+first, names OpenStreetMap and says it will see the area being looked at.
+Until that yes, and whenever List is chosen, no tile is requested. The
+tiles are allowed by one more `img-src` host in both policies (the page's
+and the server's), are never cached by the service worker, and offline the
+map says it needs a connection and still shows the pins. In the dark theme
+the tiles are dimmed, not inverted.
+
+**Where places are.** `src/data/places.js`, generated: for each listing with
+one place or one clear area, the address or area from the organisation's
+own page (that page is kept as `source`), geocoded with Nominatim, or the US
+Census geocoder where Nominatim matched only the street. 198 of 309 listings
+have one; the rest happen across a city, move, or are online, and the map
+says so. A test keeps every point within 60 km of its city and every entry
+tied to a real listing with a source. A library system is pinned at its
+central library, and its card says any branch works. A match on the street
+rather than the building is dropped, not guessed at.
+
+Finding the addresses meant reading every listing's own site again, which
+turned up what a link check cannot:
+
+- **Gone, and removed:** Game Haus (Glendale; closed, and its domain now
+  redirects to a gambling site), Recycled Reads (Austin; the library's page
+  says permanently closed), HUGE Improv Theater (Minneapolis; closed October
+  2024). In their place, so neither city loses the interest: Friday Night
+  Board Gaming at Paper Hero's Games in Van Nuys, and ushering at Theatre in
+  the Round in Cedar-Riverside.
+- **Domains that now answer for someone else:** the Minneapolis Audubon
+  chapter (renamed Land of Lakes Bird Alliance; old domain now a gambling
+  site), Emerald Tavern, Chicago Chess Center, The Record Co., Queen & Rook,
+  Denver Turnverein, Labyrinth, Silverlake Conservatory and the Portland
+  hackerspace each point at their real site now.
+- **Renamed or moved:** Asmbly (was Austin Hackerspace), Humane Colorado
+  (was the Dumb Friends League), and about twenty new neighbourhoods,
+  among them Digital Gym, Curious Comedy, SCRAP, Literary Arts, Nova Labs
+  (Fairfax, not Reston) and the Philadelphia meditation centre (Havertown).
+- **Settled on a second pass**, each from the organisation's own site:
+  - Closed, and replaced with the nearest equivalent so no city loses an
+    interest:
+    - Philly Swing (its domain shows a Delaware festival) → Jazz Attack's
+      Thursday Lindy night.
+    - Fab Lab San Diego ("Operated 2007–2018") → the Central Library's
+      free IDEA Lab.
+    - Bovine Metropolis (a "Launching Soon" page) → RISE Comedy's Thursday
+      drop-in.
+    - NYC Fixers Collective (nothing since 2014) → Brooklyn Repair Cafe.
+    - Austin Partners in Education (its programmes moved to the district;
+      its homepage now carries injected spam links) → AuSOME, the maths
+      classroom volunteers it points to.
+    - Open Seattle (its domain carries casino spam; the Meetup group is
+      gone) → Seattle Community Network's monthly hack night.
+  - Renamed, with new domains: San Diego Bird Alliance (was San Diego
+    Audubon), SF Civic Tech (was Code for San Francisco, now online only),
+    the San Diego Track Club (sdtc.com is for sale), and ctrl-H, now PDX
+    Hackerspace. Claims their own sites no longer support were dropped:
+    loaner binoculars, pace groups, weekend runs.
+  - PHIT is at phillyimprovtheater.com now; phit.org is parked. Classes
+    are in Old City, and the first step is the intro workshop.
+  - The bird alliance's walks are free and open to all, but each needs
+    registering for, and they are not reliably weekend mornings.
+
+**Where tiles come from.** `src/data/tiles.js` names the source once: the
+URL template, its name, attribution and privacy page. The map draws from
+it, the question before the map names it, the server builds its policy's
+`img-src` from it, and `npm run stamp` writes the same host into
+`index.html`'s policy; the tests fail if any of them disagree.
+OpenStreetMap's own servers are for light use, so the production preflight
+warns while they are the source. Moving to a provider is DEPLOY.md's "Map
+tiles": an account and a domain-restricted key, one file, `npm run stamp`.
 
 ## Scale
 
@@ -1148,7 +1260,9 @@ world moves on.
   actually find easy to walk into.
 - **The data is a point-in-time snapshot.** The weekly link check catches a
   dead URL; it cannot catch a group that still has a website and stopped
-  meeting.
+  meeting, or a lapsed domain that now answers with somebody else's page.
+  The address check on 2026-12-19 found several of each, two redirecting
+  to gambling sites.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.

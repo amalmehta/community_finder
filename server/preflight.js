@@ -118,6 +118,12 @@ function checkProduction(env) {
     warnings.push('TRUST_PROXY is 0. Behind a proxy every visitor shares one address and the signup and login limits lock everyone out. deploy/compose.yaml sets 1.');
   }
 
+  // Volunteers run OpenStreetMap's own tile servers for light use; a public
+  // site with real traffic should name a provider in src/data/tiles.js.
+  const TILES = require('../src/data/tiles.js');
+  if (TILES.host === 'https://tile.openstreetmap.org') {
+    warnings.push('The map draws from OpenStreetMap\'s own tile servers, which are for light use. Before real traffic, switch src/data/tiles.js to a tile provider (DEPLOY.md, "Map tiles").');
+  }
   return { errors, warnings };
 }
 

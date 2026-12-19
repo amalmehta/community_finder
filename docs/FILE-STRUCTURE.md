@@ -42,12 +42,16 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | Path | Lines | What it is |
 |---|---:|---|
 | `src/data/core.js` | 347 | The interest taxonomy (32 interests, 6 groups), the city registry, the location matcher, and the circle prompt sets. Everything else reads from here. |
-| `src/data/city-*.js` | 207–694 | Thirteen hand-curated metros, 310 listings. Each registers itself with `FYC.addCity`. The tests and the link checker read the directory, so a new file is picked up automatically. |
+| `src/data/city-*.js` | 207–694 | Thirteen hand-curated metros, 309 listings. Each registers itself with `FYC.addCity`. The tests and the link checker read the directory, so a new file is picked up automatically. |
 | `src/data/universal.js` | 564 | 27 recipes that build real deep links into national directories for any uncurated city, in the same shape a curated listing has. |
 | `src/intake.js` | 655 | The form: the four-question start (`QUICK`: city, how long, which newcomer, what you miss), then ~37 adaptive questions for tuning, a priority function, and an honest progress total. Pure, so it tests in Node. |
 | `src/match.js` | 296 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
 | `src/schedule.js` | 273 | When a place's first step next runs: dates in the city's own time zone, the line Up next and a listing show, the days offered for a buddy, and the calendar file. Pure, tested in Node. |
 | `src/data/schedules.js` | 365 | Each curated listing's schedule as data (days, part of the day, and a start time only where the organisation's own page states it, with that page and the day it was checked). Every listing has a line, null included. |
+| `src/live.js` | 133 | Results that answer as you change things: the list so far beside the questions, the knobs on Explore laid over the answers without changing them, what moved between two rankings, and the slide of rows into their new places. Pure apart from the slide; tested in Node. |
+| `src/map.js` | 271 | A small map with no library: tiles from the source in `src/data/tiles.js`, pins, drag, wheel, pinch and keys. Projection and fitting are pure and tested in Node. |
+| `src/data/places.js` | generated | Where a listing's first step happens, for the listings that have one place or one area: the address or area from the organisation's own page, that page, and the point geocoded from it. Listings that happen across a city, move around or are online have none. |
+| `src/data/tiles.js` | 41 | Where the map's tiles come from, named once: the URL template, name, attribution and privacy page. The map, the server's policy and (through `npm run stamp`) the page's policy all read it. DEPLOY.md says how to switch to a provider. |
 | `src/triage.js` | 124 | A first triage for someone new to a city: the line on why this place first, the first-week list of official pages and who gets which, and whether someone is new enough for either. Pure functions, tested in Node. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
