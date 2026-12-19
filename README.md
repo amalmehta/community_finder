@@ -103,7 +103,9 @@ flowchart LR
 
 All of that runs in your browser. There is no build step, no dependency and no
 network call — the listings are plain `<script>` tags, so `open index.html`
-works off the disk. A service worker keeps a copy so it opens with no signal.
+works off the disk. The one exception is the map on Explore, which you have
+to ask for: its tiles come from OpenStreetMap, and it says so before it loads
+any. A service worker keeps a copy so it opens with no signal.
 With a Node server behind it the same app adds accounts, circles, buddies and messages;
 without one it falls back to the finder alone.
 

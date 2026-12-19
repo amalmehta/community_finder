@@ -443,14 +443,15 @@ const MIME = {
   '.xml': 'application/xml; charset=utf-8'
 };
 
-// The app loads no third-party scripts, styles, fonts or images, so the policy
-// can be strict. 'unsafe-inline' covers only the theme script in index.html,
+// The app loads no third-party scripts, styles or fonts, so the policy can be
+// strict. The one outside image source is OpenStreetMap's tiles, for the map
+// on Explore, which loads them only once someone asks to see it. 'unsafe-inline' covers only the theme script in index.html,
 // which has to run before the stylesheet renders.
 const CSP = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline'",
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data:",
+  "img-src 'self' data: https://tile.openstreetmap.org",
   "connect-src 'self'",
   // The one <form> in the app cancels its own submit and sends the request
   // itself. index.html has said 'none' since it was written; this header was

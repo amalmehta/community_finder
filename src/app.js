@@ -41,6 +41,17 @@
     return A ? A.scene(name) : null;
   }
 
+  /**
+   * Run a DOM change as a view transition where the browser has them, so the
+   * old screen eases into the new one rather than being swapped. Nothing
+   * moves under Reduce Motion, or where the API is missing.
+   */
+  function vt(fn) {
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!document.startViewTransition || reduce || document.hidden) return fn();
+    try { return document.startViewTransition(fn); } catch (e) { fn(); }
+  }
+
   function track(type, org) {
     if (FYC.prefs) FYC.prefs.record(type, org);
   }
@@ -50,7 +61,8 @@
   // ---------- storage ----------
   var KEY = {
     plan: 'fyc.plan.v1', profile: 'fyc.profile.v1', feedback: 'fyc.feedback.v1',
-    intake: 'fyc.intake.v1', tab: 'fyc.tab.v1', firstweek: 'fyc.firstweek.v1'
+    intake: 'fyc.intake.v1', tab: 'fyc.tab.v1', firstweek: 'fyc.firstweek.v1',
+    tweaks: 'fyc.tweaks.v1', mapview: 'fyc.mapview.v1'
   };
   function load(key, fallback) {
     try {
@@ -200,6 +212,10 @@
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter') { e.preventDefault(); submit(q, input.value); }
       });
+      // The list appears the moment the city is one with a hand-picked list.
+      if (isCity) input.addEventListener('input', function () {
+        paintPeek(profileWith(q, input.value.trim() || null));
+      });
       box.appendChild(input);
       answer = function () { return input.value; };
       setTimeout(function () { input.focus(); }, 30);
@@ -255,6 +271,7 @@
             else if (picked.length < (q.max || 99)) picked.push(o.id);
             btn.setAttribute('aria-pressed', picked.indexOf(o.id) !== -1 ? 'true' : 'false');
             paintLimit();
+            paintPeek(profileWith(q, picked.slice()));
           }
         }, [el('span', { class: 'key', 'aria-hidden': 'true', text: String(idx + 1) }), pic, el('span', { text: o.label })]);
         pills.appendChild(btn);
@@ -320,6 +337,7 @@
   function startOver() {
     undoSession = JSON.parse(JSON.stringify(session));
     newSession();
+    tweaks = {}; save(KEY.tweaks, tweaks); knobsEl = null;
     $('#results').hidden = true;
     paintIntake();
   }
@@ -447,6 +465,84 @@
     settleTimer = setTimeout(done, 400);
   }
 
+  // ---------- the list so far (2026-12-19) ----------
+  // Beside the questions, what they add up to: the city, how many places,
+  // the first few, re-ranked with every tap. The form used to be four
+  // screens of input with nothing to show for it until the end, so no
+  // answer visibly did anything. Here each one moves the list.
+
+  /** The profile as it would be with `value` given for `q`, unsaved. */
+  function profileWith(q, value) {
+    var s = JSON.parse(JSON.stringify(session));
+    if (q && value != null && !(Array.isArray(value) && !value.length)) I.answer(s, q, value);
+    return I.toProfile(s);
+  }
+
+  function peekHost() {
+    var h = $('#peek');
+    if (h) return h;
+    h = el('aside', { id: 'peek', class: 'peek', 'aria-label': 'Your list so far', hidden: true });
+    var intake = $('#intake');
+    intake.parentNode.insertBefore(h, intake.nextSibling);
+    return h;
+  }
+
+  var peekIds = [];
+  var peekTotal = null;
+  /** The count steps from what it was to what it is, over a quarter second. */
+  function countTo(node, from, to) {
+    if (!node || from == null || from === to || !window.requestAnimationFrame) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    var t0 = null;
+    var word = to === 1 ? ' place' : ' places';
+    function step(t) {
+      if (t0 == null) t0 = t;
+      var k = Math.min(1, (t - t0) / 260);
+      node.textContent = Math.round(from + (to - from) * (1 - Math.pow(1 - k, 3))) + word;
+      if (k < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  function paintPeek(p) {
+    var host = peekHost();
+    var wrap = host.parentNode;
+    var pv = FYC.live && FYC.live.preview(p, 5);
+    var on = !!(pv && pv.curated && pv.orgs.length) && !$('#intake').hidden && !!$('#intake').firstChild;
+    host.hidden = !on;
+    wrap.classList.toggle('with-peek', on);
+    if (!on) { peekIds = []; return; }
+
+    var ids = pv.orgs.map(function (o) { return o.id; });
+    var mv = FYC.live.moves(peekIds, ids);
+    var first = FYC.live.rects(host.querySelectorAll('[data-id]'), function (n) { return n.getAttribute('data-id'); });
+    var before = peekIds;
+    peekIds = ids;
+
+    host.innerHTML = '';
+    host.appendChild(el('p', { class: 'peek-head' }, [
+      el('b', { text: pv.city }),
+      el('span', { class: 'peek-n', text: pv.total + (pv.total === 1 ? ' place' : ' places') })
+    ]));
+    countTo(host.querySelector('.peek-n'), peekTotal, pv.total);
+    peekTotal = pv.total;
+    host.appendChild(el('p', { class: 'peek-sub', text: pv.open
+      ? 'Everything here, before you pick. Each answer re-ranks it.'
+      : (before.length && FYC.live.movesText(mv)) ? 'That answer: ' + FYC.live.movesText(mv) + '.' : 'Top of your list so far' }));
+    var list = el('ol', { class: 'peek-list' });
+    pv.orgs.forEach(function (o) {
+      var when = nextLine(o);
+      list.appendChild(el('li', { 'data-id': o.id, class: mv.came.indexOf(o.id) !== -1 && before.length ? 'came' : '' }, [
+        orgPic(o, 'row-pic'),
+        el('span', { class: 'row-text' }, [
+          el('span', { class: 'row-name', text: o.name }),
+          el('span', { class: 'row-sub', text: when || o.neighborhood || '' })
+        ])
+      ]));
+    });
+    host.appendChild(list);
+    FYC.live.flip(list.children, function (n) { return n.getAttribute('data-id'); }, first);
+  }
+
   function paintIntake() {
     var host = $('#intake');
     var from = host.firstChild ? host.offsetHeight : 0;
@@ -473,6 +569,7 @@
     }
 
     settleHeight(host, from);
+    paintPeek(I.toProfile(session));
 
     // Move focus to the new question, so keyboard and screen-reader users are
     // not left behind at the button they just pressed.
@@ -502,8 +599,7 @@
     session.early = false;
     save(KEY.intake, session);
     $('#results').hidden = true;
-    showTab('find');
-    paintIntake();
+    showTab('find', paintIntake);
   }
 
   /** Build the profile and show results. `early` = they pressed the escape. */
@@ -532,6 +628,7 @@
     host.style.height = '';
     host.classList.remove('settling');
     host.innerHTML = '';
+    paintPeek(null);
 
     if (!p.interests.length) {
       $('#results').innerHTML = '';
@@ -551,7 +648,158 @@
       $('#results').hidden = false;
       return;
     }
-    render(FYC.match(p), p);
+    showResults(p);
+  }
+
+
+  // ---------- the knobs on Explore (2026-12-19) ----------
+  // The answers are a starting point, not a verdict. These lay over them
+  // without changing them: switch an interest off, say how easy a place has
+  // to be to walk into alone, when you are free, what it may cost. The list
+  // re-ranks in place and says what moved.
+  var tweaks = load(KEY.tweaks, {}) || {};
+  var knobsEl = null;
+  var knobsFor = null;          // the profile the knobs were drawn for
+  var knobsOpen = false;
+
+  // ---------- the map (2026-12-19) ----------
+  // Off until asked for, and asked once: its tiles are the one thing the app
+  // loads from somewhere else (OpenStreetMap, which sees the area you look
+  // at). `ok` remembers the yes; `on` is whether the map is showing.
+  var mapState = load(KEY.mapview, { on: false, ok: false, view: null }) || { on: false, ok: false, view: null };
+  var mapCtl = null;
+  function placeOf(org) { return (FYC.PLACES && FYC.PLACES[org.id]) || null; }
+
+  var COMFORT_TEXT = { 1: 'Gentle starts only', 2: 'Fine with a reason to be there', 3: 'Anything, I will walk in' };
+  var WHEN_TEXT = [['weekday-day', 'Weekdays'], ['weekday-eve', 'Weeknights'], ['weekend', 'Weekends']];
+  var BUDGET_TEXT = [[0, 'Free'], [1, 'Cheap'], [2, 'Any']];
+
+  /** The answers the knobs were set against; new answers start them afresh. */
+  function answersSig(p) {
+    return JSON.stringify([p.interests, p.comfort, p.budget, p.when]);
+  }
+
+  function setTweak(k, v) {
+    if (v == null) delete tweaks[k]; else tweaks[k] = v;
+    tweaks.sig = answersSig(knobsFor);
+    save(KEY.tweaks, tweaks);
+    showResults(knobsFor, true);
+  }
+
+  function buildKnobs(base) {
+    // Folded by default, so the list keeps the column; it stays open once
+    // opened, through every re-rank.
+    var off = (tweaks.off || []).filter(function (id) { return base.interests.indexOf(id) !== -1; });
+    var box = el('details', { class: 'knobs' });
+    if (knobsOpen) box.open = true;
+    box.addEventListener('toggle', function () { knobsOpen = box.open; });
+    var n = off.length + (tweaks.comfort ? 1 : 0) + (tweaks.budget != null ? 1 : 0) + (Array.isArray(tweaks.when) ? 1 : 0);
+    box.appendChild(el('summary', {}, [el('span', { text: 'Adjust the list' }),
+      n ? el('span', { class: 'knobs-n', text: n + ' changed' }) : null]));
+    var said = el('p', { class: 'knobs-said', role: 'status' });
+
+    function pillRow(label, items) {
+      return el('div', { class: 'knob' }, [el('span', { class: 'knob-label', text: label }),
+        el('div', { class: 'knob-pills' }, items)]);
+    }
+    function pill(key, text, on, onclick) {
+      return el('button', { type: 'button', class: 'kpill', 'data-k': key, 'aria-pressed': on ? 'true' : 'false', onclick: onclick }, [text]);
+    }
+
+    // Interests: the ones answered, each one a switch.
+    if (base.interests.length > 1) {
+      box.appendChild(pillRow('Into', base.interests.slice(0, 8).map(function (id) {
+        var on = off.indexOf(id) === -1;
+        return pill('i-' + id, (FYC.INTERESTS[id] || {}).label || id, on, function () {
+          var now = off.slice();
+          var at = now.indexOf(id);
+          if (at === -1) now.push(id); else now.splice(at, 1);
+          // The last one on stays on: nothing to rank is not a list.
+          if (now.length >= base.interests.length) return;
+          setTweak('off', now.length ? now : null);
+        });
+      })));
+    }
+
+    // Walking in alone: a slider, three stops.
+    var cv = tweaks.comfort || base.comfort || 2;
+    var cText = el('span', { class: 'knob-value', text: COMFORT_TEXT[cv] });
+    var range = el('input', { type: 'range', min: '1', max: '3', step: '1', value: String(cv), 'data-k': 'comfort',
+      'aria-label': 'Walking in alone', 'aria-valuetext': COMFORT_TEXT[cv] });
+    range.addEventListener('input', function () {
+      cText.textContent = COMFORT_TEXT[range.value];
+      range.setAttribute('aria-valuetext', COMFORT_TEXT[range.value]);
+    });
+    range.addEventListener('change', function () { setTweak('comfort', +range.value); });
+    box.appendChild(el('div', { class: 'knob' }, [
+      el('span', { class: 'knob-label', text: 'Walking in alone' }),
+      el('div', { class: 'knob-range' }, [range, cText])
+    ]));
+
+    // Free on.
+    var when = Array.isArray(tweaks.when) ? tweaks.when : (base.when || []).filter(function (w) { return w !== 'flexible'; });
+    box.appendChild(pillRow('Free on', WHEN_TEXT.map(function (w) {
+      var on = when.indexOf(w[0]) !== -1;
+      return pill('w-' + w[0], w[1], on, function () {
+        var now = when.slice(), at = now.indexOf(w[0]);
+        if (at === -1) now.push(w[0]); else now.splice(at, 1);
+        setTweak('when', now);
+      });
+    })));
+
+    // Budget.
+    var bv = tweaks.budget != null ? tweaks.budget : (base.budget == null ? 2 : base.budget);
+    box.appendChild(pillRow('Cost', BUDGET_TEXT.map(function (b) {
+      return pill('b-' + b[0], b[1], bv === b[0], function () { setTweak('budget', b[0]); });
+    })));
+
+    box.appendChild(el('div', { class: 'knobs-foot' }, [said,
+      el('button', { type: 'button', class: 'linkish knobs-reset', 'data-k': 'reset', hidden: !FYC.live.tweaked(tweaks), onclick: function () {
+        tweaks = {}; save(KEY.tweaks, tweaks); showResults(knobsFor, true);
+      } }, ['Back to my answers'])]));
+    return box;
+  }
+
+  var shownIds = [];
+  /**
+   * Rank and draw the list for profile `p` with the knobs laid over it.
+   * `moved` is true when a knob changed: rows slide from where they were.
+   */
+  function showResults(p, moved) {
+    var listWas = $('#results .browse-list');
+    var scroll = listWas ? listWas.scrollTop : 0;
+    var first = moved ? FYC.live.rects(document.querySelectorAll('#results .row[data-id]'),
+      function (n) { return n.getAttribute('data-id'); }) : null;
+    var focusKey = moved && document.activeElement && document.activeElement.getAttribute
+      ? document.activeElement.getAttribute('data-k') : null;
+
+    // Knobs set against other answers would quietly override the new ones.
+    if (!moved && tweaks.sig && tweaks.sig !== answersSig(p)) { tweaks = {}; save(KEY.tweaks, tweaks); }
+    var tp = FYC.live.tweak(p, tweaks);
+    var m = FYC.match(tp);
+    var ids = m.results.slice(0, 8).map(function (r) { return r.org.id; });
+    var said = moved ? FYC.live.movesText(FYC.live.moves(shownIds, ids)) : '';
+    shownIds = ids;
+
+    // Drawn afresh each time, holding the knobs' state; focus is put back
+    // on the one that was pressed.
+    if (!moved) knobsFor = p;
+    knobsEl = buildKnobs(knobsFor);
+    render(m, tp, knobsEl);
+
+    var listNow = $('#results .browse-list');
+    if (listNow) listNow.scrollTop = scroll;
+    if (moved) {
+      var s = knobsEl.querySelector('.knobs-said');
+      var line = said ? said.charAt(0).toUpperCase() + said.slice(1) + '.' : 'Same list.';
+      if (s) s.textContent = line;
+      announce(line);
+      FYC.live.flip(document.querySelectorAll('#results .row[data-id]'), function (n) { return n.getAttribute('data-id'); }, first);
+      var back = focusKey && knobsEl.querySelector('[data-k="' + focusKey + '"]');
+      // "Back to my answers" hides itself; the fold's own line takes focus.
+      if (back && back.hidden) back = knobsEl.querySelector('summary');
+      if (back) back.focus({ preventScroll: true });
+    }
   }
 
   // ---------- results ----------
@@ -711,7 +959,7 @@
     if (s) s.textContent = text;
   }
 
-  function render(m, p) {
+  function render(m, p, knobs) {
     var host = $('#results');
     host.innerHTML = '';
 
@@ -777,6 +1025,27 @@
     }
 
     function pick(i, push) {
+      // Choosing a row eases the listing in, and the row's picture grows
+      // into the listing's. Up and down in the list swap it straight away.
+      if (!push) return choose(i, push);
+      // Opening a listing is asking to read it, map or not.
+      leaveMap();
+      var rowPic = buttons[i] && buttons[i].querySelector('.row-pic');
+      if (rowPic) rowPic.style.viewTransitionName = 'org-pic';
+      var t = vt(function () {
+        if (rowPic) rowPic.style.viewTransitionName = '';
+        choose(i, push);
+        var dp = detail.querySelector('.detail-head .pic-badge');
+        if (dp) dp.style.viewTransitionName = 'org-pic';
+      });
+      var clear = function () {
+        if (rowPic) rowPic.style.viewTransitionName = '';
+        var dp = detail.querySelector('.detail-head .pic-badge');
+        if (dp) dp.style.viewTransitionName = '';
+      };
+      if (t && t.finished) t.finished.then(clear, clear); else clear();
+    }
+    function choose(i, push) {
       at = i;
       // Held by id, so re-ranking after a changed answer reopens the listing
       // you were reading rather than whatever now sits in that slot.
@@ -784,6 +1053,19 @@
       buttons.forEach(function (b, j) {
         b.setAttribute('aria-current', j === i ? 'true' : 'false');
       });
+      if (mapState.on && mappable) {
+        // The map stays as it is while another pin is chosen: only its card changes.
+        if (mapCtl && detail.querySelector('.map-stage')) {
+          var oldCard = detail.querySelector('.map-card');
+          if (oldCard) oldCard.replaceWith(mapCard(items[i].r.org));
+          mapCtl.select(placeOf(items[i].r.org) ? items[i].r.org.id : null);
+          return;
+        }
+        if (mapCtl) { mapCtl.destroy(); mapCtl = null; }
+        detail.innerHTML = '';
+        detail.appendChild(mapPane(i));
+        return;
+      }
       detail.innerHTML = '';
       detail.appendChild(detailPane(items[i].r, p, back, repaintRows));
       detail.scrollTop = 0;
@@ -827,7 +1109,7 @@
       if (it.head) rows.appendChild(el('li', { class: 'rows-head', text: it.head }));
       var b = el('button', {
         class: 'row' + (inPlan(it.r.org.id) ? ' is-saved' : ''),
-        type: 'button', 'aria-current': 'false',
+        type: 'button', 'aria-current': 'false', 'data-id': it.r.org.id,
         onclick: function () { pick(i, true); },
         onkeydown: rowKeys
       }, [
@@ -844,11 +1126,123 @@
       rows.appendChild(el('li', {}, [b]));
     });
 
+    // Every match in the city with one spot goes on the map, not just the
+    // top of the list: in a city where the first picks are citywide, the
+    // map would otherwise be two pins. The ones in your list are drawn full.
+    var inList = {};
+    items.forEach(function (it) { inList[it.r.org.id] = true; });
+    var mapOrgs = (hasCurated ? m.results : []).map(function (r) { return r.org; }).filter(placeOf);
+    var mappable = mapOrgs.length >= 2;
+    if (!mappable) mapState.on = false;
+    wrap.classList.toggle('map-on', !!mapState.on);
+    if (mapCtl) { mapCtl.destroy(); mapCtl = null; }
+
+    /** Back to the list without a transition: for a link, Back, or a row opened. */
+    function leaveMap() {
+      if (!mapState.on) return;
+      mapState.on = false;
+      save(KEY.mapview, mapState);
+      wrap.classList.remove('map-on');
+      wrap.querySelectorAll('.viewseg button').forEach(function (b, j) { b.setAttribute('aria-pressed', j === 0 ? 'true' : 'false'); });
+      if (mapCtl) { mapCtl.destroy(); mapCtl = null; }
+    }
+
+    function setMap(on) {
+      vt(function () {
+        mapState.on = on;
+        save(KEY.mapview, mapState);
+        wrap.classList.toggle('map-on', on);
+        wrap.querySelectorAll('.viewseg button').forEach(function (b, j) {
+          b.setAttribute('aria-pressed', (j === 1) === on ? 'true' : 'false');
+        });
+        if (mapCtl) { mapCtl.destroy(); mapCtl = null; }
+        choose(at, false);
+      });
+    }
+
+    /** Under the map: the chosen place, where, when, and the way in. */
+    function mapCard(org) {
+      var pl = placeOf(org), when = nextLine(org);
+      var j = -1;
+      items.forEach(function (it, k) { if (it.r.org.id === org.id) j = k; });
+      return el('div', { class: 'map-card', role: 'status' }, [
+        el('span', { class: 'pic-badge', 'data-group': groupForOrg(org) }, [orgPic(org)]),
+        el('div', { class: 'map-card-text' }, [
+          el('b', { text: org.name }),
+          el('span', { text: pl ? (pl.kind === 'area' ? 'Around ' + pl.where : pl.where) : 'No single spot: ' + (org.neighborhood || 'see the listing') }),
+          el('span', { class: 'map-card-when', text: when ? 'Next: ' + when : org.firstStep.label })
+        ]),
+        j !== -1
+          ? el('button', { class: 'btn sm', type: 'button', onclick: function () { setMap(false); setTimeout(function () { pick(j, true); }, 0); } }, ['Open'])
+          : el('a', { class: 'btn sm ghost', href: org.firstStep.url || org.url, target: '_blank', rel: 'noopener noreferrer',
+            onclick: function () { track('open', org); } }, ['Their page \u2197'])
+      ]);
+    }
+
+    /** The map pane: the question, or the map with a card for the chosen pin. */
+    function mapPane(i) {
+      var pane = el('div', { class: 'map-pane' });
+      if (!mapState.ok) {
+        pane.appendChild(el('div', { class: 'map-ask' }, [
+          el('h2', { text: 'See these on a map?' }),
+          el('p', { text: 'The map is drawn from OpenStreetMap. Your device asks it for the streets around ' + where +
+            ', so OpenStreetMap sees the area you look at, the way any map site would. Nothing about you or your answers goes with it.' }),
+          el('div', { class: 'actions' }, [
+            el('button', { class: 'btn', type: 'button', onclick: function () {
+              mapState.ok = true; save(KEY.mapview, mapState); mapCtl = null; choose(at, false);
+              setTimeout(function () { var mp = detail.querySelector('.map'); if (mp) mp.focus({ preventScroll: true }); }, 30);
+            } }, ['Show the map']),
+            el('button', { class: 'btn ghost', type: 'button', onclick: function () {
+              setMap(false);
+              setTimeout(function () { var b = wrap.querySelector('.viewseg button'); if (b) b.focus(); }, 30);
+            } }, ['Keep the list'])
+          ])
+        ]));
+        return pane;
+      }
+      var stage = el('div', { class: 'map-stage' });
+      pane.appendChild(stage);
+      var org = items[i].r.org;
+      pane.appendChild(mapCard(org));
+      var listed = mapOrgs.filter(function (o) { return inList[o.id]; }).length;
+      pane.appendChild(el('p', { class: 'map-note', text: mapOrgs.length + ' places here match and have one spot to go to; ' +
+        listed + ' of them are in your list, drawn full. The rest of your list happens across the city, moves around, or is online.' }));
+      // Drawn once the pane is in the page, so it knows its size.
+      setTimeout(function () {
+        if (!stage.isConnected) return;
+        mapCtl = FYC.map.draw(stage, {
+          pins: mapOrgs.map(function (o) {
+            var q = placeOf(o);
+            return { id: o.id, lat: q.lat, lng: q.lng, area: q.kind === 'area', label: o.name, group: groupForOrg(o), faint: !inList[o.id] };
+          }),
+          view: mapState.view && mapState.view.city === where ? mapState.view : null,
+          selected: placeOf(org) ? org.id : null,
+          onPick: function (id) {
+            var j = -1;
+            items.forEach(function (it, k) { if (it.r.org.id === id) j = k; });
+            if (j !== -1) { choose(j, false); if (buttons[j]) buttons[j].scrollIntoView({ block: 'nearest' }); return; }
+            // Not in the list: its card, and the way to its own page.
+            var o = mapOrgs.filter(function (x) { return x.id === id; })[0];
+            var oldCard = detail.querySelector('.map-card');
+            if (o && oldCard) oldCard.replaceWith(mapCard(o));
+            buttons.forEach(function (b) { b.setAttribute('aria-current', 'false'); });
+            mapCtl.select(id);
+          },
+          onMove: function (v) { mapState.view = { lat: v.lat, lng: v.lng, z: v.z, city: where }; save(KEY.mapview, mapState); }
+        });
+      }, 0);
+      return pane;
+    }
+
     var more = !I.done(session);
     var listCol = el('aside', { class: 'browse-list' }, [
       el('div', { class: 'browse-bar' }, [
         el('h2', { text: where }),
         el('span', { class: 'browse-n', text: String(items.length) }),
+        mappable ? el('div', { class: 'viewseg', role: 'group', 'aria-label': 'Show as' }, [
+          el('button', { type: 'button', 'aria-pressed': mapState.on ? 'false' : 'true', onclick: function () { setMap(false); } }, ['List']),
+          el('button', { type: 'button', 'aria-pressed': mapState.on ? 'true' : 'false', onclick: function () { setMap(true); } }, ['Map'])
+        ]) : null,
         el('button', { class: 'linkish', type: 'button', onclick: function () {
           if (!more) return startOver();
           // Asking to change an answer is asking to be in the form, so the
@@ -881,6 +1275,7 @@
       ]));
     }
 
+    if (knobs && hasCurated) listCol.appendChild(knobs);
     listCol.appendChild(rows);
 
     // With a backend, the other door: circles near here on the same interests,
@@ -900,6 +1295,7 @@
       var found = -1;
       items.forEach(function (it, i) { if (it.r.org.id === id) found = i; });
       if (found === -1) return;
+      leaveMap();
       pick(found, false);
       wrap.classList.add('on-detail');
       setTitle(items[found].r.org.name);
@@ -908,6 +1304,7 @@
 
     // ?org= wins over what was last open: it is either a link someone
     // followed or a history entry being replayed, and both are explicit.
+    if (urlOrg()) leaveMap();
     var wanted = urlOrg() || browsePick;
     var was = 0;
     items.forEach(function (it, i) { if (it.r.org.id === wanted) was = i; });
@@ -1246,6 +1643,75 @@
     }));
   }
 
+
+  // ---------- saved places, in the order you mean to go (2026-12-19) ----------
+  // Up next is the first saved place not yet done, so the order is the plan.
+  // Drag a row by its grip, or focus the grip and use the arrow keys.
+
+  function movePlan(from, to) {
+    if (to < 0 || to >= plan.length || from === to) return;
+    var first = FYC.live.rects(document.querySelectorAll('.saved-list [data-id]'), function (n) {
+      return n.getAttribute('data-id');
+    });
+    var item = plan.splice(from, 1)[0];
+    plan.splice(to, 0, item);
+    save(KEY.plan, plan);
+    renderPlan();
+    FYC.live.flip(document.querySelectorAll('.saved-list [data-id]'), function (n) { return n.getAttribute('data-id'); }, first);
+    announce(item.name + ', ' + (to + 1) + ' of ' + plan.length + '.');
+    var g = document.querySelector('.saved-list [data-id="' + item.id + '"] .grip');
+    if (g) g.focus({ preventScroll: true });
+  }
+
+  function grip(item, idx, row) {
+    var g = el('button', { type: 'button', class: 'grip', 'aria-label': 'Move ' + item.name + ' (' + (idx + 1) + ' of ' + plan.length + '). Arrow keys move it.',
+      title: 'Drag to reorder' }, ['\u2261']);
+    // In a <summary>, a press would also fold the row open.
+    g.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); });
+    g.addEventListener('keydown', function (e) {
+      var d = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
+      if (!d) return;
+      e.preventDefault();
+      movePlan(idx, idx + d);
+    });
+    g.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      var list = row.parentNode;
+      var startY = e.clientY;
+      var rows = Array.prototype.slice.call(list.children);
+      var mids = rows.map(function (r) { var b = r.getBoundingClientRect(); return b.top + b.height / 2; });
+      var h = row.getBoundingClientRect().height + 8;
+      var to = idx;
+      row.classList.add('dragging');
+      g.setPointerCapture(e.pointerId);
+      function move(ev) {
+        var dy = ev.clientY - startY;
+        row.style.transform = 'translateY(' + dy + 'px)';
+        var y = mids[idx] + dy;
+        to = idx;
+        mids.forEach(function (m, i) { if (i < idx && y < m) to = Math.min(to, i); if (i > idx && y > m) to = Math.max(to, i); });
+        rows.forEach(function (r, i) {
+          if (r === row) return;
+          var shift = (idx < to && i > idx && i <= to) ? -h : (idx > to && i >= to && i < idx) ? h : 0;
+          r.style.transform = shift ? 'translateY(' + shift + 'px)' : '';
+        });
+      }
+      function up() {
+        g.removeEventListener('pointermove', move);
+        g.removeEventListener('pointerup', up);
+        g.removeEventListener('pointercancel', up);
+        rows.forEach(function (r) { r.style.transform = ''; });
+        row.classList.remove('dragging');
+        if (to !== idx) movePlan(idx, to);
+      }
+      g.addEventListener('pointermove', move);
+      g.addEventListener('pointerup', up);
+      g.addEventListener('pointercancel', up);
+    });
+    return g;
+  }
+
   var rowOpen = Object.create(null);   // which saved rows are folded out
 
   function renderPlan() {
@@ -1311,9 +1777,13 @@
         return el('li', {}, [cb, el('label', { for: cbId }, [span])]);
       }));
 
-      list.appendChild(el('details', { class: 'cell-fold plan-item' + (finished ? ' done' : ''), open: !!rowOpen[item.id],
-        ontoggle: function (e) { rowOpen[item.id] = e.currentTarget.open; } }, [
+      var row = el('details', { class: 'cell-fold plan-item' + (finished ? ' done' : ''), open: !!rowOpen[item.id],
+        'data-id': item.id,
+        ontoggle: function (e) { rowOpen[item.id] = e.currentTarget.open; } });
+      list.appendChild(row);
+      [
         el('summary', { class: 'cell' }, [
+          plan.length > 1 ? grip(item, idx, row) : null,
           placePic(item),
           el('span', { class: 'cell-text' }, [
             el('span', { text: item.name }),
@@ -1333,7 +1803,7 @@
             }, ['Remove'])
           ])
         ])
-      ]));
+      ].forEach(function (c) { row.appendChild(c); });
     });
     firstWeek(host);
   }
@@ -1713,22 +2183,30 @@
   }
   window.FYC_NAV = { noteTab: noteTab };
 
-  function showTab(which) {
+  function showTab(which, after) {
     // With a backend there are more tabs than these three; social.js owns the
     // switching in that case so every view is hidden correctly.
     noteTab(which);
     if (which === 'plan') lastRemoved = null;   // the undo is for the visit it happened in
     keepTabInView(which);
-    if (window.FYC_SHOW) return window.FYC_SHOW(which);
-    ['find', 'plan', 'you'].forEach(function (name) {
-      var on = which === name;
-      $('#view-' + name).hidden = !on;
-      $('#tab-' + name).setAttribute('aria-selected', on ? 'true' : 'false');
+    // Booting draws the first tab straight away; only a change of tab eases.
+    var swap = booted ? vt : function (f) { f(); };
+    swap(function () {
+      if (window.FYC_SHOW) { window.FYC_SHOW(which); if (after) after(); return; }
+      ['find', 'plan', 'you'].forEach(function (name) {
+        var on = which === name;
+        $('#view-' + name).hidden = !on;
+        $('#tab-' + name).setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      if (which === 'plan') renderPlan();
+      if (which === 'you') renderYou();
+      window.scrollTo({ top: 0, behavior: 'auto' });
+      // Work that needs the tab on screen (focus, above all) goes here: under
+      // a view transition the swap runs a frame later than the call.
+      if (after) after();
     });
-    if (which === 'plan') renderPlan();
-    if (which === 'you') renderYou();
-    window.scrollTo({ top: 0, behavior: 'auto' });
   }
+  var booted = false;
 
   // ---------- theme ----------
   // Three states, because "follow the system" is a real preference and not the
@@ -2018,7 +2496,30 @@
     var last = openAt();
     var btn = tabButton(last);
     if (last !== 'find' && btn && !btn.hidden) showTab(last);
+    booted = true;
+    tickAtMidnight();
   }
+
+  /**
+   * "In 3 days" is true today and wrong tomorrow. An app left open overnight
+   * (the Mac app is, for days) redraws what is on screen when the date turns,
+   * and when it comes back to the front on a later day.
+   */
+  var drawnOn = new Date().toDateString();
+  function redrawDated() {
+    var today = new Date().toDateString();
+    if (today === drawnOn) return;
+    drawnOn = today;
+    if (!$('#view-plan').hidden) renderPlan();
+    var p = load(KEY.profile, null);
+    if (!$('#results').hidden && p && knobsFor) showResults(knobsFor);
+  }
+  function tickAtMidnight() {
+    var now = new Date();
+    var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 5);
+    setTimeout(function () { redrawDated(); tickAtMidnight(); }, Math.min(next - now, 6 * 3600 * 1000));
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) redrawDated(); });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();

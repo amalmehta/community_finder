@@ -21,6 +21,9 @@ require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/preferences.js'));
 require(path.join(root, 'src/match.js'));
 require(path.join(root, 'src/triage.js'));
+require(path.join(root, 'src/live.js'));
+require(path.join(root, 'src/data/places.js'));
+require(path.join(root, 'src/map.js'));
 var FYC = globalThis.FYC;
 
 var pass = 0, fail = 0, failures = [];
@@ -2053,7 +2056,7 @@ group('the quiet pass: polling, announcements and an icon iOS will take', functi
   ok(app.indexOf('function noteTab(which)') !== -1, 'what a tab change owes is written once');
   ok(app.indexOf('window.FYC_NAV = { noteTab: noteTab }') !== -1, 'and reachable from the file that owns the extra tabs');
   ok(/FYC_NAV\.noteTab\(which\)/.test(social), 'which calls it');
-  ok(/function showTab\(which\) \{[\s\S]{0,220}noteTab\(which\);/.test(app), 'and showTab goes through the same path');
+  ok(/function showTab\(which(, after)?\) \{[\s\S]{0,220}noteTab\(which\);/.test(app), 'and showTab goes through the same path');
 
   // 6 + 7. Robustness around those two badges.
   ok(/var dot = document\.getElementById\(id\);\n\s*if \(!dot\) return false;/.test(dom),
@@ -3764,6 +3767,104 @@ group('which build, and what a welcomer is up for (2026-12-19)', function () {
      'five things a welcomer can be up for');
   ok(/upForPicker\(w, err\)/.test(buddies), 'chosen on the welcomer card');
   ok(/upForText\(b\.upFor\)/.test(buddies), 'and read by the newcomer with their name');
+});
+
+group('live results, the knobs, the map (2026-12-19)', function () {
+  var fs = require('fs');
+  var read = function (p) { return fs.readFileSync(path.join(root, p), 'utf8'); };
+  var L = FYC.live, M = FYC.map;
+  var app = read('src/app.js'), css = read('assets/styles.css'), html = read('index.html');
+
+  // The list so far: a city alone is the whole city, before any interest.
+  var pv = L.preview({ location: 'Denver', interests: [] }, 5);
+  ok(pv && pv.curated && pv.open, 'a city with nothing picked previews the whole city');
+  eq(pv.total, FYC.cities.filter(function (c) { return c.id === 'den'; })[0].orgs.length, 'and counts every listing there');
+  eq(pv.orgs.length, 5, 'showing the first five');
+  var narrowed = L.preview({ location: 'Denver', interests: ['books'] }, 5);
+  ok(narrowed.total < pv.total && !narrowed.open, 'picking an interest narrows it');
+  eq(L.preview({ location: 'Boise', interests: [] }).curated, false, 'a city with no hand-picked list previews nothing');
+  eq(L.preview({ location: '' }), null, 'no city, no preview');
+
+  // The knobs lay over the answers and never change them.
+  var p = { location: 'Denver', interests: ['books', 'running', 'games'], comfort: 2, budget: 2, when: ['flexible'] };
+  var frozen = JSON.stringify(p);
+  var t = L.tweak(p, { off: ['running'], comfort: 1, budget: 0, when: ['weekend'] });
+  eq(JSON.stringify(p), frozen, 'tweak leaves the answers alone');
+  eq(t.interests.join(','), 'books,games', 'an interest switched off is left out');
+  eq(t.comfort, 1, 'walking in alone set');
+  eq(t.budget, 0, 'budget set');
+  eq(t.when.join(','), 'weekend', 'free-on set');
+  eq(L.tweak(p, { off: ['books', 'running', 'games'] }).interests.length, 3, 'switching every interest off keeps them all');
+  eq(L.tweak(p, { when: [] }).when.join(','), 'flexible', 'no day ticked means any day');
+  eq(L.tweak(p, { comfort: 9, budget: 'x' }).comfort, 2, 'nonsense values are ignored');
+  ok(!L.tweaked({}) && L.tweaked({ budget: 0 }) && L.tweaked({ when: [] }), 'tweaked() knows when a knob is set');
+  var gentle = FYC.match(L.tweak(p, { comfort: 1 })).results.map(function (r) { return r.org.id; });
+  var bold = FYC.match(L.tweak(p, { comfort: 3 })).results.map(function (r) { return r.org.id; });
+  ok(gentle.join() !== bold.join(), 'the walking-in-alone slider changes the order');
+  var free = FYC.match(L.tweak(p, { budget: 0 })).results;
+  ok(free.length && free.every(function (r) { return r.org.cost === 0; }), 'Free shows only free places');
+
+  // What moved.
+  var mv = L.moves(['a', 'b', 'c'], ['c', 'a', 'd']);
+  eq(mv.came.join(), 'd', 'moves: came');
+  eq(mv.went.join(), 'b', 'moves: went');
+  eq(mv.up.join(), 'c', 'moves: up');
+  eq(L.movesText(mv), '1 new, 1 gone', 'said as new and gone');
+  eq(L.movesText(L.moves(['a', 'b'], ['b', 'a'])), 'reordered', 'or reordered');
+  eq(L.movesText(L.moves(['a'], ['a'])), '', 'or nothing');
+
+  // Map projection round-trips and fits.
+  var pt = M.project(39.7392, -104.9903, 12), back = M.unproject(pt.x, pt.y, 12);
+  ok(Math.abs(back.lat - 39.7392) < 1e-9 && Math.abs(back.lng + 104.9903) < 1e-9, 'project and unproject round-trip');
+  eq(Math.round(M.project(0, 0, 0).x), 128, 'the equator and meridian sit mid-tile at zoom 0');
+  var f = M.fit([{ lat: 39.70, lng: -105.05 }, { lat: 39.78, lng: -104.93 }], 600, 400);
+  var a = M.project(39.78, -105.05, f.z), c = M.project(39.70, -104.93, f.z);
+  ok(c.x - a.x <= 520 && c.y - a.y <= 320, 'fit keeps every point inside the frame');
+  var a2 = M.project(39.78, -105.05, f.z + 1), c2 = M.project(39.70, -104.93, f.z + 1);
+  ok(f.z === M.MAX_Z - 2 || c2.x - a2.x > 520 || c2.y - a2.y > 320, 'and is as close as it can be');
+  eq(M.fit([{ lat: 40, lng: -74 }], 600, 400).z, 14, 'one point: zoom 14');
+  eq(M.fit([], 600, 400), null, 'no points, no fit');
+
+  // Places: real listings, inside their own city, with where and source.
+  var CENTER = { sf: [37.77, -122.42], la: [34.05, -118.24], sd: [32.72, -117.16], sea: [47.61, -122.33],
+    pdx: [45.52, -122.68], den: [39.74, -104.99], atx: [30.27, -97.74], chi: [41.88, -87.63], msp: [44.98, -93.27],
+    nyc: [40.71, -74.01], bos: [42.36, -71.06], phl: [39.95, -75.17], dc: [38.91, -77.04] };
+  var byId = {};
+  FYC.allOrgs().forEach(function (o) { byId[o.id] = o; });
+  var ids = Object.keys(FYC.PLACES);
+  ok(ids.length >= 100, 'at least a hundred listings have a place (' + ids.length + ')');
+  ids.forEach(function (id) {
+    var v = FYC.PLACES[id], o = byId[id];
+    ok(!!o, id + ': is a listing');
+    if (!o) return;
+    var ce = CENTER[o.cityId];
+    var dlat = (v.lat - ce[0]) * 111, dlng = (v.lng - ce[1]) * 111 * Math.cos(ce[0] * Math.PI / 180);
+    ok(Math.sqrt(dlat * dlat + dlng * dlng) < 60, id + ': within 60 km of ' + o.cityId);
+    ok(v.kind === 'address' || v.kind === 'area', id + ': is an address or an area');
+    ok(typeof v.where === 'string' && v.where.length > 3, id + ': says where');
+    ok(/^https?:\/\//.test(v.source || ''), id + ': has a source');
+  });
+
+  // Wiring.
+  ok(/src\/live\.js/.test(html) && /src\/map\.js/.test(html) && /src\/data\/places\.js/.test(html), 'index.html loads the three');
+  ok(/img-src 'self' data: https:\/\/tile\.openstreetmap\.org;/.test(html), 'the page lets in OpenStreetMap tiles and nothing else');
+  ok(/"img-src 'self' data: https:\/\/tile\.openstreetmap\.org"/.test(read('server/app.js')), 'and so does the server');
+  ok(/mapState\.ok/.test(app) && /See these on a map\?/.test(app), 'the map asks before it loads anything');
+  ok(/OpenStreetMap/.test(read('privacy.html')) && /tile\.openstreetmap\.org/.test(read('privacy.html')), 'privacy.html says what the map loads');
+  ok(/paintPeek\(profileWith\(q, picked\.slice\(\)\)\)/.test(app), 'the list so far moves on every pick, before Continue');
+  ok(/function movePlan/.test(app) && /ArrowUp/.test(app), 'saved places reorder by drag and by keys');
+  ok(/function vt\(fn\)/.test(app) && /prefers-reduced-motion: reduce/.test(app), 'transitions are skipped under Reduce Motion');
+  ok(/::view-transition-group\(\*\)[^}]*animation: none/.test(css), 'and the stylesheet agrees');
+  ok(/function tickAtMidnight/.test(app), '"in 3 days" is redrawn when the date turns');
+  // From the review of this change.
+  ok(/if \(urlOrg\(\)\) leaveMap\(\);/.test(app) && /leaveMap\(\);\n\s*pick\(found, false\);/.test(app),
+     'a link, Back and a row opened all leave the map for the listing');
+  ok(/tweaks\.sig !== answersSig\(p\)/.test(app), 'knobs set against old answers are dropped when the answers change');
+  ok(/showTab\('find', paintIntake\)/.test(app), 'tuning focuses the first question once the tab is on screen');
+  ok(/announce\(line\)/.test(app), 'what a knob moved is announced');
+  var mapSrc = read('src/map.js');
+  ok(/!moved \|\| e\.detail === 0/.test(mapSrc), 'a pin still answers the keyboard after a drag');
+  ok(/left\.length === 1\) dragFrom = /.test(mapSrc), 'one finger left after a pinch drags from where it is');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
