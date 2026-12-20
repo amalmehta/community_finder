@@ -132,6 +132,8 @@
 
   /** The three-question start, rather than "Tune my suggestions". */
   function quick() { return !session.tuning; }
+  /** What each step of the start is called on its track. */
+  var QUICK_STEP = { city: 'Location', arrived: 'Timing', who: 'Situation', pull: 'Interests' };
 
   function questionCard(q) {
     var prog = I.progress(session);
@@ -144,8 +146,16 @@
     bar.style.width = lastPct + '%';
     bar.setAttribute('data-to', pct + '%');   // moved to once it is on the page
     lastPct = pct;
-    // Once, at the top of the form. On question two it would be furniture.
-    if (prog.asked === 0 && art()) {
+    // The start is setup, not a survey: a named step in a labelled track,
+    // so you can see what is being asked for and how much is left. The
+    // track is the count, so nothing prints it.
+    if (quick()) {
+      box.appendChild(el('div', { class: 'q-setup' }, [
+        el('span', { class: 'q-kicker', text: 'Set up your search' })
+      ]));
+    }
+    // Once, at the top of the long form. On question two it would be furniture.
+    if (!quick() && prog.asked === 0 && art()) {
       // "Twenty" was a promise the bar beside it broke on the next screen:
       // the form adapts, a run is sixteen to twenty, and the bar counts the
       // run you are on. Twenty is the most it will ever ask, so say that.
@@ -167,8 +177,13 @@
       I.canGoBack(session) ? el('button', {
         class: 'q-back', type: 'button', 'aria-label': 'Back', title: 'Back', onclick: goBack
       }, ['\u2190']) : null,
-      quick() ? el('div', { class: 'q-dots', role: 'img', 'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total },
-        I.QUICK.map(function (id, n) { return el('i', { class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '' }); }))
+      quick() ? el('ol', { class: 'q-steps', 'aria-label': 'Step ' + (prog.asked + 1) + ' of ' + prog.total },
+        I.QUICK.map(function (id, n) {
+          return el('li', {
+            class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '',
+            'aria-current': n === prog.asked ? 'step' : null
+          }, [el('span', { class: 'n', text: '0' + (n + 1) }), el('span', { text: QUICK_STEP[id] || id })]);
+        }))
       : el('div', { class: 'progress', role: 'progressbar',
         'aria-valuenow': String(prog.asked), 'aria-valuemin': '0', 'aria-valuemax': String(prog.total),
         'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total }, [bar])
@@ -2320,7 +2335,9 @@
     var fb = $('#fb-tab');
     var panel = $('#fb-panel');
     if (fb) {
+      // In the sidebar (721px and up) it covers nothing, so it stays.
       var noisy = which === 'circles' || which === 'messages' || which === 'people';
+      if (window.matchMedia && window.matchMedia('(min-width: 721px)').matches) noisy = false;
       fb.hidden = noisy;
       if (noisy && panel && !panel.hidden) {
         panel.hidden = true;

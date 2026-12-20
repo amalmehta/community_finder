@@ -1356,10 +1356,10 @@ main { padding: var(--s6) 0 var(--s7); }
 
 /* The brand is a mark and a word now, not a word on its own. */
 .brand { display: inline-flex; align-items: center; gap: var(--s2); }
+/* The app's tile (2026-12-20), drawn in full, so no stroke of its own. */
 .brand .mark {
-  width: 20px; height: 20px; flex: none;
-  fill: none; stroke: var(--accent); stroke-width: 1.7;
-  stroke-linecap: round; stroke-linejoin: round;
+  width: 28px; height: 28px; flex: none; fill: none; stroke: none;
+  border-radius: 7px; box-shadow: 0 1px 2px rgba(60, 25, 10, .25);
 }
 @media (max-width: 560px) { .brand > span { display: none; } }
 
@@ -2270,3 +2270,152 @@ ul.list { list-style: none; margin: 0; padding: 0; }
 .browse-list { overflow-x: hidden; }
 .map-pin.faint { background: var(--bg); border-color: var(--mark); border-width: 3px; }
 .map-pin.area.faint { background: transparent; }
+
+/* =====================================================================
+   Workspace (2026-12-20). The app read as a survey: one centred column,
+   a 34px title on every screen, and a start that was four large questions
+   in a row. This pass makes it a workspace — a framed sidebar with the
+   app's own tile, a toolbar along the top of every screen, panes that sit
+   side by side where there is room, and setup as a panel with named steps.
+   ===================================================================== */
+
+/* ---------- the brand: the app tile and a second line ---------- */
+.brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.brand-text > span { font-size: 14.5px; font-weight: 650; letter-spacing: -.012em; }
+.brand-text small { font-size: 11.5px; font-weight: 450; color: var(--ink-faint); letter-spacing: 0; }
+@media (max-width: 720px) { .brand-text small { display: none; } }
+
+/* The feedback icon is for the sidebar row; the phone's pill is a word. */
+.fb-tab .ti { display: none; }
+@media (min-width: 721px) { .fb-tab .ti { display: block; } }
+
+/* ---------- the stepper at the start (every width) ---------- */
+.q-setup { margin: 0 0 var(--s3); }
+.q-kicker { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-ink); }
+.q-steps { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 0; display: flex; gap: 6px; }
+.q-steps li {
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 6px;
+  font-size: 12px; color: var(--ink-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.q-steps li::before { content: ""; height: 3px; border-radius: 2px; background: var(--line-strong); transition: background .2s ease; }
+.q-steps li.done::before { background: var(--ink-faint); }
+.q-steps li.now::before { background: var(--accent); }
+.q-steps li.now { color: var(--ink); font-weight: 600; }
+.q-steps .n { display: none; }
+@media (min-width: 721px) {
+  .q-steps { gap: 10px; }
+  .q-steps li { flex-direction: row; flex-wrap: wrap; column-gap: 6px; row-gap: 8px; font-size: 12.5px; }
+  .q-steps li::before { flex: 0 0 100%; }
+  .q-steps .n { display: inline; font-variant-numeric: tabular-nums; color: var(--ink-faint); font-weight: 500; }
+}
+
+@media (min-width: 721px) {
+  /* ---------- the sidebar ---------- */
+  .appbar-in { padding: var(--s4) var(--s3) 60px; }
+  .brand { gap: 10px; padding: 4px 8px; margin-bottom: var(--s5); }
+  .tab { padding: 7px 10px; gap: 10px; color: var(--ink-soft); }
+  .tab[aria-selected="true"], .tab[aria-selected="true"]:hover {
+    background: var(--bg-raised); color: var(--ink); font-weight: 550;
+    box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0, 0, 0, .06);
+  }
+  .tab .ti { color: var(--ink-faint); }
+  .tab[aria-selected="true"] .ti { color: var(--accent); }
+
+  /* The foot of the sidebar: theme, then feedback, each a row like the tabs. */
+  .theme-btn {
+    margin: auto 0 0; align-self: stretch; width: auto; height: auto;
+    display: flex; align-items: center; justify-content: flex-start; gap: 10px;
+    padding: 7px 10px; border-radius: 8px; font-size: var(--t-meta); color: var(--ink-soft);
+  }
+  .theme-btn .ti { color: var(--ink-faint); }
+  .theme-btn .theme-label { position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; }
+  .theme-btn .theme-label::before { content: "Theme \00b7  "; }
+  .fb-tab {
+    left: var(--s3); right: auto; bottom: var(--s4); width: calc(var(--side) - 2 * var(--s3));
+    display: flex; align-items: center; gap: 10px; text-align: left;
+    padding: 7px 10px; border: 0; border-radius: 8px; background: none; box-shadow: none;
+    font-size: var(--t-meta); color: var(--ink-soft);
+  }
+  .fb-tab .ti { color: var(--ink-faint); }
+  .fb-tab:hover, .fb-tab[aria-expanded="true"] { background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); border: 0; }
+  .fb-panel { left: calc(var(--side) + var(--s3)); right: auto; bottom: var(--s4);
+    box-shadow: 0 18px 50px -12px rgba(0, 0, 0, .25); }
+
+  /* ---------- the canvas ---------- */
+  :root { --maxw: 1120px; --gutter: 28px; }
+  main { padding-top: 0; overflow-x: clip; }
+  .wrap { padding-left: var(--gutter); padding-right: var(--gutter); }
+  #view-find > .wrap { padding-top: var(--s5); }
+
+  /* ---------- a toolbar along the top of every screen ----------
+     The title, and that screen's controls beside it, in a bar that stays
+     put while the screen scrolls under it. The bar's ground runs edge to
+     edge; the title lines up with the content under it. */
+  .wrap > .large-head, .wrap > .screen-head, .wrap > .people-head {
+    position: sticky; top: 0; z-index: 20; isolation: isolate;
+    display: flex; align-items: center; gap: var(--s4);
+    min-height: 60px; margin: 0 0 var(--s5); padding: 10px 0;
+  }
+  .wrap > .large-head::before, .wrap > .screen-head::before, .wrap > .people-head::before {
+    content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: -100vw; right: -100vw;
+    background: color-mix(in srgb, var(--bg) 86%, transparent);
+    -webkit-backdrop-filter: saturate(1.6) blur(14px); backdrop-filter: saturate(1.6) blur(14px);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  .wrap > .large-head h2, .wrap > .screen-head h2, .people-head .screen-head h2 {
+    font-size: 19px; font-weight: 650; letter-spacing: -.015em; line-height: 1.2; flex: 0 1 auto;
+  }
+  .wrap > .large-head { justify-content: flex-start; }
+  .wrap > .large-head .linkish, .wrap > .screen-head > .btn, .people-head .screen-head > :not(h2) { margin-left: auto; }
+  .wrap > .large-head .linkish {
+    padding: 6px 12px; border-radius: 8px; font-size: var(--t-meta); font-weight: 500;
+    color: var(--ink); background: var(--bg-raised); box-shadow: 0 0 0 .5px var(--line-strong), 0 1px 2px rgba(0, 0, 0, .05);
+  }
+  .wrap > .large-head .linkish:hover { opacity: 1; color: var(--accent-ink); }
+  /* People: the title, the Circles / Chats / Everyone switch beside it, and
+     that view's action at the far end. */
+  .people-head .screen-head { display: contents; }
+  .people-head .seg { order: 1; margin: 0; }
+  .people-head .screen-head > :not(h2) { order: 2; }
+
+  /* ---------- setup as a panel ---------- */
+  /* A panel sized to its question, not a frame-filling screen. */
+  #view-find #intake .card.question {
+    background: var(--bg-raised); border: 1px solid var(--line); border-radius: 14px;
+    padding: var(--s5) var(--s6) var(--s5); min-height: 0; max-width: 720px; margin-top: var(--s4);
+  }
+  #view-find .question .choice { background: var(--bg); }
+  #view-find .q-head { margin-bottom: var(--s6); }
+  #view-find .q-prompt { font-size: 26px; letter-spacing: -.02em; max-width: 30ch; }
+  #view-find .question .actions {
+    margin-top: var(--s6); padding-top: var(--s4); border-top: 1px solid var(--line);
+  }
+  #view-find .question input[type="text"] { background: var(--bg); }
+  #view-find .q-pull .pill, #view-find .q-pull .pill[aria-pressed="true"] { background: var(--bg); }
+  #view-find .q-when .pills { background: var(--bg); }
+  #view-find .wrap.with-peek .peek { margin-top: 0; }
+}
+@media (min-width: 900px) { :root { --gutter: 32px; } }
+@media (min-width: 1200px) { :root { --gutter: 40px; } }
+
+/* ---------- Up next as a dashboard: the next thing, and the rest beside it ---------- */
+@media (min-width: 1100px) {
+  #plan-body {
+    display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr);
+    column-gap: var(--s5); grid-auto-flow: row dense; align-items: start;
+  }
+  #plan-body > * { grid-column: 1 / -1; }
+  #plan-body > .card.hero { grid-column: 1; grid-row: span 8; margin-bottom: var(--s5); }
+  /* Only the list that follows the hero joins it; later sections stay full width. */
+  #plan-body > .card.hero + .list-head, #plan-body > .card.hero + .list-head + .list { grid-column: 2; }
+  #plan-body > .card.hero + .list-head { margin: 0 0 var(--s2); font-size: 12px; font-weight: 600; letter-spacing: .05em; }
+}
+
+/* ---------- You: settings read at a settings width ---------- */
+@media (min-width: 721px) { #you-body > :not(.screen-head) { max-width: 860px; } }
+/* The 188px sidebar under 1200 has room for the tile and the name, just. */
+@media (min-width: 721px) and (max-width: 1199px) {
+  .brand { gap: 8px; padding: 4px 6px; }
+  .brand .mark { width: 26px; height: 26px; border-radius: 6px; }
+  .brand-text > span { font-size: 13.5px; }
+}

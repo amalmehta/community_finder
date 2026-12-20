@@ -1,13 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="community_finder">
   <rect width="1200" height="630" fill="#fbf8f4"/>
-  <g fill="#b1502a">
-    <circle cx="930" cy="250" r="34" opacity=".35"/>
-    <circle cx="1040" cy="250" r="34" opacity=".35"/>
-    <rect x="884" y="296" width="92" height="74" rx="37" opacity=".35"/>
-    <rect x="994" y="296" width="92" height="74" rx="37" opacity=".35"/>
-    <circle cx="985" cy="272" r="44"/>
-    <rect x="917" y="330" width="136" height="102" rx="51"/>
-  </g>
+  <!-- The mark from assets/icon.svg, above the headline. -->
+  <svg x="90" y="62" width="104" height="104" viewBox="0 0 512 512">
+    <defs>
+      <linearGradient id="cf-ground" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#c8673d"/>
+        <stop offset="1" stop-color="#8c3a1b"/>
+      </linearGradient>
+    </defs>
+    <rect width="512" height="512" rx="114" fill="url(#cf-ground)"/>
+    <path d="M256 438c-16 0-130-124-130-222a130 130 0 01260 0c0 98-114 222-130 222z" fill="#fbf3ea"/>
+    <path d="M256 166L210 246H302Z" fill="none" stroke="#a5472a" stroke-width="15" stroke-linejoin="round"/>
+    <g fill="#a5472a"><circle cx="256" cy="166" r="28"/><circle cx="210" cy="246" r="28"/><circle cx="302" cy="246" r="28"/></g>
+  </svg>
   <text x="90" y="268" font-family="Georgia, 'Times New Roman', serif" font-size="92" font-weight="600" fill="#221f1b" letter-spacing="-2">Find your people.</text>
   <text x="90" y="340" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="36" fill="#5c554b">Real local groups, what they cost,</text>
   <text x="90" y="390" font-family="-apple-system, Helvetica, Arial, sans-serif" font-size="36" fill="#5c554b">and what actually happens when you turn up.</text>
