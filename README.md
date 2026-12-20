@@ -22,7 +22,11 @@ government page: forwarding mail, a library card, your state ID, registering
 to vote, health cover, and from abroad or with kids the pages those need. And
 a newcomer can ask **a local who knows the city**: someone who has lived there
 a year or more, offered to welcome people, and done the same checks.
-Seventeen more questions are there when you want sharper suggestions (**Tune
+Then, if you like, twenty short personality statements (the Big Five's
+Mini-IPIP): what they add up to, how sure each trait is and which answer
+drove it, and four Myers–Briggs-style letters worked out from them and
+labelled as an approximation. They stay in your browser until you choose to
+send them. Seventeen more questions are there when you want sharper suggestions (**Tune
 my suggestions**, on You), chosen one at a time: what you have already said
 decides what comes next, and once your chosen areas are drilled out it probes
 the ones you skipped, at half weight — which is where the surprises come from.
@@ -54,6 +58,12 @@ worth your Saturday.
   and then only if enough people say yes. Every mechanic in it comes from the
   group-dynamics literature, and the numbers are
   [pinned by tests](docs/SYSTEM-DESIGN.md#why-circles-work-the-way-they-do).
+  Send your personality answers and the circles open to you are ordered by
+  how you would round them out: close to the members on warmth, organisation
+  and curiosity, and a mix of talkers and listeners and of temperaments, the
+  split work-team research supports. Fit only breaks ties, so shared
+  interests still come first, and nobody sees anyone's scores.
+  [How it is worked out](docs/SYSTEM-DESIGN.md#personality-at-the-start-and-circles-that-mix-2026-12-20).
 - **And accountability buddies**: one other person who holds you to the first
   step of a place you saved. You each name a place, a day and how you will get
   there; after the day, each of you says once whether you went. Matched with
@@ -91,6 +101,8 @@ Dark mode is checked on every component:
 ```mermaid
 flowchart LR
     A["Four questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
+    A --> P["Twenty personality<br/>statements, skippable<br/>(kept in the browser)"]
+    P -. "if you send them" .-> Q["Circles ordered<br/>by how you would fit"]
     B --> C{"Is this city<br/>curated?"}
     C -->|yes| D["309 hand-written<br/>listings"]
     C -->|no| E["27 recipes →<br/>real directory links"]
@@ -128,7 +140,7 @@ There is a native Mac wrapper too — `npm run mac`.
 npm test
 ```
 
-Around 9,640 assertions over the data and the engines, then 680 against a real
+Around 12,570 assertions over the data and the engines, then 840 against a real
 HTTP server. Both expect `0 failed`.
 
 ## Where everything is

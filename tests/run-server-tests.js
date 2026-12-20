@@ -3075,6 +3075,89 @@ async function vet(call, name, answers) {
     ok(typeof b.data.dirty === 'boolean', 'and whether it had uncommitted changes');
   });
 
+  await group('personality: circles ordered by how you would round them out', async () => {
+    const BIO = 'New in town and keen to find a handful of people to read and argue about books with.';
+    const INT = [{ id: 'books' }, { id: 'games' }, { id: 'food' }];
+    const mk = async (username, verify) => {
+      const c = client();
+      await c('POST', '/api/signup', { username, password: 'hunter2hunter', display: username, city: 'Tulsa', bio: BIO, ageOk: true, interests: INT });
+      if (verify) await verifyEmail(c, username + '@example.com');
+      c.id = store.userByName(username).id;
+      return c;
+    };
+    const hostA = await mk('pqhosta', true), hostB = await mk('pqhostb', true), hostC = await mk('pqhostc', true);
+    const joiner = await mk('pqjoiner', true);
+    const others = [];
+    for (let i = 0; i < 5; i++) others.push(await mk('pqmember' + i, false));
+    const Q = 'What are you reading at the moment, and what would you like from a circle?';
+    const make = async (host, name) => { const r = await host('POST', '/api/circles', {
+      name, city: 'Tulsa', blurb: BIO, question: Q, interests: ['books']
+    }); return r.data.circle.id; };
+    const a = await make(hostA, 'Tulsa readers A');
+    const b = await make(hostB, 'Tulsa readers B');
+    const cc = await make(hostC, 'Tulsa readers C');
+    store.addMember(a, others[0].id); store.addMember(a, others[1].id);
+    store.addMember(b, others[2].id); store.addMember(b, others[3].id);
+    store.addMember(cc, others[4].id);
+    const save = (who, t) => store.saveBigFive(who.id, new Array(20).fill(3), t);
+    // A: quieter people close to the joiner on warmth, organisation and
+    // curiosity. B: outgoing like the joiner, and far from them on the rest.
+    save(hostA, { e: 2, a: 4, c: 4, n: 2, o: 4 });
+    save(others[0], { e: 1.5, a: 4.25, c: 3.75, n: 3.5, o: 4 });
+    save(others[1], { e: 2.5, a: 4, c: 4, n: 2.5, o: 4.25 });
+    [hostB, others[2], others[3]].forEach((w) => save(w, { e: 5, a: 2, c: 2, n: 2, o: 2 }));
+    // C: only two have answered, too few to read a mix from.
+    save(hostC, { e: 2, a: 4, c: 4, n: 2, o: 4 }); save(others[4], { e: 3, a: 4, c: 4, n: 3, o: 4 });
+
+    const order = (r) => r.data.circles.filter((c) => [a, b, cc].indexOf(c.id) !== -1).map((c) => c.id);
+    let r = await joiner('GET', '/api/circles?city=Tulsa');
+    eq(r.data.personality.sent, false, 'before sending, the server says it has no answers');
+    eq(r.data.personality.minMembers, 3, 'and how many members a circle needs to have answered');
+    ok(r.data.circles.every((c) => c.fit === null), 'and no circle has a fit line');
+    eq(order(r)[0], cc, 'unanswered, newest first among equals (as before)');
+
+    const ANSWERS = [5, 4, 4, 2, 4, 1, 2, 2, 4, 2, 5, 4, 4, 2, 2, 1, 1, 2, 4, 1];
+    eq((await joiner('POST', '/api/vetting/bigfive', { answers: ANSWERS })).status, 200, 'sending the answers from the start');
+    r = await joiner('GET', '/api/circles?city=Tulsa');
+    eq(r.data.personality.sent, true, 'and now it has them');
+    ok(r.data.personality.takenAt > 0, 'and when they were sent, so a newer copy in the browser can be offered');
+    const seen = {}; r.data.circles.forEach((c) => { seen[c.id] = c; });
+    ok(order(r).indexOf(a) < order(r).indexOf(b), 'the circle the joiner would round out comes before the one they would not');
+    ok(/^Close on warmth, organisation and curiosity, with a mix of talkers and listeners/.test(seen[a].fit || ''),
+       'with a line saying why (' + seen[a].fit + ')');
+    eq(seen[cc].fit, null, 'two answered members are too few for a line');
+    ok(!/"[eacno]":/.test(JSON.stringify(r.data)), 'no one\'s trait scores are in the response');
+    ok(r.data.circles.every((c) => c.fitScore === undefined), 'nor the fit number');
+    eq(seen[a].score, seen[b].score, 'fit only breaks ties: it is not in the score sent back, which could be unpicked into it');
+
+    // Answers sent before circles used them were sent for buddy matching
+    // only, and do not count for circles until sent again.
+    store.db.prepare('UPDATE big_five SET for_circles = 0 WHERE user_id = ?').run(hostA.id);
+    r = await joiner('GET', '/api/circles?city=Tulsa');
+    eq(r.data.circles.filter((c) => c.id === a)[0].fit, null, 'a member\'s answers sent for matching only do not count towards a circle\'s three');
+    store.db.prepare('UPDATE big_five SET for_circles = 1 WHERE user_id = ?').run(hostA.id);
+
+    // A host reads one line on how an applicant would fit, never the scores.
+    eq((await joiner('POST', '/api/circles/' + a + '/apply', { answer: 'Reading Middlemarch slowly and would love a few people to keep me honest about it.' })).status,
+       201, 'the joiner applies to A');
+    r = await hostA('GET', '/api/circles/' + a);
+    const app = r.data.applications.filter((x) => x.display === 'pqjoiner')[0];
+    ok(app && /^Close on/.test(app.fit || ''), 'the host sees how they would fit (' + (app && app.fit) + ')');
+    ok(!/"[eacno]":/.test(JSON.stringify(r.data.applications)), 'and no scores');
+
+    // Taking them back.
+    eq((await joiner('DELETE', '/api/vetting/bigfive')).status, 200, 'the answers can be removed');
+    eq(store.bigFiveOf(joiner.id), null, 'and are gone from the database');
+    r = await joiner('GET', '/api/circles?city=Tulsa');
+    ok(r.data.personality.sent === false && r.data.circles.every((c) => c.fit === null), 'and stop counting at once');
+    eq((await client()('DELETE', '/api/vetting/bigfive')).status, 401, 'a stranger cannot remove anyone\'s');
+    // Sending made-up answers over and over and reading the list back would
+    // work out a circle's averages: five sends or removals a day.
+    for (let i = 0; i < 3; i++) await joiner('POST', '/api/vetting/bigfive', { answers: ANSWERS });
+    eq((await joiner('POST', '/api/vetting/bigfive', { answers: ANSWERS })).status, 429, 'a sixth send in a day is refused');
+    eq((await joiner('DELETE', '/api/vetting/bigfive')).status, 429, 'and so is a sixth removal');
+  });
+
   // fetch() keeps its sockets alive between requests, and closing the server
   // out from under an idle one surfaces as an unhandled `read ECONNRESET`
   // with a bare TCP stack and no test attached — which is exactly as much
