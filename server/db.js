@@ -388,7 +388,9 @@ CREATE TABLE IF NOT EXISTS selfie_poses (
 );
 
 -- The twenty Mini-IPIP answers (1-5, in item order) and the five trait means
--- worked out from them. Used to pick who a match goes to; shown to nobody else.
+-- worked out from them, sent by the person from the start or the buddy
+-- checks. Used to pick who a match goes to and to order circles by how they
+-- would fit; neither the answers nor the scores are shown to anyone else.
 CREATE TABLE IF NOT EXISTS big_five (
   user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   answers  TEXT NOT NULL,
@@ -439,7 +441,11 @@ const ADDED_COLUMNS = [
   ['circle_messages', 'invites', "TEXT NOT NULL DEFAULT ''"],
   // One line from each member on what they want out of the circle. Together
   // they are what the circle says it is for, written by the people in it.
-  ['circle_members', 'wants', "TEXT NOT NULL DEFAULT ''"]
+  ['circle_members', 'wants', "TEXT NOT NULL DEFAULT ''"],
+  // Whether the answers were sent knowing they would also order circles
+  // (2026-12-20). Answers sent before that were sent for buddy matching only,
+  // and are not put to the new use until the person sends them again.
+  ['big_five', 'for_circles', 'INTEGER NOT NULL DEFAULT 0']
 ];
 
 function migrate(db) {
@@ -1546,13 +1552,37 @@ function createStore(db) {
       });
     },
     saveBigFive(userId, answers, t) {
-      q(`INSERT INTO big_five (user_id, answers, e, a, c, n, o, taken_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      q(`INSERT INTO big_five (user_id, answers, e, a, c, n, o, taken_at, for_circles) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
          ON CONFLICT(user_id) DO UPDATE SET answers = excluded.answers, e = excluded.e, a = excluded.a,
-           c = excluded.c, n = excluded.n, o = excluded.o, taken_at = excluded.taken_at`)
+           c = excluded.c, n = excluded.n, o = excluded.o, taken_at = excluded.taken_at, for_circles = 1`)
         .run(userId, answers.join(','), t.e, t.a, t.c, t.n, t.o, now());
     },
     bigFiveOf(userId) {
       return q('SELECT * FROM big_five WHERE user_id = ?').get(userId) || null;
+    },
+    /** Someone's scores if they were sent for circles too, else null. */
+    circleTraitsOf(userId) {
+      return q('SELECT * FROM big_five WHERE user_id = ? AND for_circles = 1').get(userId) || null;
+    },
+    deleteBigFive(userId) {
+      q('DELETE FROM big_five WHERE user_id = ?').run(userId);
+    },
+    /** The five scores of every member of these circles who has answered,
+     *  as { circleId: [{ userId, e, a, c, n, o }] }. One query for a whole
+     *  list of circles, not one per circle. */
+    bigFiveInCircles(circleIds) {
+      const out = {};
+      const ids = (circleIds || []).filter((x) => Number.isInteger(x));
+      if (!ids.length) return out;
+      q(`SELECT cm.circle_id, b.user_id, b.e, b.a, b.c, b.n, b.o
+           FROM circle_members cm JOIN big_five b ON b.user_id = cm.user_id
+          WHERE b.for_circles = 1 AND cm.circle_id IN (${ids.map(() => '?').join(',')})`).all(...ids)
+        .forEach((r) => {
+          (out[r.circle_id] = out[r.circle_id] || []).push({
+            userId: r.user_id, e: r.e, a: r.a, c: r.c, n: r.n, o: r.o
+          });
+        });
+      return out;
     },
     buddyCheckOf(buddyId, userId) {
       return q('SELECT * FROM buddy_checks WHERE buddy_id = ? AND user_id = ?').get(buddyId, userId) || null;

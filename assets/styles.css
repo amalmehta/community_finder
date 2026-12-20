@@ -1837,6 +1837,27 @@ input[list]::-webkit-calendar-picker-indicator { display: none !important; }
 .vet-parts i.done { background: var(--moss); }
 .vet-parts i.now { background: var(--mark); }
 
+/* The personality questions in the start, and what they add up to. Each
+   trait is a dot on a plain line, no numbers: four statements cannot carry
+   a 3.75. The line's two ends are the trait's two ends, in words below. */
+.q-personality .vet-items { margin-top: var(--s3); }
+.trait-rows { list-style: none; margin: var(--s3) 0; padding: 0; display: grid; gap: var(--s4); }
+.trait-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s2); font-size: var(--t-meta); }
+.trait-head b { font-weight: 600; color: var(--ink); }
+.trait-sure { font-size: var(--t-small); color: var(--ink-soft); }
+.trait-line { position: relative; height: 4px; margin: var(--s2) 0; border-radius: 99px; background: var(--line-strong); }
+.trait-line i {
+  position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  border-radius: 99px; background: var(--mark); box-shadow: 0 0 0 2px var(--bg-raised);
+}
+.trait-leans { margin: 0; font-size: var(--t-meta); color: var(--ink); }
+.trait-rows .hint { margin: 2px 0 0; }
+.trait-letters { font-size: var(--t-meta); color: var(--ink-soft); margin: var(--s3) 0; }
+.trait-letters b { color: var(--ink); letter-spacing: 0.04em; }
+.circle-fit { font-size: var(--t-small); color: var(--ink-soft); margin: var(--s1) 0 0; }
+.fit-card { margin: 0 0 var(--s4); }
+.fit-card .hint { margin: 0 0 var(--s2); }
+
 /* You, laid out like settings: on a wide screen each section is a row with
    its name on the left and what you can change on the right, divided by a
    hairline rather than boxed. A phone keeps the stacked cards. */
