@@ -514,3 +514,14 @@ questions set on the sky; Up next as one picture and one button; Explore as a
 wall of pictures and one place at a time; links on top in place of the
 sidebar; white and fir green, with warnings in their own red; dark mode as
 night. Look tests rewritten, a test group added, screenshots retaken.
+
+---
+## 2026-12-28 — what makes a great social connection
+
+> find the latest research on what makes a great social connection and integrate that.
+
+Led to: `src/connect.js`, a bounded lean towards places with the same faces, a
+shared task and a small group, for people who want to meet people; "Meeting
+people there" on a listing; a line on *Go again*; circles asking for a
+follow-up question before your own answer; and "What makes a connection" in
+the design doc, with each source and how strong it is.

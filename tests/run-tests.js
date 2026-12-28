@@ -20,6 +20,7 @@ require(path.join(root, 'src/data/schedules.js'));
 require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/personality.js'));
 require(path.join(root, 'src/preferences.js'));
+require(path.join(root, 'src/connect.js'));
 require(path.join(root, 'src/match.js'));
 require(path.join(root, 'src/triage.js'));
 require(path.join(root, 'src/live.js'));
@@ -587,7 +588,7 @@ group('front-end wiring', function () {
    'src/data/city-philadelphia.js', 'src/data/city-dc.js', 'src/data/city-la.js',
    'src/data/city-sandiego.js', 'src/data/city-denver.js', 'src/data/city-portland.js',
    'src/data/city-minneapolis.js', 'src/data/universal.js',
-   'src/preferences.js', 'src/intake.js', 'src/match.js', 'src/triage.js', 'src/art.js', 'src/app.js',
+   'src/preferences.js', 'src/intake.js', 'src/connect.js', 'src/match.js', 'src/triage.js', 'src/art.js', 'src/app.js',
    'src/social.js', 'src/circles.js', 'src/vetting.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
     ok(html.indexOf(f) !== -1, 'index.html loads ' + f);
     ok(fs.existsSync(path.join(root, f)), f + ' exists on disk');
@@ -4026,6 +4027,65 @@ group('personality: the questions at the start, and how someone would fit a circ
   var priv = read('privacy.html');
   ok(/Send my answers/.test(priv) && /Remove my answers from the server/.test(priv) && /three of its members/.test(priv),
      'privacy.html says they leave the browser only on a button, how to take them back, and the three-member floor');
+});
+
+group('what makes a connection: repeat, together, small (2026-12-28)', function () {
+  var fs = require('fs');
+  var read = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var C = FYC.connect, X = FYC._internals;
+  var friends = { interests: ['art'], goals: ['friends'] };
+  var term = { id: 'a', interests: ['art'], structure: 'course', commitment: 'seasonal', size: 'small', cost: 0 };
+  var talk = { id: 'b', interests: ['art'], structure: 'rsvp', commitment: 'one-off', size: 'large', cost: 0 };
+
+  // 1. Who it is for.
+  ok(C.wants(friends), 'someone who wants friends');
+  ok(C.wants({ newcomer: { who: ['alone'] } }) && C.wants({ newcomer: { arrived: 'month' } }), 'or knows nobody, or is new');
+  ok(!C.wants({ goals: ['impact'], newcomer: { arrived: 'settled', who: [] } }) && !C.wants(null), 'and nobody else');
+
+  // 2. Bounded, and silent where it knows nothing.
+  eq(C.PARTS.repeat + C.PARTS.together + C.PARTS.small, 1, 'the parts sum to one');
+  eq(C.fit(term, friends), 1, 'a small class with a term gives everything');
+  eq(C.fit(talk, friends), 0, 'a large one-off talk gives nothing');
+  eq(C.fit(term, { goals: ['skill'] }), 0, 'no pull for someone not after people');
+  eq(C.fit(Object.assign({}, term, { structure: 'search' }), friends), 0, 'nor for a directory search');
+  ok(C.fit(term, Object.assign({ commitment: 'one-off' }, friends)) <= 0.5 + 1e-9, 'asking for one-offs drops the pull to repeat');
+  var gain = function (o) {
+    return X.scoreOrg(o, friends).score - X.scoreOrg(o, friends).connect * 0.06;
+  };
+  var before = X.scoreOrg(term, friends).score, realFit = C.fit;
+  C.fit = function () { return 0; };
+  var without = X.scoreOrg(term, friends).score;
+  C.fit = realFit;
+  ok(Math.abs(before - without - 0.06) < 1e-9 && Math.abs(gain(term) - without) < 1e-9, 'the pull is at most 0.06 of a score');
+
+  // 3. It never moves the top pick off someone's first interest.
+  FYC.cities.forEach(function (c) {
+    Object.keys(FYC.INTERESTS).forEach(function (i) {
+      var p = { location: c.name, interests: [i, 'food'], goals: ['friends'], newcomer: { who: ['alone'] } };
+      var withIt = FYC.match(p).results[0].org;
+      C.fit = function () { return 0; };
+      var bare = FYC.match(p).results[0].org;
+      C.fit = realFit;
+      ok(bare.interests.indexOf(i) === -1 || withIt.interests.indexOf(i) !== -1, c.id + '/' + i + ': the first interest still leads');
+    });
+  });
+  FYC.cities.forEach(function (c) {
+    c.orgs.forEach(function (o) {
+      var t = C.tips(o);
+      ok(t.length <= 2, o.id + ': at most two lines');
+      if (/same group all term/.test(t.join(' '))) ok(o.structure === 'course' && o.commitment === 'seasonal', o.id + ': only a class with a term is called one group');
+    });
+  });
+  eq(C.tips({ universal: true, structure: 'search', commitment: 'weekly' }).length, 0, 'a directory gets no claim about who is there');
+  ok(!/Same day/.test(C.again(talk)) && /Same day/.test(C.again({ structure: 'drop-in', commitment: 'weekly' })), 'only a weekly place says same day and time');
+  ok(C.again(null).length > 0, 'a saved place no longer listed still gets a line');
+
+  // 4. In the app, and in the docs with its sources.
+  ok(/FYC\.connect\.tips\(org\)/.test(read('src/app.js')) && /FYC\.connect\.again\(live\)/.test(read('src/app.js')), 'the listing and Go again use it');
+  ok(/Ask about it before you give your own answer/.test(read('src/circles.js')), 'an unanswered member is asked about, not talked over');
+  var doc = read('docs/SYSTEM-DESIGN.md');
+  ['10.1177/0265407518761225', '10.1037/amp0001578', '10.1038/s44271-025-00342-2', '10.1037/xge0001693', '10.3389/fpsyg.2026.1843858']
+    .forEach(function (d) { ok(doc.indexOf(d) !== -1, 'the design doc cites ' + d); });
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

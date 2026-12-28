@@ -45,7 +45,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/data/city-*.js` | 207–694 | Thirteen hand-curated metros, 309 listings. Each registers itself with `FYC.addCity`. The tests and the link checker read the directory, so a new file is picked up automatically. |
 | `src/data/universal.js` | 564 | 27 recipes that build real deep links into national directories for any uncurated city, in the same shape a curated listing has. |
 | `src/intake.js` | 655 | The form: the four-question start (`QUICK`: city, how long, which newcomer, what you miss), then ~37 adaptive questions for tuning, a priority function, and an honest progress total. Pure, so it tests in Node. |
-| `src/match.js` | 296 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
+| `src/connect.js` | 71 | What turns a place into people you know: same faces, doing something together, a small group. The bonus match.js adds and the lines a listing shows. Pure. |
+| `src/match.js` | 310 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
 | `src/schedule.js` | 273 | When a place's first step next runs: dates in the city's own time zone, the line Up next and a listing show, the days offered for a buddy, and the calendar file. Pure, tested in Node. |
 | `src/data/schedules.js` | 365 | Each curated listing's schedule as data (days, part of the day, and a start time only where the organisation's own page states it, with that page and the day it was checked). Every listing has a line, null included. |
 | `src/live.js` | 133 | Results that answer as you change things: the list so far beside the questions, the knobs on Explore laid over the answers without changing them, what moved between two rankings, and the slide of rows into their new places. Pure apart from the slide; tested in Node. |

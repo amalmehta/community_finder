@@ -164,13 +164,17 @@
    *
    * This is the failure mode Reis & Shaver's model predicts: the disclosure
    * happened, the response did not, and the person who went first is worse off
-   * than if they had said nothing. Never shown to the person it happened to. */
+   * than if they had said nothing. Never shown to the person it happened to.
+   *
+   * "Ask about it" first, because a follow-up question is what reads as
+   * listening (West et al. 2025), and answering your own question instead
+   * reads as not having heard (Brooks & Yeomans 2025). */
   function respondBlock(c) {
     var r = c.respond;
     if (!r) return null;
     return el('div', { class: 'notice drift' }, [
       el('b', { text: r.display + ' answered and nobody replied. ' }),
-      'That was ' + ago(r.at) + '. Say something back.'
+      'That was ' + ago(r.at) + '. Ask about it before you give your own answer.'
     ]);
   }
 
