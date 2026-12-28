@@ -13,8 +13,8 @@ and **nothing is built** — what is in the repository is what runs.
 
 | Path | Lines | What it is |
 |---|---:|---|
-| `index.html` | 213 | The whole frame: the app bar (a sidebar from 721px), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 25 `<script>` tags. The only HTML the app has. |
-| `assets/styles.css` | 2112 | Every style. The system face (SF Pro on Apple) only; one terracotta tint; the native vocabulary at the end (large titles, hero cards, grouped lists, the sheet, the question tiles); light and dark palettes, mobile-first breakpoints, a sidebar from 721px. The dark values are declared once as `--d-*` and assigned twice. |
+| `index.html` | 231 | The whole frame: the app bar (four links on top from 721px, a bottom bar on a phone), four sections (Up next, Explore, People, You) over six panels, the feedback tab, and 34 `<script>` tags. The only HTML the app has. |
+| `assets/styles.css` | 2309 | Every style. Avenir Next, or the system face; one fir-green tint and a separate red for warnings; the scene colours (`--sc-*`, `--dsc-*` at night); the poster look at the end. The dark values are declared once as `--d-*` and assigned twice. |
 | `assets/icon.svg` | — | The mark. The source for every other icon. |
 | `assets/apple-touch-icon.png` | — | A 180px raster of it, because iOS ignores an SVG there. |
 | `assets/social.svg` | — | The 1200×630 share card. |
@@ -55,8 +55,9 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/triage.js` | 124 | A first triage for someone new to a city: the line on why this place first, the first-week list of official pages and who gets which, and whether someone is new enough for either. Pure functions, tested in Node. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
-| `src/app.js` | 2756 | The finder's screens: the four-question start, the personality questions after it and what they add up to, tuning, Explore's list and detail pane, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
+| `src/app.js` | 2849 | The finder's screens: the four-question start, the personality questions after it and what they add up to, tuning, Explore's wall of places and the one you open, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
+| `src/scenes.js` | 345 | The pictures: fifteen scenes for the 32 interests, each with the city's backdrop behind it. Colours come from the stylesheet. |
 | `src/social.js` | 1069 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
 | `src/circles.js` | 1550 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
 | `src/buddies.js` | 1256 | Accountability buddies, drawn onto Up next as a hero card per pact with a line on why you two: the "Who comes with you?" sheet for starting one three ways, the checks asked for while a match waits, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |

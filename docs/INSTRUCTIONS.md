@@ -159,13 +159,12 @@ tells you where you are in *your* run rather than in a fixed twenty.
 - **Back** replays your earlier answers from scratch, so a changed answer
   leaves no residue, and coming back to a question prefills what you said.
 
-Then: one row per match in a column you can see all of, with the one you chose
-open beside it. **↑ ↓** walk the list, **Enter** opens, **Escape** closes the
-detail pane on a narrow screen. Every listing carries the first step, what it
+Then: a wall of pictures, best fit first. The **arrow keys** walk it, **Enter**
+opens a place, and **Escape** or the arrow on its picture goes back. Every listing carries the first step, what it
 costs, what the commitment is, and what actually happens when you turn up.
 
 The app has four sections: **Up next**, **Explore**, **People** and **You**
-(down the left on a wide screen, along the bottom on a phone). **Up next**
+(along the top on a wide screen, along the bottom on a phone). **Up next**
 opens on one card: your buddy if you have one, else the next place you saved,
 else the best place to start. Your saved places are listed under it.
 **Explore** is the full list. **People** holds **Circles**, **Chats** and

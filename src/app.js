@@ -35,6 +35,11 @@
     return id && FYC.INTERESTS[id] ? FYC.INTERESTS[id].group : null;
   }
 
+  /** The drawn scene for a place: what people do there, its city behind. */
+  function picture(ids, city, cls) {
+    return window.FYC_SCENES ? window.FYC_SCENES.picture(ids, city, cls) : null;
+  }
+
   /** A drawing for a screen with nothing on it yet. */
   function sceneFor(name) {
     var A = art();
@@ -132,8 +137,6 @@
 
   /** The three-question start, rather than "Tune my suggestions". */
   function quick() { return !session.tuning; }
-  /** What each step of the start is called on its track. */
-  var QUICK_STEP = { city: 'Location', arrived: 'Timing', who: 'Situation', pull: 'Interests' };
 
   function questionCard(q) {
     var prog = I.progress(session);
@@ -146,14 +149,6 @@
     bar.style.width = lastPct + '%';
     bar.setAttribute('data-to', pct + '%');   // moved to once it is on the page
     lastPct = pct;
-    // The start is setup, not a survey: a named step in a labelled track,
-    // so you can see what is being asked for and how much is left. The
-    // track is the count, so nothing prints it.
-    if (quick()) {
-      box.appendChild(el('div', { class: 'q-setup' }, [
-        el('span', { class: 'q-kicker', text: 'Set up your search' })
-      ]));
-    }
     // Once, at the top of the long form. On question two it would be furniture.
     if (!quick() && prog.asked === 0 && art()) {
       // "Twenty" was a promise the bar beside it broke on the next screen:
@@ -179,10 +174,11 @@
       }, ['\u2190']) : null,
       quick() ? el('ol', { class: 'q-steps', 'aria-label': 'Step ' + (prog.asked + 1) + ' of ' + prog.total },
         I.QUICK.map(function (id, n) {
+          // Four short bars and no words: how much is left, at a glance.
           return el('li', {
             class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '',
             'aria-current': n === prog.asked ? 'step' : null
-          }, [el('span', { class: 'n', text: '0' + (n + 1) }), el('span', { text: QUICK_STEP[id] || id })]);
+          });
         }))
       : el('div', { class: 'progress', role: 'progressbar',
         'aria-valuenow': String(prog.asked), 'aria-valuemin': '0', 'aria-valuemax': String(prog.total),
@@ -233,6 +229,7 @@
       // The list appears the moment the city is one with a hand-picked list.
       if (isCity) input.addEventListener('input', function () {
         paintPeek(profileWith(q, input.value.trim() || null));
+        paintScene(input.value.trim());
       });
       box.appendChild(input);
       answer = function () { return input.value; };
@@ -278,6 +275,11 @@
         // group's colour and a drawing; anything else (when, why) stays plain.
         var grp = groupOf(o.id);
         var pic = grp && art() ? art().pictogram(INTEREST_FOR_GROUP[o.id] || o.id) : null;
+        // The six groups are pictures, not icons: see it, then pick it.
+        if (q.id === 'pull') {
+          var shot = picture([o.id], session.city);
+          if (shot) pic = el('span', { class: 'shot', 'aria-hidden': 'true' }, [shot]);
+        }
         var btn = el('button', {
           type: 'button', class: 'pill',
           'aria-pressed': picked.indexOf(o.id) !== -1 ? 'true' : 'false',
@@ -579,7 +581,34 @@
     FYC.live.flip(list.children, function (n) { return n.getAttribute('data-id'); }, first);
   }
 
+  /**
+   * The scene behind the questions, with your city in the distance: it
+   * changes as you type the name. The twenty statements are a page to read,
+   * so they get plain paper instead.
+   */
+  var sceneKey = null;
+  function paintScene(city) {
+    var host = $('#start-scene');
+    if (!host || !window.FYC_SCENES) return;
+    var on = !$('#intake').hidden && !!$('#intake .question:not(.q-personality)');
+    host.hidden = !on;
+    if (!on) return;
+    var key = window.FYC_SCENES.backFor(city);
+    if (key === sceneKey) return;
+    var next = picture(['running'], city);
+    if (host.firstChild) next.classList.add('arriving');
+    // The old one stays under the new until that has faded in.
+    while (host.childNodes.length > 1) host.removeChild(host.firstChild);
+    host.appendChild(next);
+    sceneKey = key;
+  }
+
   function paintIntake() {
+    drawIntake();
+    paintScene(session.city);
+  }
+
+  function drawIntake() {
     var host = $('#intake');
     var from = host.firstChild ? host.offsetHeight : 0;
     host.innerHTML = '';
@@ -897,6 +926,7 @@
     host.classList.remove('settling');
     host.innerHTML = '';
     paintPeek(null);
+    paintScene(null);
 
     if (!p.interests.length) {
       $('#results').innerHTML = '';
@@ -1149,7 +1179,7 @@
       el('button', {
         class: 'back-btn', type: 'button', 'aria-label': 'Back to the list', onclick: onBack
       }, ['\u2190']),
-      el('span', { class: 'pic-badge', 'data-group': groupForOrg(org) }, [orgPic(org)]),
+      el('div', { class: 'detail-pic', 'aria-hidden': 'true' }, [picture(org.interests, cityOf(org))]),
       el('div', { class: 'detail-title' }, [
         el('h2', { text: org.name }),
         el('p', { class: 'where', text: [org.neighborhood, org.cityName].filter(Boolean).join(' \u00b7 ') })
@@ -1180,7 +1210,6 @@
 
     pane.appendChild(el('div', { class: 'step-box' }, [
       el('div', { class: 'step-head' }, [
-        el('span', { class: 'pic-badge', 'data-group': groupForOrg(org) }, [orgPic(org)]),
         el('div', {}, [
           el('h3', { text: org.firstStep.label }),
           org.firstStep.when ? el('p', { class: 'when', text: org.firstStep.when }) : null,
@@ -1305,12 +1334,12 @@
       var t = vt(function () {
         if (rowPic) rowPic.style.viewTransitionName = '';
         choose(i, push);
-        var dp = detail.querySelector('.detail-head .pic-badge');
+        var dp = detail.querySelector('.detail-pic');
         if (dp) dp.style.viewTransitionName = 'org-pic';
       });
       var clear = function () {
         if (rowPic) rowPic.style.viewTransitionName = '';
-        var dp = detail.querySelector('.detail-head .pic-badge');
+        var dp = detail.querySelector('.detail-pic');
         if (dp) dp.style.viewTransitionName = '';
       };
       if (t && t.finished) t.finished.then(clear, clear); else clear();
@@ -1339,8 +1368,7 @@
       detail.innerHTML = '';
       detail.appendChild(detailPane(items[i].r, p, back, repaintRows));
       detail.scrollTop = 0;
-      // Under the breakpoint there is only room for one pane, so choosing a
-      // row is a navigation. Above it both are on screen and nothing moves.
+      // One place at a time, so choosing one is a navigation.
       if (push) {
         wrap.classList.add('on-detail');
         mark('find', items[i].r.org.id);
@@ -1348,7 +1376,9 @@
         track('expand', items[i].r.org);
         announce(items[i].r.org.name + '. ' + factLine(items[i].r) + '.');
         var h = detail.querySelector('h2');
-        if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+        // The name takes focus, but the page opens at the picture above it.
+        if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+        window.scrollTo(0, 0);
       }
     }
 
@@ -1361,15 +1391,29 @@
     }
 
     /**
-     * Up and down walk the list the way a mail client does: one roving stop
-     * for the whole column, rather than twelve tab stops to get past it.
+     * The arrow keys walk the pictures: left and right to the next one, up
+     * and down by a row, however many are in a row at this width.
      */
+    /** The picture under (1) or over (-1) this one, by where it sits: the
+        first is two wide, so counting along would land a column out. */
+    function below(way) {
+      var here = buttons[at].getBoundingClientRect(), best = at, score = Infinity;
+      buttons.forEach(function (b, i) {
+        var r = b.getBoundingClientRect(), dy = (r.top - here.top) * way;
+        if (dy < 2) return;
+        var d = dy * 1000 + Math.abs(way > 0 ? r.right - here.right : r.left - here.left);
+        if (d < score) { score = d; best = i; }
+      });
+      return best;
+    }
+
     function rowKeys(e) {
-      var d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1
-        : e.key === 'Home' ? -items.length : e.key === 'End' ? items.length : 0;
-      if (!d) return;
+      var last = items.length - 1;
+      var to = e.key === 'ArrowDown' ? below(1) : e.key === 'ArrowUp' ? below(-1)
+        : e.key === 'ArrowRight' ? Math.min(last, at + 1) : e.key === 'ArrowLeft' ? Math.max(0, at - 1)
+        : e.key === 'Home' ? 0 : e.key === 'End' ? last : null;
+      if (to === null) return;
       e.preventDefault();
-      var to = Math.max(0, Math.min(items.length - 1, at + d));
       if (to === at) return;
       pick(to, false);
       buttons[to].focus();
@@ -1383,9 +1427,11 @@
         onclick: function () { pick(i, true); },
         onkeydown: rowKeys
       }, [
-        orgPic(it.r.org, 'row-pic'),
+        el('span', { class: 'row-pic', 'aria-hidden': 'true' }, [picture(it.r.org.interests, cityOf(it.r.org))]),
+        // The name, then the thing you would actually do, then where.
         el('span', { class: 'row-text' }, [
           el('span', { class: 'row-name', text: it.r.org.name }),
+          el('span', { class: 'row-step', text: it.r.org.firstStep.label }),
           el('span', { class: 'row-sub', text: it.r.org.neighborhood || it.r.org.cityName || '' })
         ]),
         // A tick, not a word: the row is a name and a place, and a second
@@ -1508,7 +1554,7 @@
     var listCol = el('aside', { class: 'browse-list' }, [
       el('div', { class: 'browse-bar' }, [
         el('h2', { text: where }),
-        el('span', { class: 'browse-n', text: String(items.length) }),
+        el('span', { class: 'browse-n', text: items.length + (items.length === 1 ? ' place' : ' places, best fit first') }),
         mappable ? el('div', { class: 'viewseg', role: 'group', 'aria-label': 'Show as' }, [
           el('button', { type: 'button', 'aria-pressed': mapState.on ? 'false' : 'true', onclick: function () { setMap(false); } }, ['List']),
           el('button', { type: 'button', 'aria-pressed': mapState.on ? 'true' : 'false', onclick: function () { setMap(true); } }, ['Map'])
@@ -1817,14 +1863,13 @@
       [pic || (art() ? art().pictogram('social') : null)]);
   }
 
-  /** A banner for a hero card: the place's drawing, large, on its group's
-   *  colour over two soft hills. Flat, no photo, nothing fetched. */
+  /** A banner for a hero card: the scene for the place, edge to edge. */
   function heroArt(thing) {
-    var pic = placePic(thing);
-    return el('div', { class: 'hero-art', 'data-group': pic.getAttribute('data-group'), 'aria-hidden': 'true' }, [
-      el('i', { class: 'hill a' }), el('i', { class: 'hill b' }), pic
-    ]);
+    var ids = (thing.attrs && thing.attrs.interests) || thing.interests || [];
+    return el('div', { class: 'hero-art', 'aria-hidden': 'true' }, [picture(ids, cityOf(thing))]);
   }
+  /** The city a place is in, or yours when the place does not say. */
+  function cityOf(thing) { return thing.cityName || (load(KEY.profile, null) || {}).location || ''; }
 
   /** The ranked list for the answers given, or null before there are any. */
   function suggestions() {
@@ -1857,7 +1902,7 @@
    * what gets people out of the door. Going alone is the quiet second.
    */
   function placeHero(org, saved, next, quiet) {
-    var item = saved || { id: org.id, name: org.name, attrs: { interests: org.interests } };
+    var item = saved || { id: org.id, name: org.name, cityName: org.cityName, attrs: { interests: org.interests } };
     var withBuddy = !!(buddies() && buddies().on && buddies().on());
     // A date when the listing's schedule is sure of one ("Sat 20 Dec, 8am ·
     // tomorrow"), else its own words. Only while the first step is the one
@@ -1903,7 +1948,7 @@
   function placeRows(orgs, onPick) {
     return el('div', { class: 'list' }, orgs.map(function (org) {
       return el('button', { class: 'cell', type: 'button', onclick: function () { onPick(org); } }, [
-        placePic({ attrs: { interests: org.interests } }),
+        el('span', { class: 'thumb', 'aria-hidden': 'true' }, [picture(org.interests, cityOf(org))]),
         el('span', { class: 'cell-text' }, [
           el('span', { text: org.name }),
           el('small', { text: org.firstStep.label })
@@ -2054,7 +2099,7 @@
       [
         el('summary', { class: 'cell' }, [
           plan.length > 1 ? grip(item, idx, row) : null,
-          placePic(item),
+          el('span', { class: 'thumb', 'aria-hidden': 'true' }, [picture((item.attrs && item.attrs.interests) || [], cityOf(item))]),
           el('span', { class: 'cell-text' }, [
             el('span', { text: item.name }),
             el('small', { text: finished ? 'You went' : at === 1 ? item.stepLabel : steps[at] })
@@ -2335,9 +2380,7 @@
     var fb = $('#fb-tab');
     var panel = $('#fb-panel');
     if (fb) {
-      // In the sidebar (721px and up) it covers nothing, so it stays.
       var noisy = which === 'circles' || which === 'messages' || which === 'people';
-      if (window.matchMedia && window.matchMedia('(min-width: 721px)').matches) noisy = false;
       fb.hidden = noisy;
       if (noisy && panel && !panel.hidden) {
         panel.hidden = true;
@@ -2508,7 +2551,7 @@
      the system. From then on the page is dark and the browser's own chrome
      around it is not, which is the one place the choice visibly fails to
      take. A third, unscoped tag wins over both and is removed on auto. */
-  var BAR = { light: '#f2f2f7', dark: '#000000' };
+  var BAR = { light: '#ffffff', dark: '#101816' };
   function paintBrowserChrome(t) {
     var tag = document.getElementById('theme-color-pick');
     if (t === 'auto') { if (tag) tag.remove(); return; }
@@ -2700,6 +2743,10 @@
   // ---------- boot ----------
   function init() {
     wireTheme();
+    // The bar lies over the picture until you scroll, then takes a ground.
+    var ground = function () { document.body.classList.toggle('scrolled', window.scrollY > 24); };
+    window.addEventListener('scroll', ground, { passive: true });
+    ground();
     wireFeedback();
     wireOffline();
     paintPlanCount();

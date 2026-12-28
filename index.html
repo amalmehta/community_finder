@@ -34,8 +34,8 @@
 <!-- Paired with color-scheme in the stylesheet: this one lands before the
      stylesheet has loaded, so the native canvas never flashes white. -->
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101816" media="(prefers-color-scheme: dark)">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Community Finder">
 <meta property="og:description" content="Real local groups near you, and small vetted circles that chat first and decide to meet up later.">
@@ -66,8 +66,9 @@
 
 <a class="skip" href="#main">Skip to content</a>
 
-<!-- The app bar. A sidebar from 721px (the Mac app, a tablet, a laptop),
-     and a bottom bar on a phone; the same buttons each way. -->
+<!-- The app bar. Four words along the top from 721px (the Mac app, a
+     tablet, a laptop), and a bottom bar on a phone; the same buttons each
+     way. On a screen that opens with a picture it lies over the picture. -->
 <header class="appbar">
   <div class="appbar-in">
     <!-- The app's own tile (assets/icon.svg), not a line drawing beside the
@@ -84,7 +85,7 @@
         <path d="M256 166L210 246H302Z" fill="none" stroke="#a5472a" stroke-width="15" stroke-linejoin="round"/>
         <g fill="#a5472a"><circle cx="256" cy="166" r="28"/><circle cx="210" cy="246" r="28"/><circle cx="302" cy="246" r="28"/></g>
       </svg>
-      <span class="brand-text"><span>Community Finder</span><small>Local groups &amp; circles</small></span>
+      <span class="brand-text"><span>Community Finder</span></span>
     </span>
     <!-- Field notes (2026-12-15): four places. Home is what you are doing —
          a buddy, then your saved places. Find is the finder. People is every
@@ -117,6 +118,7 @@
 
 <main id="main" tabindex="-1">
   <section id="view-find" role="tabpanel" aria-labelledby="tab-find">
+    <div class="start-scene" id="start-scene" aria-hidden="true" hidden></div>
     <div class="wrap">
       <noscript>
         <div class="notice">
@@ -202,6 +204,7 @@
 <script src="src/map.js"></script>
 <script src="src/triage.js"></script>
 <script src="src/art.js"></script>
+<script src="src/scenes.js"></script>
 <script src="src/app.js"></script>
 <script src="src/social.js"></script>
 <script src="src/circles.js"></script>
