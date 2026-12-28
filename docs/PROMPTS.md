@@ -525,3 +525,17 @@ shared task and a small group, for people who want to meet people; "Meeting
 people there" on a listing; a line on *Go again*; circles asking for a
 follow-up question before your own answer; and "What makes a connection" in
 the design doc, with each source and how strong it is.
+
+---
+## 2026-12-28 — people with similar goals
+
+> this should help folks focusing on similar goals.
+
+> and the survey should not be over-complicated
+
+Asked what a goal is and where it should count: a specific one from a list, in
+circles, buddy matching and places.
+
+Led to: `src/goals.js`; one skippable tap at the end of the start; places that
+suit the goal first; circles that can name one, with yours first; matches that
+look for the same goal first; and what is sent, and when, in the privacy page.

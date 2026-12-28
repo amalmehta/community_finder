@@ -110,11 +110,19 @@ right-click → Open the first time.
 
 ### Finding somewhere to go
 
-Four questions: where you are, how long you have been there (not moved yet,
+Five questions: where you are, how long you have been there (not moved yet,
 under a month, a few months, over six months), which of these is you (you do
 not know anyone there yet, moved for work, here to study, from another
-country, with a partner or kids — any, or none), and what you miss doing or
-want to start (up to three tiles). Four dots show where you are.
+country, with a partner or kids — any, or none), what you miss doing or want
+to start (up to three tiles), and **Working towards something?**, one goal
+from the few that go with those tiles. Tap it, or **Skip**. Five dots show
+where you are.
+
+A goal does three things. Places that suit it come up first. Circles near you
+with the same goal are listed first and say **Your goal too**; starting a
+circle, **Working towards** sets its goal. And asking for **Someone nearby**
+looks first for someone with your goal, unless you untick the line that says
+so. To change it, use **Change answers** on Explore.
 
 Then twenty short personality statements, five at a time (**How would you
 describe yourself?**), each answered from *Very inaccurate* to *Very

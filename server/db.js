@@ -445,7 +445,12 @@ const ADDED_COLUMNS = [
   // Whether the answers were sent knowing they would also order circles
   // (2026-12-20). Answers sent before that were sent for buddy matching only,
   // and are not put to the new use until the person sends them again.
-  ['big_five', 'for_circles', 'INTEGER NOT NULL DEFAULT 0']
+  ['big_five', 'for_circles', 'INTEGER NOT NULL DEFAULT 0'],
+  // What a circle is working towards, and what someone asking for a buddy is
+  // (2026-12-28): an id from src/goals.js, or empty. A buddy's is shown to
+  // the other person only when it is their goal too.
+  ['circles', 'goal', "TEXT NOT NULL DEFAULT ''"],
+  ['buddy_sides', 'goal', "TEXT NOT NULL DEFAULT ''"]
 ];
 
 function migrate(db) {
@@ -808,17 +813,17 @@ function createStore(db) {
     },
 
     // ---------------------------------------------------------- circles
-    createCircle({ name, city, blurb, question, hostId, cap, minTrust, interests }) {
+    createCircle({ name, city, blurb, question, hostId, cap, minTrust, interests, goal = '' }) {
       // The circle, what it is about and who hosts it are three statements.
       // Lose either of the last two and there is a circle nobody hosts and
       // nobody can find, which no later request can repair.
       return tx(() => {
         const t = now();
-        const info = q(`INSERT INTO circles (name, city, blurb, question, host_id, cap, min_trust, created_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        const info = q(`INSERT INTO circles (name, city, blurb, question, host_id, cap, min_trust, created_at, goal)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(String(name).slice(0, 60), String(city || '').slice(0, 60),
                String(blurb || '').slice(0, 400), String(question || '').slice(0, 200),
-               hostId, cap, minTrust, t);
+               hostId, cap, minTrust, t, goal);
         const id = Number(info.lastInsertRowid);
         S.setCircleInterests(id, interests);
         q(`INSERT INTO circle_members (circle_id, user_id, role, joined_at) VALUES (?, ?, 'host', ?)`)
@@ -1338,9 +1343,9 @@ function createStore(db) {
       return Number(info.lastInsertRowid);
     },
     addBuddySide(buddyId, userId, s) {
-      q(`INSERT INTO buddy_sides (buddy_id, user_id, org_id, org_name, city_name, due, plan)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(buddyId, userId, s.orgId, s.orgName, s.cityName || '', s.due, s.plan);
+      q(`INSERT INTO buddy_sides (buddy_id, user_id, org_id, org_name, city_name, due, plan, goal)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(buddyId, userId, s.orgId, s.orgName, s.cityName || '', s.due, s.plan, s.goal || '');
     },
     buddyById(id) {
       return q('SELECT * FROM buddies WHERE id = ?').get(id);
@@ -1407,7 +1412,9 @@ function createStore(db) {
     /** Everyone waiting to be matched in a city, oldest first. */
     waitingIn(city, exceptUserId) {
       S.lapseBuddies();
-      return q(`SELECT * FROM buddies
+      return q(`SELECT b.*, (SELECT goal FROM buddy_sides s
+                             WHERE s.buddy_id = b.id AND s.user_id = b.a_id) AS goal
+                FROM buddies b
                 WHERE status = 'waiting' AND city = ? AND a_id != ?
                 ORDER BY created_at ASC LIMIT 200`).all(String(city).toLowerCase(), exceptUserId);
     },
@@ -1691,7 +1698,7 @@ function createStore(db) {
                       FROM buddies b
                       LEFT JOIN users u ON u.id = CASE WHEN b.a_id = ? THEN b.b_id ELSE b.a_id END
                       WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId, userId),
-        buddyPromises: all(`SELECT buddy_id, org_id, org_name, city_name, due, plan, outcome, note, checked_at
+        buddyPromises: all(`SELECT buddy_id, org_id, org_name, city_name, due, plan, goal, outcome, note, checked_at
                             FROM buddy_sides WHERE user_id = ?`, userId),
         // The images themselves are encrypted here; the API's own routes
         // show them to you. What is listed is what is held.

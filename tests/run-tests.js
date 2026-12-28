@@ -17,6 +17,7 @@ cityFiles.forEach(function (f) { require(path.join(root, 'src/data', f)); });
 require(path.join(root, 'src/data/universal.js'));
 require(path.join(root, 'src/schedule.js'));
 require(path.join(root, 'src/data/schedules.js'));
+require(path.join(root, 'src/goals.js'));
 require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/personality.js'));
 require(path.join(root, 'src/preferences.js'));
@@ -300,8 +301,10 @@ group('adaptive intake', function () {
       if (!q) break;
       var v = script[q.id];
       if (v === undefined) {
-        var idx = fallback === 'last' ? q.options.length - 1 : 0;
-        v = q.kind === 'text' ? 'Boston' : q.kind === 'many' ? [q.options[idx].id] : q.options[idx].id;
+        // Only what the screen would offer.
+        var offered = q.kind === 'text' ? [] : I.choices(q, s).map(function (o) { return o.id; });
+        var one = offered[fallback === 'last' ? offered.length - 1 : 0];
+        v = q.kind === 'text' ? 'Boston' : q.kind === 'many' ? [one] : one;
       }
       asked.push(q.id);
       I.answer(s, q, v);
@@ -1483,7 +1486,7 @@ group('the pass over the whole thing: using it', function () {
 
   // 24. An empty screen that only says it is empty leaves you to find the
   //     way out yourself.
-  ok(/Four questions, then a place to start\.[\s\S]{0,200}\['Start'\]/.test(app), 'the empty Up next carries the door');
+  ok(/Five questions, then a place to start\.[\s\S]{0,200}\['Start'\]/.test(app), 'the empty Up next carries the door');
   ok(css.indexOf('.empty .actions') !== -1, 'and the row is styled');
 
   // 25. Under the breakpoint the detail pane is a whole screen; Escape is
@@ -3472,18 +3475,18 @@ group('one outing: three questions, one place, who comes with you (2026-12-15)',
   var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   var I = FYC.intake;
 
-  // 1. The start is four questions, always the same four, in order: the
-  //    three-question start became four with the newcomer triage.
-  eq(I.QUICK.join(','), 'city,arrived,who,pull', 'where, how long, which newcomer, what you miss');
+  // 1. The start is five questions, always the same, in order: three became
+  //    four with the newcomer triage, and one goal (skippable) made five.
+  eq(I.QUICK.join(','), 'city,arrived,who,pull,aim', 'where, how long, which newcomer, what you miss, one goal');
   var s = I.blankState(), seen = [];
-  for (var n = 0, q; (q = I.quickNext(s)) && n < 5; n++) {
+  for (var n = 0, q; (q = I.quickNext(s)) && n < 6; n++) {
     seen.push(q.id);
     var o = q.options || [];
     var v = q.kind === 'text' ? 'Portland' : q.kind === 'many' ? [o[o.length - 2].id, o[o.length - 1].id] : o[o.length - 1].id;
     I.answer(s, q, v);
   }
-  eq(seen.join(','), 'city,arrived,who,pull', 'asked in that order, and then nothing');
-  ok(I.quickNext(s) === null, 'four answers is the whole start');
+  eq(seen.join(','), 'city,arrived,who,pull,aim', 'asked in that order, and then nothing');
+  ok(I.quickNext(s) === null, 'five answers is the whole start');
   var p = I.toProfile(s);
   ok(p.location === 'Portland' && p.interests.length > 0, 'and they are enough for a profile (' + p.interests.length + ' interests)');
   var m = FYC.match(p);
@@ -4086,6 +4089,81 @@ group('what makes a connection: repeat, together, small (2026-12-28)', function 
   var doc = read('docs/SYSTEM-DESIGN.md');
   ['10.1177/0265407518761225', '10.1037/amp0001578', '10.1038/s44271-025-00342-2', '10.1037/xge0001693', '10.3389/fpsyg.2026.1843858']
     .forEach(function (d) { ok(doc.indexOf(d) !== -1, 'the design doc cites ' + d); });
+});
+
+group('shared goals: one tap, then places, circles and buddies (2026-12-28)', function () {
+  var fs = require('fs');
+  var read = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var G = FYC.goals, I = FYC.intake, X = FYC._internals;
+
+  // 1. The list.
+  var ids = {};
+  G.LIST.forEach(function (x) {
+    ok(!!FYC.INTERESTS[x.interest] && !ids[x.id], x.id + ': one real interest, and an id of its own');
+    ok(x.label.length <= 38, x.id + ': short enough for a button');
+    ok(['support', 'faith', 'lgbtq'].indexOf(x.interest) === -1, x.id + ': nothing about health, faith or identity');
+    ids[x.id] = true;
+  });
+  eq(G.get('toString'), null, 'only ids on the list');
+  eq(G.get(undefined), null, 'and nothing for no goal');
+
+  // 2. The question: one tap, few choices, skippable.
+  var q = I.byId('aim');
+  eq(q.kind, 'one', 'one tap answers it');
+  var at = I.blankState(); I.answer(at, I.byId('pull'), ['move', 'think']);
+  eq(I.choices(q, at).map(function (o) { return o.id; }).join(','), 'run5k,fitter,trails,language,read,build', 'six drawn, from what was picked');
+  ok(!/[^.\w]q\.options\.forEach/.test(read('src/app.js')) && (read('src/app.js').match(/I\.choices\(q, session\)\.forEach/g) || []).length === 2,
+     'and the screen draws only those, whichever kind of question it is');
+  var gids = FYC.GROUPS.map(function (x) { return x.id; });
+  gids.forEach(function (a) {
+    gids.forEach(function (b) {
+      gids.forEach(function (c) {
+        var set = [a, b, c].filter(function (x, i, l) { return l.indexOf(x) === i; });
+        var o = G.forGroups(set);
+        ok(o.length >= 3 && o.length <= 6 && set.every(function (grp) {
+          return o.some(function (x) { return FYC.INTERESTS[x.interest].group === grp; });
+        }), set.join('+') + ': three to six, some from each');
+      });
+    });
+  });
+  var run = function (aim, pull) {
+    var s = I.blankState();
+    [['city', 'Portland'], ['arrived', 'settled'], ['who', []], ['pull', pull || ['move']], ['aim', aim]]
+      .forEach(function (x) { I.answer(s, I.byId(x[0]), x[1]); });
+    return s;
+  };
+  var p = I.toProfile(run('run5k'));
+  eq(p.goal, 'run5k', 'the goal is on the profile');
+  eq(p.interests[0], 'running', 'and what it is about leads');
+  var skipped = I.toProfile(run(null));
+  eq(skipped.goal, null, 'skipping leaves none');
+  ok(skipped.interests.length > 0 && skipped.interests.indexOf('running') === -1, 'and adds nothing');
+  eq(I.toProfile(I.back(run('run5k'))).goal, null, 'going back takes it off again');
+
+  // 3. Places: bounded, and never off the first interest.
+  var term = { id: 'a', interests: ['running'], structure: 'course', commitment: 'seasonal', cost: 0 };
+  var once = { id: 'b', interests: ['running'], structure: 'rsvp', commitment: 'one-off', cost: 0 };
+  eq(G.fit(term, p), 1, 'a class on the subject suits it fully');
+  ok(G.fit(once, p) < 1 && G.fit(once, p) > 0, 'a one-off on the subject, partly');
+  eq(G.fit({ interests: ['books'], structure: 'course' }, p), 0, 'another subject, not at all');
+  eq(G.fit(term, skipped), 0, 'and no goal, no pull');
+  ok(G.fit(term, Object.assign({}, p, { commitment: 'one-off' })) < 1, 'someone after one-offs is not pushed to a term');
+  ok(/first 5K/.test(G.line(term, p)) && G.line({ interests: ['books'] }, p) === null, 'the line is said only where it is true');
+  var gain = X.scoreOrg(term, p).score - X.scoreOrg(term, Object.assign({}, p, { goal: null })).score;
+  ok(gain > 0 && gain <= 0.05 + 1e-9, 'at most 0.05 of a score (' + gain.toFixed(3) + ')');
+  FYC.cities.forEach(function (c) {
+    G.LIST.forEach(function (x) {
+      var prof = I.toProfile(run(x.id, [FYC.INTERESTS[x.interest].group]));
+      prof.location = c.name;
+      ok(FYC.match(prof).results[0].org.interests.indexOf(x.interest) !== -1, c.id + '/' + x.id + ': the first place is about the goal');
+    });
+  });
+
+  // 4. What leaves the browser, and where it is said.
+  var circ = read('src/circles.js'), bud = read('src/buddies.js'), priv = read('privacy.html');
+  ok(/api\('GET', '\/api\/circles'\)/.test(circ) && /function goalFirst/.test(circ), 'circles are put in goal order here, so the goal is not sent');
+  ok(/way === 'match' && goal && useGoal\.checked\) body\.goal = goal/.test(bud), 'only a match sends it, and only if left ticked');
+  ok(/Working towards something\?/.test(priv) && /only if it is their goal too/.test(priv), 'privacy.html says so');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

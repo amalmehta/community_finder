@@ -328,6 +328,33 @@ organisation, not the session you walk into. Whether the change leads to more
 friendships is unmeasured, and with no analytics it stays that way. Lasgaard,
 Brooks, Yu and Hall were read as abstracts, West in full text.
 
+## Shared goals
+
+Added 2026-12-28, for "this should help folks focusing on similar goals".
+People were matched on interests and a city; two people can both pick running
+and want nothing alike. A goal is one of 23 in `src/goals.js`, each tied to an
+interest.
+
+- *One tap in the start.* **Working towards something?** is the fifth
+  question: six choices at most, from the tiles just picked, and **Skip**. A
+  fixed list, not free text: it matches exactly and needs no moderating.
+  Nothing on it is about health, faith or identity.
+- *Places.* The goal's interest leads the profile, and `match.js` adds at most
+  0.05 (`GOAL_MAX`) for a place on that subject, most for a class or something
+  that comes round again. The best of those is then put first: on score alone,
+  an easier place on something else they picked led in 20 of 299 cases.
+- *Circles.* A circle may name a goal. The list is put in goal order in the
+  browser, so nobody's goal is sent to look at circles.
+- *Buddies.* Among people who already fit on city and interest, the same goal
+  comes first, then the Big Five, then the longest wait. A different goal is no
+  bar: a small install has too few people to refuse any. The goal is sent only
+  with a match, behind a ticked line that can be unticked, and is shown to the
+  other person only when it is theirs too.
+
+**Limits.** A list this short misses goals. "The same goal" says nothing about
+pace or level: a first 5K can be next month or next year. That a shared goal
+makes a better pair is a reasonable bet here, not something measured.
+
 ## Accountability buddies
 
 Added 2026-12-13, for "Community Finder should help create accountability

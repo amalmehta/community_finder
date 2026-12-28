@@ -1,7 +1,7 @@
 # Community Finder
 
 For the problem of *"I live here and I don't know anyone."* — most of all
-the first months after a move. It asks four questions and gives you one good
+the first months after a move. It asks five questions and gives you one good
 place to start, and someone to go with —
 each place with the one thing you cannot get without ringing round: **the
 concrete first step, what it costs, what the commitment is, and what actually
@@ -9,11 +9,12 @@ happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![Up next after four questions, for someone under a month in Portland: a drawing of a library across the top, Find one event at your nearest branch, a line saying why, a filled Go with a buddy and a plain Go on my own, and three more places beside it](docs/images/upnext.png)
+![Up next after the start, for someone under a month in Portland: a drawing of a library across the top, Find one event at your nearest branch, a line saying why, a filled Go with a buddy and a plain Go on my own, and three more places beside it](docs/images/upnext.png)
 
 Where you are, how long you have been there, which kind of newcomer you are
 (on your own, here for work or to study, from another country, with a partner
-or kids), and what you miss doing. It is a first triage: those answers pick
+or kids), what you miss doing, and one goal if you have one (a first 5K, a new
+language), which you can skip. It is a first triage: those answers pick
 **one first step** and say why — something free, one-off and easy to walk into
 alone in your first weeks, among people who are new too — and **Go with a
 buddy** (or, with no server behind the app, **Save it**). Under it, for your
@@ -102,7 +103,7 @@ Dark mode is checked on every component:
 
 ```mermaid
 flowchart LR
-    A["Four questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
+    A["Five questions<br/>(the rest to tune,<br/>adaptive)"] --> B["A profile:<br/>city, ranked interests,<br/>comfort, budget, when,<br/>where in a move"]
     A --> P["Twenty personality<br/>statements, skippable<br/>(kept in the browser)"]
     P -. "if you send them" .-> Q["Circles ordered<br/>by how you would fit"]
     B --> C{"Is this city<br/>curated?"}
