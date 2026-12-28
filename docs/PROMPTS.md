@@ -489,6 +489,33 @@ scores; `DELETE /api/vetting/bigfive` to take them back. Two test groups,
 privacy page and docs updated.
 
 ---
+
+## 2026-12-28 — a simple but attractive layout
+
+> community_finder: update this existing project. It's already built, so change
+> what's here rather than starting it again.
+>
+> What I want changed, in my words:
+> needs to be a simple but attractive layout.
+>
+> - Read community_finder.md and follow its META-INSTRUCTIONS, then the README
+>   and docs, and work the way the project already does.
+> - Edit what's here in place. Before rewriting a file wholesale or deleting
+>   anything, show me what would change and wait for my yes.
+> - Keep the README and docs in step with what changes, and add a CHANGELOG
+>   line if the project keeps one.
+
+Answered with the prompt: the whole flow, because it is ugly, judged by eye.
+Shown three mockups and asked twice: "A. Poster" and "Links on top" were
+chosen.
+
+Led to: `src/scenes.js`, fifteen drawn scenes with your city behind them; the
+questions set on the sky; Up next as one picture and one button; Explore as a
+wall of pictures and one place at a time; links on top in place of the
+sidebar; white and fir green, with warnings in their own red; dark mode as
+night. Look tests rewritten, a test group added, screenshots retaken.
+
+---
 ## 2026-12-28 — what makes a great social connection
 
 > find the latest research on what makes a great social connection and integrate that.

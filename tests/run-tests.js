@@ -872,7 +872,7 @@ group('polish: the type, the colour and the motion', function () {
   ok(!/reasons\.push\('Over your budget'\)/.test(match), 'and are not pushed into reasons');
   ok(/caveats\.push\('Over your budget'\)/.test(match), 'the budget warning is a caveat');
   ok(app.indexOf("class: 'caveat-line'") !== -1, 'the card marks them');
-  ok(/\.caveat-line \{[^}]*color: var\(--accent-ink\)/.test(css),
+  ok(/\.caveat-line \{[^}]*color: var\(--warn\)/.test(css),
      'in the warning colour, apart from the facts above it');
 
   // 3. Both palettes, computed. --ink-faint carries 13px text on every one of
@@ -1116,20 +1116,18 @@ group('browse: the list, the pane, and the facts that stopped being chips', func
   ok(app.indexOf("el('section', { class: 'browse-detail' })") !== -1, 'with a detail pane');
   ok(app.indexOf('function detailPane(') !== -1, 'which is rendered on its own');
   ok(app.indexOf('function orgCard(') === -1, 'and the card that expanded in place is gone');
-  ok(/grid-template-columns: minmax\(250px, 320px\) minmax\(0, 1fr\)/.test(css),
-     'two columns above the breakpoint');
-  ok(/\.browse-list, \.browse-detail \{[^}]*overflow-y: auto/.test(css),
-     'each scrolling on its own');
-  ok(/height: calc\(100dvh - var\(--bar\) - var\(--s6\) - var\(--s7\)\)/.test(css),
-     'and together filling the frame under the bar');
-  ok(/--bar: 56px;/.test(css) && /@media \(min-width: 721px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}/.test(css),
-     'which is no bar at all once the sections move to the sidebar');
+  // Poster (2026-12-28): one thing at a time at every width. The two panes
+  // became a wall of pictures, and choosing one opens it.
+  ok(/\.rows \{[^}]*display: grid/.test(css) && /\.rows \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); \}/.test(css),
+     'pictures, three across where there is room');
+  ok(/\.rows > li:first-child \{ grid-column: span 2; \}/.test(css), 'and the best fit is the widest');
+  ok(app.indexOf("class: 'row-step', text: it.r.org.firstStep.label") !== -1, 'each says its first step');
+  ok(/e\.key === 'ArrowRight' \? Math\.min/.test(app) && /e\.key === 'ArrowDown' \? below\(1\)/.test(app), 'arrow keys walk the wall both ways');
 
   // 2. Below the breakpoint there is room for one, so choosing is navigating.
   ok(/\.browse\.on-detail \.browse-list \{ display: none; \}/.test(css),
-     'the list steps aside for the detail on a phone');
-  ok(/\.browse-detail \.back-btn \{ display: none; \}/.test(css),
-     'and the back button is hidden where both panes are on screen');
+     'the list steps aside for the place you opened');
+  ok(!/\.back-btn \{ display: none/.test(css), 'and the way back is always there');
   ok(app.indexOf('function back()') !== -1, 'the back control goes to the list');
   ok(/if \(push\) \{/.test(app), 'and the first paint does not count as a navigation');
 
@@ -1434,10 +1432,6 @@ group('the pass over the whole thing: the interface', function () {
   //     the only one without one.
   ok(social.indexOf("art().avatar('person-' + u.id)") !== -1, 'your own profile card carries your face');
   ok(css.indexOf('.who-head') !== -1, 'and the row it sits in is styled');
-
-  // 15. The selected row tinted, which reads as a highlighted word rather
-  //     than a position in a column.
-  ok(css.indexOf('.row[aria-current="true"]::before') !== -1, 'the open row has an edge');
 
   // 16. Four ticks is the whole point of a saved item.
   // One outing (2026-12-15): a saved place is a row, and a finished one
@@ -3072,8 +3066,9 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // One outing (2026-12-15) went fully native and took the serif out again:
   // the system's own face everywhere, and a title is large and bold rather
   // than set in a second face.
-  ok(/--font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui/.test(bare),
-     'the system face, nothing downloaded');
+  // Poster (2026-12-28): Avenir Next, on every Mac and iPhone already.
+  ok(/--font: "Avenir Next", Avenir, -apple-system, BlinkMacSystemFont, system-ui/.test(bare),
+     'a face the device already has, nothing downloaded');
   ok(!/--serif|var\(--serif\)/.test(bare), 'and no second face');
   ok(/\.q-prompt \{[^}]*font-weight: 700/.test(bare) && /\.large-head h2 \{[^}]*font-weight: 700/.test(bare),
      'titles are bold, not another face');
@@ -3086,20 +3081,18 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   // The friendly pass made the filled button a terracotta pill: ink read as
   // cold. There is one per screen, so it is still the only accent fill there.
   ok(/\.btn \{[^}]*background: var\(--accent\)/.test(bare), 'the filled button is the accent');
-  ok(/\.btn \{[^}]*border-radius: 12px/.test(bare), 'and a rounded rectangle, as the system draws one');
+  ok(/\.btn \{[^}]*border-radius: 10px/.test(bare), 'and a rounded rectangle, as the system draws one');
   // Field notes (2026-12-15) split the accent's two jobs: terracotta is "do
   // this" (the one filled button), and a muted blue, --mark, is "you are
   // here". Progress and the open listing are where you are.
   ok(/\.progress i \{[^}]*background: var\(--mark\)/.test(bare), 'progress is the mark');
-  ok(/\.row\[aria-current="true"\]::before \{[^}]*background: var\(--mark\)/.test(bare),
-     'so is the open listing');
   ok(/\.tab\[aria-selected="true"\] \{[^}]*color: var\(--accent-ink\)/.test(bare), 'and the section you are in is tinted');
-  ok(/:focus-visible \{[^}]*var\(--focus\)/.test(bare) && /--focus: #b5562f/.test(bare), 'and the focus ring');
+  ok(/:focus-visible \{[^}]*var\(--focus\)/.test(bare) && /--focus: #1f5a4d/.test(bare), 'and the focus ring');
   ok(!/\.(progress i|tab\[aria-selected="true"\]) \{[^}]*var\(--accent\)/.test(bare),
      'none of which borrows the button colour');
   ok(!/\.row\[aria-current="true"\] \{[^}]*moss/.test(bare), 'which is no longer tinted green');
   ok(/\.notice \{[^}]*background: var\(--bg-sunk\)/.test(bare), 'a notice is not an achievement');
-  ok(/\.step-box \{[^}]*background: var\(--bg-sunk\)/.test(bare), 'nor is the step you have yet to take');
+  ok(/\.step-box \{[^}]*background: var\(--bg-raised\)/.test(bare), 'nor is the step you have yet to take');
   ok(/\.ladder li\.now::before \{[^}]*var\(--mark\)/.test(bare), 'nor the rung you are on, which is the mark');
   // Moss is still there, doing its one job.
   ok(/\.ready-list li\.done \.tick \{[^}]*var\(--moss\)/.test(bare), 'a met condition is still moss');
@@ -3116,18 +3109,17 @@ group('quiet: one typeface, one accent, a ground that asks for nothing', functio
   var bg = (light.match(/--bg:\s*(#[0-9a-f]{6})/) || [])[1];
   var raised = (light.match(/--bg-raised:\s*(#[0-9a-f]{6})/) || [])[1];
   var sunk = (light.match(/--bg-sunk:\s*(#[0-9a-f]{6})/) || [])[1];
-  // One outing (2026-12-15): the grouped-list grey, a hair cool, so white
-  // cells sit on it with no border or shadow.
-  ok(bg === '#f2f2f7', 'the page ground is the grouped-list grey (' + bg + ')');
+  // Poster (2026-12-28): white paper; the pictures carry the colour.
+  ok(bg === '#ffffff', 'the page ground is white paper (' + bg + ')');
   ok(sunk && tone(sunk) <= 24, 'and the sunk one is only gently warmer (' + sunk + ', ' + tone(sunk) + ')');
   ok(raised && tone(raised) <= 6, 'raised surfaces are near-white (' + raised + ')');
   // The accent is the one saturated thing, so it has to stay saturated.
   var accent = (light.match(/--accent:\s*(#[0-9a-f]{6})/) || [])[1];
-  ok(accent && tone(accent) > 80, 'the accent is the one colour with an opinion (' + accent + ')');
+  ok(accent && tone(accent) > 50, 'the accent is the one colour with an opinion (' + accent + ')');
 
   // Corners and shadow: soft corners and a short warm shadow, well short of
   // the 26px bloom the Nov 7 pass removed.
-  ok(/--radius: 12px/.test(bare) && /--radius-sm: 10px/.test(bare), 'corners are the system’s');
+  ok(/--radius: 14px/.test(bare) && /--radius-sm: 10px/.test(bare), 'corners are the system’s');
   ok(!/--shadow:[^;]*26px/.test(bare), 'the 26px bloom that lifted white off cream is gone');
   ok(/--shadow: none/.test(bare), 'and flat: white on grey needs no shadow');
 
@@ -3394,22 +3386,19 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(dot.hidden === true && !('aria-label' in tabAttrs), 'and goes, with its words, when neither has');
   ok(D.flag('nowhere', 'x', 3) === false, 'a missing dot is not an error');
 
-  // 3. The frame: a sidebar wherever a phone's bottom bar is not, so no
-  //    width falls back to a strip of tabs across the top.
+  // 3. The frame: four words along the top wherever a phone's bottom bar is
+  //    not (Poster, 2026-12-28; it was a sidebar), so a picture gets the width.
   ok(/@media \(max-width: 720px\) \{/.test(bare), 'the bottom bar up to 720px');
-  ok(/@media \(min-width: 721px\) \{\n\s*:root \{ --side: 224px; --bar: 0px; \}\n\s*body \{ padding-left: var\(--side\); \}/.test(bare),
-     'a sidebar from 721px, and the page moves over for it');
-  ok(/\.appbar \{\n\s*position: fixed; top: 0; bottom: 0; left: 0; width: var\(--side\);/.test(bare), 'pinned down the left');
-  ok(/\.theme-btn \{ margin-top: auto;/.test(bare), 'with the theme control at its foot');
+  ok(/@media \(min-width: 721px\) \{\n\s*:root \{ --bar: 68px; \}/.test(bare), 'links on top from 721px');
+  ok(!/--side\b/.test(bare), 'and nothing left of the sidebar');
 
   // 4. Two colours with two jobs: terracotta to do, blue to show where.
   var light = bare.slice(bare.indexOf(':root {'), bare.indexOf(':root {', bare.indexOf(':root {') + 10));
   // One outing (2026-12-15) folded them into one tint, as a native app has:
   // --mark stays as a name so nothing that uses it needed touching.
-  ok(/--accent: #b5562f;/.test(light) && /--mark: #b5562f;/.test(light), 'one tint: the mark is the accent');
-  ok(/--d-mark: #ec8a62;/.test(bare) && /--d-accent: #ec8a62;/.test(bare), 'in the dark too');
+  ok(/--accent: #1f5a4d;/.test(light) && /--mark: #1f5a4d;/.test(light), 'one tint: the mark is the accent');
+  ok(/--d-mark: #7cc4ab;/.test(bare) && /--d-accent: #7cc4ab;/.test(bare), 'in the dark too');
   eq((bare.match(/--mark: var\(--d-mark\)/g) || []).length, 2, 'assigned both ways into dark mode');
-  ok(/--bg-side: #ebebf0;/.test(light) && /--bg-side: var\(--d-bg-side\)/.test(bare), 'the sidebar is a shade under the page');
 
   // 5. Up next (One outing, 2026-12-15) opens on one card: a pact if there
   //    is one, else the next saved place, else the best place to start.
@@ -3472,8 +3461,6 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(/segFocus = \{ seg: pair\[0\], at: Date\.now\(\) \};/.test(social), 'the People bar remembers the click');
   ok(/function toPart\(\)/.test(vetting) && /id: 'vet-part-head', tabindex: '-1'/.test(vetting),
      'Next and Back land on the part heading');
-  ok(/@media \(min-width: 721px\) and \(max-width: 1199px\) \{\n\s*:root \{ --side: 188px; \}/.test(bare),
-     'a narrower sidebar below 1200px, where the page needs the room');
 });
 
 group('one outing: three questions, one place, who comes with you (2026-12-15)', function () {
@@ -3561,9 +3548,64 @@ group('one outing: three questions, one place, who comes with you (2026-12-15)',
   ok(/el\('details', \{ class: 'pact-more' \}/.test(buddies), 'plans and who they are, one tap down');
 
   // 7. Native: the system face, grouped lists, one tint.
-  ok(/\.list > \* \+ \*::before \{[^}]*left: 58px/.test(bare), 'hairlines start where the text does');
+  ok(/\.list > \* \+ \*::before \{[^}]*left: 100px/.test(bare), 'hairlines start where the text does');
   ok(/\.cell-fold\[open\] > summary \.chev \{[^}]*rotate\(90deg\)/.test(bare), 'a row opens like a disclosure');
   ok(!/#3d5a80|#9fb6d6/.test(bare), 'and the blue is gone');
+});
+
+group('poster: a scene for every place, your city behind it (2026-12-28)', function () {
+  var fs = require('fs');
+  var read = function (f) { return fs.readFileSync(path.join(root, f), 'utf8'); };
+  var css = read('assets/styles.css'), app = read('src/app.js'), html = read('index.html'), src = read('src/scenes.js');
+  globalThis.FYC = globalThis.FYC || FYC;
+  require(path.join(root, 'src/scenes.js'));
+  var S = globalThis.FYC_SCENES;
+
+  // 1. Every interest is drawn, and every curated city has something behind it.
+  Object.keys(FYC.INTERESTS).concat(['move', 'make', 'think', 'grow', 'give', 'belong']).forEach(function (id) {
+    ok(S.names.indexOf(S.SCENE_OF[id]) !== -1, id + ' has a scene (' + S.SCENE_OF[id] + ')');
+  });
+  eq(S.backFor('Portland'), 'peak', 'Portland has its mountain');
+  eq(S.backFor('Chicago'), 'skyline', 'Chicago its towers');
+  eq(S.backFor('San Diego'), 'coast', 'San Diego the sea');
+  eq(S.backFor('Boise'), 'hills', 'and a city nobody drew gets hills, not somebody else’s skyline');
+  eq(S.backFor(''), 'hills', 'as does no city at all');
+  eq(S.sceneFor([]), 'table', 'a place with no interests still gets a picture');
+
+  // 2. Every colour a scene asks for exists by day, and both ways into night.
+  var used = {};
+  src.replace(/(?:v|vs)\('([a-z0-9]+)'/g, function (m, n) { used[n] = 1; return m; });
+  ok(Object.keys(used).length > 12, 'scenes are drawn in tokens (' + Object.keys(used).length + ')');
+  Object.keys(used).forEach(function (n) {
+    ok(new RegExp('--sc-' + n + ': #').test(css), n + ' has a day colour');
+    eq(css.split('--sc-' + n + ': var(--dsc-' + n + ')').length - 1, 2, 'and is assigned both ways into night');
+    ok(new RegExp('--dsc-' + n + ': #').test(css), 'where it has a colour too');
+  });
+
+  // 3. The questions are read on the sky, so ink has to hold up on it, and
+  //    on the mountain and the snow a long line can cross.
+  function hex(n) { return (css.match(new RegExp('[ {]' + n + ': (#[0-9a-f]{6})')) || [])[1]; }
+  function lum(h) {
+    var c = [1, 3, 5].map(function (i) { var v = parseInt(h.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+  function ratio(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  [['--ink', '--sc-sky'], ['--ink', '--sc-peak'], ['--ink', '--sc-far'], ['--d-ink', '--dsc-sky'], ['--d-ink', '--dsc-peak'], ['--d-ink', '--dsc-far'],
+   ['--warn', '--bg'], ['--warn', '--warn-soft'], ['--warn', '--sc-sky'], ['--d-warn', '--d-bg'], ['--d-warn', '--dsc-sky']].forEach(function (p) {
+    var r = ratio(hex(p[0]), hex(p[1]));
+    ok(r >= 4.5, p[0] + ' on ' + p[1] + ' is ' + r.toFixed(2) + ':1');
+  });
+  ok(/\.start-scene \.sun \{ display: none; \}/.test(css), 'and no moon behind white words');
+
+  // 4. Decorative and self-contained.
+  ok(/'aria-hidden', 'true'/.test(src) && !/url\(|href|https?:\/\/(?!www\.w3\.org)/.test(src), 'hidden from a screen reader, nothing fetched');
+  ok(html.indexOf('src/scenes.js') < html.indexOf('src/app.js') && read('sw.js').indexOf("'src/scenes.js'") !== -1,
+     'loaded before the app, and in the offline copy');
+  ok(/window\.FYC_SCENES \? window\.FYC_SCENES\.picture/.test(app), 'and the app runs without it');
+
+  // 5. The start is not a form with numbered steps.
+  ok(!/Set up your search|q-kicker|QUICK_STEP/.test(app + css), 'no kicker, no 01 02 03');
+  ok(/'aria-label': 'Step ' \+ \(prog\.asked \+ 1\)/.test(app), 'the count is still said to a screen reader');
 });
 
 group('a first triage: newcomers, one step, the first week, a local (2026-12-15)', function () {

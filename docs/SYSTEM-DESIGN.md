@@ -88,8 +88,9 @@ them existing.
 | `src/match.js` | The scoring engine. A profile in, ranked and explained results out. Also pure. |
 | `src/preferences.js` | What someone actually does — expands, opens, shares, saves, ticks off — turned into a weighted profile. Storage is injectable, so it tests without a browser. |
 | `src/dom.js` | The helpers every screen needs: `el`, `api`, the view turnstile, the visibility-aware interval, the error line. One copy, because three copies had already drifted. |
-| `src/app.js` | The finder's own screens: the form, the results list and detail pane, the saved list, the You tab, the theme, the back button. |
+| `src/app.js` | The finder's own screens: the form, the wall of places and the one you open, the saved list, the You tab, the theme, the back button. |
 | `src/art.js` | Every drawing in the app, built as inline SVG at run time. Avatars, one pictogram per interest, five spot illustrations, a guide figure. |
+| `src/scenes.js` | The pictures: fifteen scenes for the 32 interests, with the city's own backdrop, coloured from CSS tokens so night is the same drawing. Decorative; the app runs without it. |
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
 | `src/buddies.js` | Accountability buddies, drawn onto Up next as one hero card per pact: the "Who comes with you?" sheet for starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
@@ -943,22 +944,20 @@ Sized for what this is: a few hundred to a few thousand people on one box.
 
 ## The interface
 
-**One frame, four sections: Home · Find · People · You.** Above 720px they run
-down a sidebar, the way a Mac app lays out its places; at 720px and under the
-same buttons become a bottom bar, which is where a thumb is. No width puts
-them in a strip across the top (Dec 15: a narrow Mac window did, and read as
-a web page). Signing
+**One frame, four sections: Up next · Explore · People · You.** Above 720px
+they are four words along the top (a sidebar until Dec 28); at 720px and under
+the same buttons become a bottom bar, which is where a thumb is. Signing
 out is an account action and lives on You, not in the navigation. Circles,
 Chats and Everyone are three views of People, switched with a segmented
 control under its title rather than being three destinations. What is waiting
 is a dot on the section, never a count ([The look](#the-look)).
 
-**Find is a list and a detail pane.** Every match is one row — a name and a
-place — in a column that scrolls on its own, with the one you chose open
-beside it in a pane that scrolls on its own. Under 900px there is room for one,
-so choosing a row is a navigation and a back button appears. It replaced a
-single column of cards that expanded in place, which gave a 1180px window to
-one and a half results and reflowed the page under the cursor on every tap.
+**Explore is a wall of pictures, then one place.** Every match is a drawing, a
+name, its first step and where it is; the best fit comes first and widest.
+Choosing one opens it on its own at every width, with a back button on its
+picture. The arrow keys walk the wall by position. Until Dec 28 it was a list
+with the open listing beside it, which showed more at once and asked you to
+read two things.
 
 **An open circle is three panes — Chat · People · Plan** — and opens on the
 chat. The readiness count rides on the Plan tab's label and ticks over as you
@@ -972,11 +971,54 @@ the circles screen alone.
 
 ### The look
 
-One outing: an app that looks like the system it runs on. The system's own
-face, large bold titles, white grouped lists on a grey ground, one tint, a
-tab bar on a phone and a sidebar on a Mac. And a flow built around one thing:
-somewhere to go, and someone to go with. Four passes got it here, and each
-reversed part of the one before, so all four are written down, newest first.
+A park poster: one flat drawing, one bold line, one button. Everything before
+it is written down too, newest first, because each pass reversed part of the
+last.
+
+**Dec 28, "poster".** The ask was "simple but attractive", for the whole flow,
+judged by eye. Three directions were mocked up on the real screens (a poster,
+a printed programme, a single sentence you fill in); this is the one chosen.
+
+- *Where it comes from.* The WPA national park posters and the flat travel
+  posters after them: a few planes of colour, small people, big type. The
+  default turned down was a photo grid. There are no photos of these 309
+  places that are ours to use, and a stock one would show somewhere else.
+- *Fifteen scenes, one city behind them.* `src/scenes.js` maps all 32
+  interests to fifteen scenes, drawn in code. The far layer is chosen by city:
+  a peak (Seattle, Portland, Denver, Los Angeles), a coast (San Francisco, San
+  Diego), towers (New York, Chicago, Boston, Philadelphia), the monument
+  (Washington DC), and hills for everywhere else, so a city nobody has drawn
+  never gets somebody else's skyline. It is a kind of place, not a portrait.
+- *Night, not grey.* Every scene colour is a token, `--sc-*` by day and
+  `--dsc-*` by night, so dark mode is the same scene with a moon.
+- *One thing at a time.* The questions sit on the sky. Up next is one picture
+  and one filled button. Explore is a wall of pictures, then one place.
+- *Links on top.* A picture wants the full width, and a sidebar took a fifth
+  of it. This reverses the Dec 15 and Dec 20 sidebar.
+- *White, fir green, and a separate red.* The accent is `#1f5a4d` (`#7cc4ab`
+  at night) and `--mark` holds the same. Errors and caveats used to borrow the
+  terracotta accent; they are now `--warn`. The app icon is unchanged.
+- *Avenir Next*, which every Mac and iPhone has; elsewhere the system face.
+  Nothing is downloaded.
+
+What would prove this wrong: people take a drawing for the place itself and
+feel misled when they arrive; two neighbours with the same scene look like the
+same place; or people comparing places miss having the list beside the listing.
+
+The suite pins it in `poster: a scene for every place, your city behind it`:
+every interest has a scene, every token has a night value, text on the sky and
+the mountain holds 4.5:1, and nothing is fetched.
+
+#### Manual review: poster
+
+- [ ] Type Portland, Chicago, San Diego, then a town not on the list: the
+      background changes each time, and the last is hills.
+- [ ] Every question reads easily over the picture, light and dark, on a phone.
+- [ ] Up next: nothing in the picture runs behind the links.
+- [ ] Explore: arrows walk the wall; opening a place starts at its picture;
+      Back returns to the wall.
+- [ ] At 720px the top links and the bottom bar swap, and neither shows twice.
+- [ ] Print Up next: no pictures.
 
 **Dec 15 (later), "one outing".** Field notes went out the same day and
 still missed. Asked what was off, the answers were all four offered: it
@@ -1375,7 +1417,7 @@ Two suites, no framework, no dependencies.
 npm test
 ```
 
-**`tests/run-tests.js`** — around 12,570 assertions over the data, the pure
+**`tests/run-tests.js`** — around 12,690 assertions over the data, the pure
 engines and the source itself. Every listing has a valid first step, an https
 URL, interests that exist and ratings in range — including all 27 fallback
 recipes, which go through the same card. City lookup and its regressions
