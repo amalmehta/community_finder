@@ -1176,6 +1176,7 @@ main { padding: var(--s6) 0 var(--s7); }
    sheet; these are sentences about a place, so they are set as sentences. */
 .expect { display: grid; gap: var(--s2); margin: 0 0 var(--s5); }
 .expect p { margin: 0; color: var(--ink-soft); font-size: var(--t-meta); line-height: 1.5; }
+.expect.meet h4 { margin: 0; font-size: var(--t-meta); font-weight: 600; color: var(--ink); }
 
 .detail .list-foot { margin: 0; }
 

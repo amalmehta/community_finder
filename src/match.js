@@ -5,6 +5,7 @@
 (function (g) {
   'use strict';
   var FYC = g.FYC || require('./data/core.js');
+  if (!FYC.connect && typeof require === 'function') require('./connect.js');
 
   // Ceiling on how much the learned profile may move a score.
   var LEARNED_MAX = 0.18;
@@ -169,6 +170,15 @@
     return clamp01(fit);
   }
 
+  /**
+   * How much a place gives someone who wants to meet people: the same faces
+   * again, something to do together, a small group (connect.js, 2026-12-28).
+   * Bounded below the newcomer bonus, and only for a place that covers the
+   * first interest: without that it moved the top pick off what someone
+   * asked for in 85 of 2,496 profiles tried.
+   */
+  var CONNECT_MAX = 0.06;
+
   function scoreOrg(org, p) {
     var parts = {
       interest: interestScore(org, p.interests || []),
@@ -184,6 +194,9 @@
     });
     var fresh = newcomerFit(org, p.newcomer);
     total += NEWCOMER_MAX * fresh;
+    var lead = (p.interests || [])[0];
+    var bond = !lead || org.interests.indexOf(lead) !== -1 ? FYC.connect.fit(org, p) : 0;
+    total += CONNECT_MAX * bond;
 
     // What someone has actually done nudges the ranking, but never drives it:
     // the stated interests, budget and comfort still decide. The pull scales
@@ -200,6 +213,7 @@
       reasons: explain(org, p, parts), caveats: caveatsFor(org, p), ease: ease(org),
       overlap: overlapCount(org, p.interests),
       newcomer: fresh,
+      connect: bond,
       learned: learned
     };
     // Say so when the learned profile is why something rose.

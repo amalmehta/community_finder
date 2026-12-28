@@ -298,6 +298,34 @@ numbers are pinned by tests so they cannot drift away from what they cite.
 instruction, never justification: a circle says "4 of 5" and "all five before
 anyone can propose a meetup", and says nothing about collective intelligence.
 
+## What makes a connection
+
+Added 2026-12-28. Circles were built on the group-dynamics literature; the
+finder's ranking was not, so a large one-off talk and a small weekly class
+scored alike for someone who wanted friends. `src/connect.js` reads three
+things off fields every listing already has.
+
+| What changed | Where it comes from | How strong it is |
+|---|---|---|
+| Weekly and term-long places lean up (half the bonus). Listings say to keep to one session; *Go again* says same day and time | Hall (2018), [10.1177/0265407518761225](https://doi.org/10.1177/0265407518761225): hours together, and leisure hours especially, went with closer friendship among 355 adults who had just moved and 112 first-year students | Observational, self-reported hours |
+| Shifts and classes lean up (0.3), small groups (0.2) | Yu, Zhou & Cai (2026), [10.3389/fpsyg.2026.1843858](https://doi.org/10.3389/fpsyg.2026.1843858): stable cohorts, repeated co-presence, shared goals and buddies as the parts of a group activity that may reduce loneliness | A narrative review of exercise groups; its authors call the causal evidence uneven |
+| Going to a group is the product at all | Lasgaard et al. (2025), [10.1037/amp0001578](https://doi.org/10.1037/amp0001578), 280 studies: loneliness interventions help, SMD −0.50 across 122 randomised trials | Certainty graded low or very low. Psychological interventions did best, and this app is not one |
+| A circle's unanswered member: "Ask about it before you give your own answer" | West et al. (2025), [10.1038/s44271-025-00342-2](https://doi.org/10.1038/s44271-025-00342-2), N = 646: follow-up questions and validation went with connection between strangers. Brooks & Yeomans (2025), [10.1037/xge0001693](https://doi.org/10.1037/xge0001693): people who ask, then answer it themselves, come across as insincere | Correlational, and less consistent in small talk than in deeper talk |
+
+**The bound.** At most 0.06 of a score (`CONNECT_MAX`), under the newcomer
+bonus, and only for someone who said friends, said they know nobody, or is in
+their first months. Only a place that covers their first interest gets it:
+the first version did not check, and moved the top pick off that interest in
+85 of 2,496 profiles tried. Now it is none, and the suite checks. Anyone who asked for one-offs gets no push towards a
+commitment. National directories get nothing: a search result says nothing
+about who is in the room.
+
+**What this does not show.** The weights (0.5, 0.3, 0.2) and the 0.06 are
+judgement; no paper gives them. `size` and `commitment` describe the
+organisation, not the session you walk into. Whether the change leads to more
+friendships is unmeasured, and with no analytics it stays that way. Lasgaard,
+Brooks, Yu and Hall were read as abstracts, West in full text.
+
 ## Accountability buddies
 
 Added 2026-12-13, for "Community Finder should help create accountability

@@ -448,3 +448,13 @@ library systems pinned at their central branch and saying any branch works;
 both content policies and the production preflight read, and a "Map tiles"
 runbook in DEPLOY.md. A provider account and key stay with you.
 
+---
+## 2026-12-28 — what makes a great social connection
+
+> find the latest research on what makes a great social connection and integrate that.
+
+Led to: `src/connect.js`, a bounded lean towards places with the same faces, a
+shared task and a small group, for people who want to meet people; "Meeting
+people there" on a listing; a line on *Go again*; circles asking for a
+follow-up question before your own answer; and "What makes a connection" in
+the design doc, with each source and how strong it is.

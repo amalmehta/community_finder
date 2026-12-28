@@ -949,6 +949,14 @@
         org.expect.map(function (t) { return el('p', { text: t }); })));
     }
 
+    // What to do there to come away knowing someone (connect.js), for people
+    // who said that is what they are after.
+    var tips = FYC.connect.wants(load(KEY.profile, null)) ? FYC.connect.tips(org) : [];
+    if (tips.length) {
+      pane.appendChild(el('div', { class: 'expect meet' }, [el('h4', { text: 'Meeting people there' })]
+        .concat(tips.map(function (t) { return el('p', { text: t }); }))));
+    }
+
     // The data is a snapshot. Said where it is about the listing in front of
     // you rather than about the product.
     pane.appendChild(el('p', { class: 'list-foot', text: 'Details change \u2014 check before you go.' }));
@@ -1610,6 +1618,8 @@
     // anything is ticked: once they have begun, it has done its job.
     var why = FYC.triage && (!saved || !saved.done.some(Boolean))
       ? FYC.triage.why(load(KEY.profile, null), org || liveOrg(saved.id)) : null;
+    // They have been once: the line is now about going back.
+    if (saved && next && next.at === 3 && FYC.connect.wants(load(KEY.profile, null))) why = FYC.connect.again(live);
     return el('article', { class: 'card hero', tabindex: '-1' }, [
       heroArt(item),
       el('div', { class: 'hero-body' }, [
