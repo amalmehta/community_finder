@@ -1,5 +1,6 @@
 // Generates AppIcon.iconset (run by build.sh, not part of the app binary).
-// Three overlapping circles on a warm ground — legible down to 16pt.
+// The pin from assets/icon.svg: a place holding three linked people. Drawn
+// in that file's 512-unit space, so the two stay one drawing.
 import AppKit
 
 let sizes = [16, 32, 64, 128, 256, 512, 1024]
@@ -20,37 +21,46 @@ func draw(_ px: Int) -> Data {
                       transform: nil)
     ctx.addPath(path)
     ctx.clip()
+    // #c8673d at the top left to #8c3a1b at the bottom right, as in the SVG.
     let grad = CGGradient(colorsSpace: cs, colors: [
-        CGColor(red: 0.76, green: 0.36, blue: 0.19, alpha: 1),
-        CGColor(red: 0.62, green: 0.26, blue: 0.13, alpha: 1)
+        CGColor(red: 0.784, green: 0.404, blue: 0.239, alpha: 1),
+        CGColor(red: 0.549, green: 0.227, blue: 0.106, alpha: 1)
     ] as CFArray, locations: [0, 1])!
     ctx.drawLinearGradient(grad, start: CGPoint(x: 0, y: s), end: CGPoint(x: s, y: 0),
                            options: [])
 
-    // Three figures: one up front, two behind.
-    let cream = CGColor(red: 0.98, green: 0.95, blue: 0.90, alpha: 1)
-    let soft = CGColor(red: 0.98, green: 0.95, blue: 0.90, alpha: 0.62)
+    // From here on, assets/icon.svg's coordinates: 512 units, y down.
+    let k = (s - inset * 2) / 512
+    ctx.translateBy(x: inset, y: s - inset)
+    ctx.scaleBy(x: k, y: -k)
 
-    func dot(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ color: CGColor) {
-        ctx.setFillColor(color)
-        ctx.fillEllipse(in: CGRect(x: cx - r, y: cy - r, width: r * 2, height: r * 2))
+    let cream = CGColor(red: 0.984, green: 0.953, blue: 0.918, alpha: 1)
+    let rust = CGColor(red: 0.647, green: 0.278, blue: 0.165, alpha: 1)
+
+    // The pin: a 130-unit head over a point at the bottom.
+    let pin = CGMutablePath()
+    pin.move(to: CGPoint(x: 256, y: 438))
+    pin.addCurve(to: CGPoint(x: 126, y: 216), control1: CGPoint(x: 240, y: 438), control2: CGPoint(x: 126, y: 314))
+    pin.addCurve(to: CGPoint(x: 256, y: 86), control1: CGPoint(x: 126, y: 144.2), control2: CGPoint(x: 184.2, y: 86))
+    pin.addCurve(to: CGPoint(x: 386, y: 216), control1: CGPoint(x: 327.8, y: 86), control2: CGPoint(x: 386, y: 144.2))
+    pin.addCurve(to: CGPoint(x: 256, y: 438), control1: CGPoint(x: 386, y: 314), control2: CGPoint(x: 272, y: 438))
+    pin.closeSubpath()
+    ctx.addPath(pin)
+    ctx.setFillColor(cream)
+    ctx.fillPath()
+
+    // Three people, linked.
+    let nodes = [CGPoint(x: 256, y: 166), CGPoint(x: 210, y: 246), CGPoint(x: 302, y: 246)]
+    ctx.setStrokeColor(rust)
+    ctx.setLineWidth(15)
+    ctx.setLineJoin(.round)
+    ctx.addLines(between: nodes)
+    ctx.closePath()
+    ctx.strokePath()
+    ctx.setFillColor(rust)
+    for n in nodes {
+        ctx.fillEllipse(in: CGRect(x: n.x - 28, y: n.y - 28, width: 56, height: 56))
     }
-
-    dot(s * 0.33, s * 0.60, s * 0.115, soft)
-    dot(s * 0.67, s * 0.60, s * 0.115, soft)
-    dot(s * 0.50, s * 0.66, s * 0.145, cream)
-
-    // Shoulders under each head.
-    func body(_ cx: CGFloat, _ cy: CGFloat, _ w: CGFloat, _ color: CGColor) {
-        ctx.setFillColor(color)
-        let r = CGRect(x: cx - w / 2, y: cy - w * 0.62, width: w, height: w * 0.8)
-        ctx.addPath(CGPath(roundedRect: r, cornerWidth: w * 0.42, cornerHeight: w * 0.42,
-                           transform: nil))
-        ctx.fillPath()
-    }
-    body(s * 0.33, s * 0.40, s * 0.30, soft)
-    body(s * 0.67, s * 0.40, s * 0.30, soft)
-    body(s * 0.50, s * 0.42, s * 0.38, cream)
 
     let img = ctx.makeImage()!
     let rep = NSBitmapImageRep(cgImage: img)

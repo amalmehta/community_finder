@@ -194,7 +194,8 @@ after the day one outcome and an optional line. Both people see both sides.
 
 | What | Where | Who can read it |
 |---|---|---|
-| Your twenty answers, your saved list, what you have clicked, your theme | `localStorage`, this browser | You. It is never transmitted, with or without an account. |
+| Your answers to the start, your saved list, what you have clicked, your theme | `localStorage`, this browser | You. It is never transmitted, with or without an account. |
+| Your twenty personality answers, or that you skipped them | `localStorage` (`fyc.personality.v1`), this browser | You. Sent only when you press **Send my answers**. |
 | A copy of the app's own files | The service-worker cache, this browser | Nobody; it holds the app and nothing you typed. |
 | Account, profile, interests and their visibility | `users`, `user_interests` | You, and — for the interests you marked visible — people discovery shows you to. |
 | Connections and messages | `connections`, `messages` | The two people, and whoever runs the server. Plain text, not end-to-end encrypted. |
@@ -202,7 +203,7 @@ after the day one outcome and an optional line. Both people see both sides.
 | Buddy pacts: who with, how found, the place's id and name, the day, the plan, went or not, a line | `buddies`, `buddy_sides` | The two people in the pact. Only what you send when you start or answer one leaves the browser — never the rest of your Saved list. An invite link's token is stored as a SHA-256 hash. Ended, lapsed and declined pacts are deleted after a year. |
 | A linked LinkedIn account: the name on it, its profile photo, a hash of LinkedIn's id for it | `linkedin_links` | You; your buddy, once paired. The photo is encrypted at rest. Kept until you unlink it or delete the account. |
 | Your selfie and the pose it was asked for | `selfies` | You; your buddy, once paired. Encrypted at rest (AES-256-GCM). Deleted when the last pact it was shown in ends, or when it is over 30 days old and nothing live needs it. |
-| Your twenty Big Five answers and the five scores from them | `big_five` | You. Used to choose who a match goes to; shown to nobody, your buddy included. |
+| Your twenty Big Five answers and the five scores from them, once you send them | `big_five` | You. Used to choose who a match goes to and to order circles by fit; shown to nobody, your buddy and hosts included. A host or member sees one line on how an applicant would fit, only for a circle with three or more answered members. Deleted with **Remove my answers from the server**. |
 | Whether you answered the private question after a buddy's day | `buddy_checks` | You. A yes is a report (below), with your note. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
@@ -635,6 +636,129 @@ are picked most: Spanish conversation, a running club, a board game group,
 bookstore book clubs, and a social league that places people who sign up
 alone. Each was checked on its own page; two rely on Meetup pages, which the
 listings say. Eleven Denver interests still have one listing.
+
+## Personality at the start, and circles that mix (2026-12-20)
+
+Asked for: *"personality quiz (based on big-5, mbti) should be asked at the
+beginning. groups should be formed with a complementary mix of traits (some
+overlapping, some different)"*. Four choices were put back to the user and
+all four went to the recommendation: the Big Five with an approximate
+four-letter type, not separate MBTI questions; circles ordered by fit
+rather than formed by the server; the questions after the four, skippable;
+and which traits to share and which to mix taken from the team research.
+
+```mermaid
+flowchart LR
+    A["The four questions"] --> B["Twenty statements<br/>(Mini-IPIP), skippable"]
+    B --> C["What they add up to:<br/>five traits, how sure,<br/>four letters"]
+    C --> D["Up next"]
+    B -. "kept in the browser" .-> L[("fyc.personality.v1")]
+    L -- "Send my answers<br/>(Circles or the checks)" --> S[("big_five")]
+    S --> R["Circles open to you:<br/>interest first,<br/>then fit"]
+    S --> H["A host's applications:<br/>one line on fit"]
+    S --> M["Buddy match:<br/>nearest first"]
+```
+
+**One instrument.** The twenty statements are the Mini-IPIP (Donnellan,
+Oswald, Baird & Lucas, 2006), four per trait, the same items the buddy checks
+already asked, now in `src/personality.js` so the browser and the server score
+them the same way. Eleven of the twenty are reverse-keyed, so agreeing with
+everything scores near the middle, not the top. Four items a trait is short (the
+Mini-IPIP's reliabilities are around .6 to .8 in its own paper), so the result
+page shows no numbers, only a dot on a line, and says how sure each trait is:
+*a clear read* a point or more from the middle, *a lean* half a point,
+otherwise *near the middle*, one step less when the four answers were three or
+more apart ("your answers pulled both ways"). It names the statement that
+pushed each trait furthest, which is what a person needs to argue with it.
+
+**MBTI as an approximation, not a test.** McCrae & Costa (1989) found the
+MBTI's four scales measure four of the Big Five (E–I extraversion, S–N
+openness, T–F agreeableness, J–P conscientiousness) and found no support for
+its types being real categories; its items are proprietary as well. So the
+four letters are worked out from the Big Five scores (3 or more is E, N, F,
+J), any trait within half a point of the middle is named as able to go either
+way, the page says it is not the Myers–Briggs test, and nothing is matched on
+the letters. The mapping's direction comes from that paper's abstract and
+secondary accounts; the coefficients were not checked against the full text.
+
+**Which traits overlap and which differ.** Neuman, Wagner & Christiansen
+(1999) separated a team's average on each trait from its spread, and found
+teams rated better with a higher average of conscientiousness, agreeableness
+and openness, and with more spread in extraversion and emotional stability.
+So a circle is judged on being *close* on the first three and *mixed* on the
+other two. That study is of work teams doing a job, not of friendships, and
+similarity in personality predicts friendship only weakly (Selfhout et al.
+2010), which is why fit only ever reorders circles that already match on city
+and interest.
+
+**The formula.** For someone with scores $x$ joining a circle whose $m \ge 3$
+members have answered, with scores $y_1 \dots y_m$:
+
+$$
+\text{close}_t = 1 - \min\left(1,\ \frac{\lvert x_t - \bar{y}_t \rvert}{2}\right), \qquad t \in \{A, C, O\}
+$$
+
+$$
+\text{mixed}_t = \min\left(1,\ \frac{\sigma(y_{1,t}, \dots, y_{m,t}, x_t)}{0.8}\right), \qquad t \in \{E, N\}
+$$
+
+$$
+\text{fit} = \tfrac{1}{2}\,\overline{\text{close}} + \tfrac{1}{2}\,\overline{\text{mixed}} \in [0, 1]
+$$
+
+- $x_t$, $y_{i,t}$: trait means on the 1–5 scale; $\bar{y}_t$ the members' average.
+- $\sigma$: the population standard deviation of the group *with you in it*.
+- 2 and 0.8 are **invented parameters**: a gap of two points counts as fully
+  different, and a spread of 0.8 (about a point either side of the middle)
+  as fully mixed. Neither was fitted to data.
+
+In words: you score well when you sit near the members' average on warmth,
+organisation and curiosity, and when the group with you in it has both
+talkers and listeners and a range of temperaments. `mixed` is about the group,
+not you alone, so someone in the middle of a group that is already a mix
+keeps it one.
+
+**How much it moves.** A circle's rank is still `overlap × 4 + same city 3 +
+alive 2 + speakers (≤ 2) + room 1`. Fit only breaks ties in that score, so it
+never lifts a circle over one that shares more interests or is more alive. A
+first version added `2 × fit` to the score instead; the fresh review showed
+that could lift a circle sharing one interest over one sharing two, and that
+the score sent back to the browser could be unpicked into the fit number. As
+a tie-break it is in neither. In a city's list most circles tie on everything
+but liveliness, so it still does most of the ordering among the ones that
+matter to a newcomer.
+
+**Privacy.** The answers stay in the browser (`fyc.personality.v1`, apart from
+the intake so Start over keeps them) until a button sends them: **Send my
+answers** above the circles, or in the buddy checks. On the server, fit is
+worked out only when three or more of a circle's members have sent theirs,
+and what leaves is one line naming traits ("Close on warmth and curiosity,
+with a mix of talkers and listeners."), never a number or anyone's scores; a
+test checks the circles list and the applications carry no trait keys.
+**Remove my answers from the server** (`DELETE /api/vetting/bigfive`) deletes
+the row at once; the account export already includes it. Sending or removing
+is limited to five times a day: without it, sending made-up answers again and
+again and reading the list back would work out a circle's averages, and from
+the change when someone joins, that person's own. Answers sent before this
+change were sent under "used only to choose who you are matched with", so a
+`for_circles` column marks the ones sent since; older rows keep matching
+buddies and are not used for circles until the person sends them again.
+
+**Who is asked.** Everyone who starts from now on. People who finished the
+start before this change are not interrupted; Circles and You offer the
+twenty to them.
+
+**What would prove it wrong.** That circles people join through a good fit
+last no longer, or meet no more often, than the ones they join without one.
+Nothing measures that yet: the hours ledger and attendance would, split by
+whether the joiner had a fit line. Until then this is a defensible guess
+borrowed from teams, labelled as one.
+
+**Turned down.** Forming circles automatically from a queue, with the server
+choosing a complementary mix: it needs enough people waiting in one city at
+once, which a new install does not have, and it would take away the host's
+question, which is the circles' whole vetting step. Separate MBTI-style
+questions: a second, weaker measure of the same four traits.
 
 ## Security and privacy
 
@@ -1251,7 +1375,7 @@ Two suites, no framework, no dependencies.
 npm test
 ```
 
-**`tests/run-tests.js`** — around 9,640 assertions over the data, the pure
+**`tests/run-tests.js`** — around 12,570 assertions over the data, the pure
 engines and the source itself. Every listing has a valid first step, an https
 URL, interests that exist and ratings in range — including all 27 fallback
 recipes, which go through the same card. City lookup and its regressions
@@ -1262,7 +1386,7 @@ and its progress bar reaches the end of every run. The service worker is run
 for real in a VM under a subpath. And every text token is checked against every
 surface it sits on, in both palettes, for a contrast ratio of 4.5:1.
 
-**`tests/run-server-tests.js`** — around 680 assertions against a real HTTP
+**`tests/run-server-tests.js`** — around 840 assertions against a real HTTP
 server on a throwaway database: signup, sessions, the request/accept/message
 flow, outsiders locked out, blocking, reporting, rate limits, the whole life of
 a circle, the whole life of a buddy pact by all three routes, and a group of regression tests for defects that were reproduced
@@ -1314,6 +1438,11 @@ world moves on.
   The sign-in has been tested against a stub of LinkedIn's endpoints and the
   local stand-in, not yet against LinkedIn itself.
 - **No LinkedIn, no buddy.** People without an account there cannot have one.
+- **Circle fit rests on research about work teams, not friends**, and
+  nothing yet measures whether it helps. It needs three answered members in a
+  circle, so in a new install it will rarely show. Answering again on You
+  changes nothing on the server until **Send my newer answers**, which
+  Circles offers when the copy in the browser is newer.
 
 ### And the limits of the circles argument
 

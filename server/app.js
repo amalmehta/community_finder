@@ -313,48 +313,18 @@ const POSES = [
 ];
 
 // The Mini-IPIP (Donnellan, Oswald, Baird & Lucas, 2006): twenty items, four
-// per Big Five trait, from the International Personality Item Pool, whose
-// items are public domain and free to use for any purpose (ipip.ori.org).
-// Answered 1 (very inaccurate) to 5 (very accurate); r = reverse-keyed.
-// Similarity in personality predicts friendship only weakly (Selfhout et al.
-// 2010), so this decides who a match goes to among people who already fit on
-// city and interest, never whether anyone is matched at all.
-const BIG_FIVE = [
-  ['e', 'Am the life of the party.'],
-  ['a', 'Sympathize with others’ feelings.'],
-  ['c', 'Get chores done right away.'],
-  ['n', 'Have frequent mood swings.'],
-  ['o', 'Have a vivid imagination.'],
-  ['e', 'Don’t talk a lot.', 'r'],
-  ['a', 'Am not interested in other people’s problems.', 'r'],
-  ['c', 'Often forget to put things back in their proper place.', 'r'],
-  ['n', 'Am relaxed most of the time.', 'r'],
-  ['o', 'Am not interested in abstract ideas.', 'r'],
-  ['e', 'Talk to a lot of different people at parties.'],
-  ['a', 'Feel others’ emotions.'],
-  ['c', 'Like order.'],
-  ['n', 'Get upset easily.'],
-  ['o', 'Have difficulty understanding abstract ideas.', 'r'],
-  ['e', 'Keep in the background.', 'r'],
-  ['a', 'Am not really interested in others.', 'r'],
-  ['c', 'Make a mess of things.', 'r'],
-  ['n', 'Seldom feel blue.', 'r'],
-  ['o', 'Do not have a good imagination.', 'r']
-];
+// per Big Five trait, public domain (ipip.ori.org). The items, the scoring and
+// how someone would fit into a circle live in src/personality.js, shared with
+// the browser, which asks them at the start. Similarity in personality
+// predicts friendship only weakly (Selfhout et al. 2010), so for a buddy this
+// decides who a match goes to among people who already fit on city and
+// interest, never whether anyone is matched at all; for circles it reorders,
+// never filters.
+const PERSONALITY = require(path.join(ROOT, 'src/personality.js'));
+const BIG_FIVE = PERSONALITY.ITEMS;
 
 /** Five trait means, 1 to 5, from twenty answers. Null if any is missing. */
-function scoreBigFive(answers) {
-  if (!Array.isArray(answers) || answers.length !== BIG_FIVE.length) return null;
-  const sum = { e: 0, a: 0, c: 0, n: 0, o: 0 };
-  for (let i = 0; i < BIG_FIVE.length; i++) {
-    const v = answers[i];
-    if (!Number.isInteger(v) || v < 1 || v > 5) return null;
-    sum[BIG_FIVE[i][0]] += BIG_FIVE[i][2] ? 6 - v : v;
-  }
-  const out = {};
-  Object.keys(sum).forEach((k) => { out[k] = sum[k] / 4; });
-  return out;
-}
+function scoreBigFive(answers) { return PERSONALITY.score(answers); }
 
 /** How far apart two people's five scores are. Infinity if either is missing. */
 function traitDistance(x, y) {
@@ -645,7 +615,11 @@ const DEFAULT_LIMITS = {
   applicationsPerDay: 5,
   circlesPerWeek: 2,
   meetupsPerDay: 3,
-  buddiesPerDay: 5
+  buddiesPerDay: 5,
+  // Sending or removing personality answers. Without a limit, sending made-up
+  // answers over and over and reading the circles list back would work out a
+  // circle's average traits, and from a change in it, a new member's.
+  bigFivePerDay: 5
 };
 
 const VERSION = require('../package.json').version;
@@ -1327,7 +1301,22 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     };
   }
 
-  /** Overlap first, then whether it is alive, then whether it has room. */
+  /**
+   * How this person would round out a circle (src/personality.js): one plain
+   * line for them, and a number the ranking uses. Null unless they have sent
+   * their answers and three or more of the circle's other members have.
+   * Nobody's scores leave the server: the line names traits, not people.
+   */
+  function circleFit(mine, members, userId) {
+    if (!mine) return null;
+    const others = (members || []).filter((m) => m.userId !== userId);
+    return PERSONALITY.fit(mine, others);
+  }
+
+  /** Overlap first, then whether it is alive, then whether it has room. How
+   *  someone would fit the mix only breaks ties: it never lifts a circle
+   *  over one that scores higher on any of those, and it is not in `score`,
+   *  so the number sent back cannot be unpicked into a fit. */
   function rankCircles(list, interestOverride) {
     const want = interestOverride && interestOverride.length ? interestOverride : null;
     return list.map((v) => {
@@ -1337,7 +1326,8 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         + Math.min(2, v.live.speakers) + (v.room > 0 ? 1 : 0);
       if (want) v.overlap = overlap;
       return v;
-    }).sort((a, b) => b.score - a.score || b.live.week - a.live.week || b.id - a.id);
+    }).sort((a, b) => b.score - a.score || (b.fitScore || 0) - (a.fitScore || 0)
+      || b.live.week - a.live.week || b.id - a.id);
   }
 
   function requireMember(req, res, id) {
@@ -1373,10 +1363,24 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (city) views = views.filter((v) => norm(v.city) === norm(city) || v.myRole);
 
     const mine = views.filter((v) => v.myRole);
-    const open = rankCircles(views.filter((v) => !v.myRole), override);
+    // Personality fit, for circles this person is not in. One query for all
+    // of them. The number feeds the ranking; only the line is shown.
+    const myTraits = store.circleTraitsOf(u.id);
+    const others = views.filter((v) => !v.myRole);
+    const traits = myTraits ? store.bigFiveInCircles(others.map((v) => v.id)) : {};
+    others.forEach((v) => {
+      const f = circleFit(myTraits, traits[v.id], u.id);
+      v.fitScore = f ? f.score : null;
+      v.fit = f && f.line ? f.line : null;
+    });
+    const open = rankCircles(others, override);
+    open.forEach((v) => { delete v.fitScore; });
 
     send(res, 200, {
       mine, circles: open, trust, rule: R, capRange: CAP_RANGE,
+      // Whether this person's personality answers are on the server, so the
+      // page can offer to send the ones kept in the browser.
+      personality: { sent: !!myTraits, takenAt: myTraits ? myTraits.taken_at : null, minMembers: PERSONALITY.MIN_MEMBERS },
       trustLabels: TRUST_LABELS, prompts: PROMPTS.length, promptSets: PROMPT_SETS,
       hall: HALL, cadences: CADENCES, planAsk: PLAN_ASK,
       me: { id: u.id, city: u.city, display: u.display }
@@ -1467,6 +1471,8 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       };
     });
 
+    // Asked once for the circle, not once per application.
+    const memberTraits = store.bigFiveInCircles([c.id])[c.id];
     send(res, 200, {
       circle: v, trust, rule: R, members, meetups,
       cadences: CADENCES, hall: HALL, promptSets: PROMPT_SETS, planAsk: PLAN_ASK,
@@ -1482,6 +1488,12 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       safety: globalThis.FYC.MEETUP_SAFETY,
       applications: v.myRole === 'host' || members.length > 2 ? store.applicationsFor(c.id).map((a) => ({
         id: a.id, display: a.display, city: a.city, bio: a.bio, answer: a.answer,
+        // How they would round out the members' mix, as one line. Never
+        // their answers or scores.
+        fit: (() => {
+          const f = circleFit(store.circleTraitsOf(a.user_id), memberTraits, a.user_id);
+          return f && f.line ? f.line : null;
+        })(),
         status: a.status, at: a.created_at, vouches: a.vouches, verified: !!a.email_verified,
         seconds: a.seconds, iSeconded: store.hasSeconded(a.id, u.id),
         interests: String(a.interests || '').split(',').filter(Boolean)
@@ -2035,6 +2047,19 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     send(res, 200, vetStatus(u));
   });
 
+  // Taking the answers back: the matcher and the circles list stop using
+  // them at once. The copy in the browser is the person's own to clear.
+  route('DELETE', /^\/api\/vetting\/bigfive$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    if (store.countSince('u:' + u.id, 'bigfive', DAY) >= L.bigFivePerDay) {
+      return fail(res, 429, `You can send or remove these ${L.bigFivePerDay} times a day.`);
+    }
+    store.deleteBigFive(u.id);
+    store.note('u:' + u.id, 'bigfive');
+    send(res, 200, vetStatus(u));
+  });
+
   route('POST', /^\/api\/vetting\/bigfive$/, async (req, res) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
@@ -2042,7 +2067,11 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const answers = Array.isArray(body.answers) ? body.answers : [];
     const scores = scoreBigFive(answers);
     if (!scores) return fail(res, 400, 'Answer all twenty, each from 1 to 5.');
+    if (store.countSince('u:' + u.id, 'bigfive', DAY) >= L.bigFivePerDay) {
+      return fail(res, 429, `You can send or remove these ${L.bigFivePerDay} times a day.`);
+    }
     store.saveBigFive(u.id, answers, scores);
+    store.note('u:' + u.id, 'bigfive');
     send(res, 200, vetStatus(u));
   });
 

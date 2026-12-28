@@ -439,6 +439,60 @@
     ]);
   }
 
+  function lower(s) { return s.charAt(0).toLowerCase() + s.slice(1); }
+
+  /**
+   * Above the circles open to you: whether they are ordered by how you would
+   * fit in, and the way to change that. The answers are on this device until
+   * this button sends them; nothing is sent without it.
+   */
+  function fitCard(data) {
+    var me = data.personality;
+    if (!me) return null;
+    var local = window.FYC_PERSONALITY ? window.FYC_PERSONALITY.answers() : null;
+    var err = errLine();
+    var kids;
+    if (me.sent) {
+      // Answered again on You since they were sent: offer the newer ones.
+      var newer = local && window.FYC_PERSONALITY.takenAt() > (me.takenAt || 0);
+      kids = [
+        el('p', { class: 'hint', text: 'Ordered by shared interests first, then by how you would fit in: close to the members ' +
+          'on warmth, organisation and curiosity, with a mix of talkers and listeners. Nobody sees your answers or scores.' +
+          (newer ? ' You have answered again since you sent them.' : '') }),
+        el('div', { class: 'actions' }, [
+          newer ? el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+            await api('POST', '/api/vetting/bigfive', { answers: local });
+            renderList();
+          }) }, ['Send my newer answers']) : null,
+          el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
+            await api('DELETE', '/api/vetting/bigfive');
+            renderList();
+          }) }, ['Remove my answers from the server'])
+        ])
+      ];
+    } else if (local) {
+      kids = [
+        el('p', { class: 'hint', text: 'Order these by how you would fit in? This sends your twenty personality answers to the ' +
+          'server. Nobody sees them or your scores; when you apply, the host (and the members, once there are three) see one line ' +
+          'on how you would round out the circle. ' +
+          'It needs ' + (['', 'one', 'two', 'three', 'four', 'five'][me.minMembers] || me.minMembers) +
+          ' members of a circle to have sent theirs.' }),
+        el('div', { class: 'actions' }, [el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+          await api('POST', '/api/vetting/bigfive', { answers: local });
+          renderList();
+        }) }, ['Send my answers'])])
+      ];
+    } else {
+      kids = [
+        el('p', { class: 'hint', text: 'Twenty short personality statements would let these be ordered by how you would fit in. ' +
+          'They stay on this device until you send them.' }),
+        window.FYC_PERSONALITY ? el('div', { class: 'actions' }, [el('button', { class: 'btn ghost sm', type: 'button',
+          onclick: function () { window.FYC_PERSONALITY.retake(); } }, ['Answer them'])]) : null
+      ];
+    }
+    return el('div', { class: 'fit-card' }, kids.concat([err]));
+  }
+
   function discoverCard(c, onChange) {
     var body = [];
     body.push(el('div', { class: 'person-top' }, [
@@ -448,6 +502,9 @@
     body.push(el('p', { class: 'where', text: c.city + ' · ' + liveLine(c) + ' · host ' + (c.hostName || '—') }));
     body.push(el('p', { class: 'blurb', text: c.blurb }));
     body.push(interestBadges(c.interests, c.overlapIds));
+    // How you would round out the members' mix, from the server, which never
+    // sends anyone's scores: one line naming traits, or nothing.
+    if (c.fit) body.push(el('p', { class: 'circle-fit', text: 'With you in it: ' + lower(c.fit) }));
     body.push(readinessBlock(c.readiness, { quiet: true }));
 
     if (c.myApplication) {
@@ -676,6 +733,8 @@
           : 'Verify your email on the You tab to start one.' })
       ]));
     } else {
+      var fc = fitCard(data);
+      if (fc) host.appendChild(fc);
       data.circles.slice(0, 12).forEach(function (c) {
         host.appendChild(discoverCard(c, renderList));
       });
@@ -1336,6 +1395,7 @@
           'applied ' + ago(a.at)].join(' · ') }),
         a.bio ? el('p', { class: 'blurb', text: a.bio }) : null,
         a.interests.length ? interestBadges(a.interests.slice(0, 6), c.interests) : null,
+        a.fit ? el('p', { class: 'circle-fit', text: 'With them in it: ' + lower(a.fit) }) : null,
         el('p', { class: 'quoted', text: c.question }),
         el('p', { class: 'intro-text', text: a.answer }),
         err,

@@ -62,7 +62,10 @@
   var KEY = {
     plan: 'fyc.plan.v1', profile: 'fyc.profile.v1', feedback: 'fyc.feedback.v1',
     intake: 'fyc.intake.v1', tab: 'fyc.tab.v1', firstweek: 'fyc.firstweek.v1',
-    tweaks: 'fyc.tweaks.v1', mapview: 'fyc.mapview.v1'
+    tweaks: 'fyc.tweaks.v1', mapview: 'fyc.mapview.v1',
+    // The twenty personality answers, or that they were skipped. Kept apart
+    // from the intake so Start over does not throw them away with it.
+    personality: 'fyc.personality.v1'
   };
   function load(key, fallback) {
     try {
@@ -129,6 +132,8 @@
 
   /** The three-question start, rather than "Tune my suggestions". */
   function quick() { return !session.tuning; }
+  /** What each step of the start is called on its track. */
+  var QUICK_STEP = { city: 'Location', arrived: 'Timing', who: 'Situation', pull: 'Interests' };
 
   function questionCard(q) {
     var prog = I.progress(session);
@@ -141,8 +146,16 @@
     bar.style.width = lastPct + '%';
     bar.setAttribute('data-to', pct + '%');   // moved to once it is on the page
     lastPct = pct;
-    // Once, at the top of the form. On question two it would be furniture.
-    if (prog.asked === 0 && art()) {
+    // The start is setup, not a survey: a named step in a labelled track,
+    // so you can see what is being asked for and how much is left. The
+    // track is the count, so nothing prints it.
+    if (quick()) {
+      box.appendChild(el('div', { class: 'q-setup' }, [
+        el('span', { class: 'q-kicker', text: 'Set up your search' })
+      ]));
+    }
+    // Once, at the top of the long form. On question two it would be furniture.
+    if (!quick() && prog.asked === 0 && art()) {
       // "Twenty" was a promise the bar beside it broke on the next screen:
       // the form adapts, a run is sixteen to twenty, and the bar counts the
       // run you are on. Twenty is the most it will ever ask, so say that.
@@ -164,8 +177,13 @@
       I.canGoBack(session) ? el('button', {
         class: 'q-back', type: 'button', 'aria-label': 'Back', title: 'Back', onclick: goBack
       }, ['\u2190']) : null,
-      quick() ? el('div', { class: 'q-dots', role: 'img', 'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total },
-        I.QUICK.map(function (id, n) { return el('i', { class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '' }); }))
+      quick() ? el('ol', { class: 'q-steps', 'aria-label': 'Step ' + (prog.asked + 1) + ' of ' + prog.total },
+        I.QUICK.map(function (id, n) {
+          return el('li', {
+            class: n < prog.asked ? 'done' : n === prog.asked ? 'now' : '',
+            'aria-current': n === prog.asked ? 'step' : null
+          }, [el('span', { class: 'n', text: '0' + (n + 1) }), el('span', { text: QUICK_STEP[id] || id })]);
+        }))
       : el('div', { class: 'progress', role: 'progressbar',
         'aria-valuenow': String(prog.asked), 'aria-valuemin': '0', 'aria-valuemax': String(prog.total),
         'aria-label': 'Question ' + (prog.asked + 1) + ' of ' + prog.total }, [bar])
@@ -381,6 +399,24 @@
     var tag = (e.target.tagName || '').toLowerCase();
     var typing = tag === 'input' || tag === 'textarea';
 
+    // The personality parts are radio groups, which have arrow keys of their
+    // own; digits would be ambiguous across five statements. Backspace goes
+    // back a part, Enter goes on. A radio is an input, but not one you type
+    // into, so these still apply with one focused.
+    if ($('#intake .q-personality')) {
+      var radio = tag === 'input' && e.target.type === 'radio';
+      if (typing && !radio) return;
+      // A focused button answers Enter itself: Skip, Back and Cancel are
+      // not Next.
+      if (tag === 'button') return;
+      if (e.key === 'Backspace') { if (!Q.result) { e.preventDefault(); quizBack(); } }
+      else if (e.key === 'Enter') {
+        var go = $('#intake').querySelector('[data-continue]');
+        if (go) { e.preventDefault(); go.click(); }
+      }
+      return;
+    }
+
     if (e.key === 'Backspace' && !typing && I.canGoBack(session)) {
       e.preventDefault();
       return goBack();
@@ -547,6 +583,15 @@
     var host = $('#intake');
     var from = host.firstChild ? host.offsetHeight : 0;
     host.innerHTML = '';
+    // The personality questions: after the four, once, or when asked for
+    // from You (whatever state the rest of the form is in).
+    if (Q.fromYou || (quick() && !I.quickNext(session) && quizDue())) {
+      host.appendChild(Q.result ? quizResult() : quizCard());
+      settleHeight(host, from);
+      paintPeek(Q.fromYou ? null : I.toProfile(session));
+      focusQuiz(host);
+      return;
+    }
     if (quick()) {
       var first = I.quickNext(session);
       if (!first) return finishQuick();
@@ -590,6 +635,229 @@
     finish(true);
     if (I.toProfile(session).interests.length) showTab('plan');
   }
+
+  // ---------- the personality questions (2026-12-20) ----------
+  // Asked once, after the four questions and before the first step, and
+  // skippable: twenty short statements in four parts of five, then one page
+  // on what they add up to. The scoring is src/personality.js, shared with
+  // the server. The answers stay in this browser; circles and the buddy
+  // checks each offer to send them, and only then do they leave it.
+  var P = FYC.personality;
+  // Where the form is: the part on screen, the answers so far, whether the
+  // result page is up, and whether it was opened from You (where Done goes
+  // back to You rather than on to the first step).
+  var Q = { part: 0, answers: [], result: false, fromYou: false };
+  var PER = 5;
+
+  /** What is kept: { answers, takenAt } once answered, { skipped } if not. */
+  function myPersonality() { return load(KEY.personality, null); }
+  function myAnswers() {
+    var m = myPersonality();
+    return m && P && P.valid(m.answers) ? m.answers : null;
+  }
+  /** Due in the start until answered or skipped; always due from You. */
+  function quizDue() { return !!P && (Q.fromYou || Q.result || !myPersonality()); }
+
+  function focusQuiz(host) {
+    var h = host.querySelector('.q-prompt');
+    if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+  }
+
+  function quizBack() {
+    if (Q.part > 0) { Q.part--; paintIntake(); return; }
+    if (Q.fromYou) { quizDone(); return; }
+    goBack();
+  }
+
+  function quizDone() {
+    var fromYou = Q.fromYou;
+    Q = { part: 0, answers: [], result: false, fromYou: false };
+    if (fromYou) {
+      // Leaving them unanswered from You is a no, as Skip is in the start,
+      // so the start does not ask again.
+      if (!myPersonality()) save(KEY.personality, { skipped: true, at: Date.now() });
+      restoreFind();
+      showTab('you');
+    } else {
+      finishQuick();
+    }
+  }
+
+  /** Put Explore back the way it was before a visit from You: the next
+   *  question of an unfinished start, or the list of a finished one. */
+  function restoreFind() {
+    if (session && session.early && session.city) finish(false);
+    else paintIntake();
+  }
+
+  /** Leaving the questions by the tab bar ends a visit from You, and Explore
+   *  is redrawn, so going back there shows the form or the list, not a quiz
+   *  that is no longer open. */
+  function leaveQuiz(which) {
+    if (which === 'find' || !Q.fromYou) return;
+    Q = { part: 0, answers: [], result: false, fromYou: false };
+    restoreFind();
+  }
+
+  function quizCard() {
+    var parts = Math.ceil(P.ITEMS.length / PER);
+    Q.part = Math.min(Q.part, parts - 1);
+    var from = Q.part * PER, to = Math.min(P.ITEMS.length, from + PER);
+    var box = el('article', { class: 'card question q-personality' });
+    box.appendChild(el('div', { class: 'q-head' }, [
+      el('button', { class: 'q-back', type: 'button', 'aria-label': 'Back', title: 'Back', onclick: quizBack }, ['\u2190']),
+      el('div', { class: 'q-dots', role: 'img', 'aria-label': 'Part ' + (Q.part + 1) + ' of ' + parts },
+        Array.apply(null, Array(parts)).map(function (_, n) {
+          return el('i', { class: n < Q.part ? 'done' : n === Q.part ? 'now' : '' });
+        }))
+    ]));
+    box.appendChild(el('h2', { class: 'q-prompt', text: Q.part === 0 ? 'How would you describe yourself?' : 'Part ' + (Q.part + 1) + ' of ' + parts }));
+    if (Q.part === 0) {
+      box.appendChild(el('p', { class: 'hint', text: 'Twenty short statements, five at a time: how well does each describe you as you ' +
+        'generally are now? They suggest circles where you would fit in. They stay on this device unless you choose to send them.' }));
+    }
+    var list = el('ul', { class: 'vet-items' });
+    for (var i = from; i < to; i++) (function (i) {
+      var name = 'pq-' + i;
+      list.appendChild(el('li', {}, [
+        el('fieldset', { class: 'vet-item' }, [
+          el('legend', { text: (i + 1) + '. I ' + P.ITEMS[i][1].charAt(0).toLowerCase() + P.ITEMS[i][1].slice(1) }),
+          el('div', { class: 'vet-scale' }, P.SCALE.map(function (lab, j) {
+            var id = name + '-' + (j + 1);
+            var r = el('input', { type: 'radio', name: name, id: id, value: String(j + 1) });
+            r.checked = Q.answers[i] === j + 1;
+            r.addEventListener('change', function () { Q.answers[i] = j + 1; err.hidden = true; });
+            return el('label', { for: id, class: 'vet-pt' }, [r, el('span', { text: lab })]);
+          }))
+        ])
+      ]));
+    })(i);
+    box.appendChild(list);
+    var err = el('p', { class: 'err', role: 'alert', hidden: true });
+    var last = Q.part === parts - 1;
+    box.appendChild(el('div', { class: 'actions' }, [
+      el('button', { class: 'btn', type: 'button', 'data-continue': true, onclick: function () {
+        var missing = [];
+        for (var k = from; k < to; k++) if (!Q.answers[k]) missing.push(k + 1);
+        if (missing.length) {
+          err.textContent = 'Still to answer: ' + missing.join(', ') + '.';
+          err.hidden = false;
+          return;
+        }
+        if (!last) { Q.part++; paintIntake(); return; }
+        save(KEY.personality, { answers: Q.answers.slice(0, P.ITEMS.length), takenAt: Date.now() });
+        Q.result = true;
+        paintIntake();
+      } }, [last ? 'See what this says' : 'Next']),
+      // Skipping is a real answer: it is remembered, and the start goes on.
+      // From You there is nothing to skip to, so it is Cancel.
+      el('button', { class: 'btn ghost q-skip', type: 'button', onclick: function () {
+        if (!Q.fromYou && !myPersonality()) save(KEY.personality, { skipped: true, at: Date.now() });
+        quizDone();
+      } }, [Q.fromYou ? 'Cancel' : 'Skip these'])
+    ]));
+    box.appendChild(err);
+    return box;
+  }
+
+  var SURE = { clear: 'a clear read', leaning: 'a lean', middle: 'near the middle' };
+
+  /** What twenty answers add up to: one row a trait, then the four letters. */
+  function personalityRows(answers, withDrove) {
+    var rows = el('ul', { class: 'trait-rows' });
+    P.read(answers).forEach(function (t) {
+      // A dot on a 1-5 line, the way the score is shown (steadiness, not
+      // neuroticism). No numbers: a 3.75 claims more than four items can.
+      var pos = Math.round(((t.shown - 1) / 4) * 100);
+      rows.appendChild(el('li', { class: 'trait trait-' + t.trait }, [
+        el('div', { class: 'trait-head' }, [
+          el('b', { text: t.name }),
+          el('span', { class: 'trait-sure', text: SURE[t.sure.level] + (t.sure.mixed ? ', your answers pulled both ways' : '') })
+        ]),
+        el('div', { class: 'trait-line', role: 'img', 'aria-label': t.name + ': ' + t.leans }, [
+          el('i', { style: 'left:' + pos + '%' })
+        ]),
+        el('p', { class: 'trait-leans', text: t.leans.charAt(0).toUpperCase() + t.leans.slice(1) }),
+        withDrove ? el('p', { class: 'hint', text: 'Most of all: \u201cI ' + t.drove.item.charAt(0).toLowerCase() +
+          t.drove.item.slice(1).replace(/\.$/, '') + '\u201d, ' + t.drove.answer.toLowerCase() + '.' }) : null
+      ]));
+    });
+    return rows;
+  }
+
+  function lettersLine(answers) {
+    var l = P.letters(P.score(answers));
+    return el('p', { class: 'trait-letters' }, [
+      'As four letters, roughly ', el('b', { text: l.code }), '. ',
+      l.near.length ? (l.near.join(' and ') + (l.near.length > 1 ? ' are' : ' is') + ' close enough to the middle to go either way. ') : '',
+      'Worked out from four of the five traits above, the way the Myers\u2013Briggs letters line up with them ' +
+      '(McCrae & Costa, 1989). It is not the Myers\u2013Briggs test, and nothing is matched on it.'
+    ]);
+  }
+
+  function quizResult() {
+    var answers = myAnswers();
+    if (!answers) { Q.result = false; return quizCard(); }
+    var box = el('article', { class: 'card question q-personality q-result' });
+    box.appendChild(el('h2', { class: 'q-prompt', text: 'What your answers add up to' }));
+    box.appendChild(el('p', { class: 'hint', text: 'Five traits, four statements each, from the Mini-IPIP ' +
+      '(Donnellan et al., 2006). Four statements is a short read, so each says how sure it is.' }));
+    box.appendChild(personalityRows(answers, true));
+    box.appendChild(lettersLine(answers));
+    box.appendChild(el('p', { class: 'hint', text: 'Circles are suggested so that members are close on warmth, ' +
+      'organisation and curiosity, and a mix of talkers and listeners and of temperaments: what work teams did best with ' +
+      '(Neuman, Wagner & Christiansen, 1999). Shared interests always come first.' }));
+    box.appendChild(el('div', { class: 'actions' }, [
+      el('button', { class: 'btn', type: 'button', 'data-continue': true, onclick: quizDone },
+        [Q.fromYou ? 'Done' : 'Show me where to start'])
+    ]));
+    return box;
+  }
+
+  /** From You: the twenty again, from the first part. */
+  function retakeQuiz() {
+    Q = { part: 0, answers: (myAnswers() || []).slice(), result: false, fromYou: true };
+    $('#results').hidden = true;
+    showTab('find', paintIntake);
+  }
+
+  /** The personality card on You: what it says, and the way to change it. */
+  function personalityCard() {
+    if (!P) return null;
+    var answers = myAnswers();
+    var kids = [el('h3', { text: 'Personality' })];
+    if (answers) {
+      var m = myPersonality();
+      kids.push(el('p', { class: 'hint', text: 'Answered ' + new Date(m.takenAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) +
+        '. Kept on this device. Sent to the server only if you chose to, for circles or a buddy match.' }));
+      var fold = el('details', { class: 'fold' }, [el('summary', { text: 'What it says' })]);
+      fold.appendChild(personalityRows(answers, false));
+      fold.appendChild(lettersLine(answers));
+      kids.push(fold);
+    } else {
+      kids.push(el('p', { class: 'hint', text: 'Twenty short statements about how you usually are. They suggest circles ' +
+        'where you would fit in. Kept on this device unless you send them.' }));
+    }
+    kids.push(el('div', { class: 'actions' }, [
+      el('button', { class: 'btn ghost sm', type: 'button', onclick: retakeQuiz }, [answers ? 'Answer again' : 'Answer them']),
+      answers ? el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {
+        save(KEY.personality, { skipped: true, at: Date.now() });
+        renderYou();
+      } }, ['Clear from this device']) : null
+    ]));
+    return el('article', { class: 'card you-personality' }, kids);
+  }
+
+  // For circles.js and vetting.js, which offer to send the answers.
+  window.FYC_PERSONALITY = {
+    answers: myAnswers, retake: retakeQuiz,
+    takenAt: function () { return myAnswers() ? myPersonality().takenAt : null; },
+    // Answered in the buddy checks: kept here too, dated just before the
+    // server's copy so it does not read as newer than what was sent.
+    keep: function (answers) {
+      if (P && P.valid(answers)) save(KEY.personality, { answers: answers.slice(), takenAt: Date.now() - 60000 });
+    }
+  };
 
   /** "Tune my suggestions", from You: the rest of the questions, adaptive as
    *  they always were, picking up from the answers already given. */
@@ -1966,6 +2234,9 @@
       ]));
     }
 
+    var pcard = personalityCard();
+    if (pcard) host.appendChild(pcard);
+
     // What it has picked up, folded away — and only once there is something
     // in it. An empty card explaining why it is empty is worse than no card.
     if (profile.ready) {
@@ -2074,7 +2345,9 @@
     var fb = $('#fb-tab');
     var panel = $('#fb-panel');
     if (fb) {
+      // In the sidebar (721px and up) it covers nothing, so it stays.
       var noisy = which === 'circles' || which === 'messages' || which === 'people';
+      if (window.matchMedia && window.matchMedia('(min-width: 721px)').matches) noisy = false;
       fb.hidden = noisy;
       if (noisy && panel && !panel.hidden) {
         panel.hidden = true;
@@ -2187,6 +2460,7 @@
    * something that could not happen for either.
    */
   function noteTab(which) {
+    leaveQuiz(which);
     save(KEY.tab, which);
     // Leaving Find also leaves whatever listing was open, so the entry this
     // writes carries the tab alone.

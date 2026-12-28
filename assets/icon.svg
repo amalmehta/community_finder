@@ -1,11 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="community_finder">
-  <rect width="512" height="512" rx="114" fill="#b1502a"/>
-  <g fill="#faf2e6">
-    <circle cx="169" cy="205" r="46" opacity=".62"/>
-    <circle cx="343" cy="205" r="46" opacity=".62"/>
-    <rect x="99" y="267" width="140" height="112" rx="56" opacity=".62"/>
-    <rect x="273" y="267" width="140" height="112" rx="56" opacity=".62"/>
-    <circle cx="256" cy="236" r="58"/>
-    <rect x="167" y="308" width="178" height="134" rx="67"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Community Finder">
+  <!-- A pin that holds a small network: a place, and the people in it.
+       Drawn to read at 16px: three nodes, one stroke weight, no detail
+       that a favicon would lose. -->
+  <defs>
+    <linearGradient id="cf-ground" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c8673d"/>
+      <stop offset="1" stop-color="#8c3a1b"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="114" fill="url(#cf-ground)"/>
+  <path d="M256 438c-16 0-130-124-130-222a130 130 0 01260 0c0 98-114 222-130 222z" fill="#fbf3ea"/>
+  <path d="M256 166L210 246H302Z" fill="none" stroke="#a5472a" stroke-width="15" stroke-linejoin="round"/>
+  <g fill="#a5472a">
+    <circle cx="256" cy="166" r="28"/>
+    <circle cx="210" cy="246" r="28"/>
+    <circle cx="302" cy="246" r="28"/>
   </g>
 </svg>
