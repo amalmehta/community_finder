@@ -1116,7 +1116,7 @@
       ['LinkedIn', st.linkedin ? 'Linked as ' + st.linkedin.name : 'Not linked', !!st.linkedin],
       ['Selfie', st.selfie && st.selfie.fresh ? 'Taken ' + dayText(st.selfie.takenAt)
         : st.selfie ? 'Too old to start a pact with' : 'Not taken', !!(st.selfie && st.selfie.fresh)],
-      ['Personality questions', st.bigFive ? 'Answered. Only the matcher reads them.' : 'Not answered', !!st.bigFive]
+      ['Personality questions', st.bigFive ? 'Answered. Nobody sees them.' : 'Not answered', !!st.bigFive]
     ];
     var all = rows.every(function (r) { return r[2]; });
     return el('article', { class: 'card you-checks' }, [

@@ -18,6 +18,7 @@ require(path.join(root, 'src/data/universal.js'));
 require(path.join(root, 'src/schedule.js'));
 require(path.join(root, 'src/data/schedules.js'));
 require(path.join(root, 'src/intake.js'));
+require(path.join(root, 'src/personality.js'));
 require(path.join(root, 'src/preferences.js'));
 require(path.join(root, 'src/match.js'));
 require(path.join(root, 'src/triage.js'));
@@ -2017,7 +2018,8 @@ group('the quiet pass: polling, announcements and an icon iOS will take', functi
   // 2. Ten error nodes, and the only live region in the app was the results
   //    counter: a failed sign-in or send said nothing at all. This is where
   //    the network messages from the last commit land.
-  eq((app.match(/class: 'err', role: 'alert'/g) || []).length, 1, 'the intake error announces itself');
+  // Two since 2026-12-20: a question's, and a part of the personality questions'.
+  eq((app.match(/class: 'err', role: 'alert'/g) || []).length, 2, 'the intake errors announce themselves');
   // These two used to be counted one by one in each file, because each file
   // wrote the line out by hand. It is one helper in dom.js now, so what
   // matters is that both files take it from there rather than keeping a copy
@@ -3882,6 +3884,106 @@ group('live results, the knobs, the map (2026-12-19)', function () {
   var mapSrc = read('src/map.js');
   ok(/!moved \|\| e\.detail === 0/.test(mapSrc), 'a pin still answers the keyboard after a drag');
   ok(/left\.length === 1\) dragFrom = /.test(mapSrc), 'one finger left after a pinch drags from where it is');
+});
+
+group('personality: the questions at the start, and how someone would fit a circle (2026-12-20)', function () {
+  var P = FYC.personality;
+  var fs = require('fs');
+  function read(f) { return fs.readFileSync(path.join(root, f), 'utf8'); }
+  // The instrument: the Mini-IPIP, twenty items, four a trait, two reversed.
+  eq(P.ITEMS.length, 20, 'twenty statements');
+  P.ORDER.forEach(function (k) {
+    var its = P.ITEMS.filter(function (i) { return i[0] === k; });
+    eq(its.length, 4, k + ': four statements');
+    eq(its.filter(function (i) { return i[2] === 'r'; }).length, k === 'o' ? 3 : 2,
+       k + ': reverse-keyed as in Donnellan et al. 2006');
+  });
+  eq(P.ITEMS.filter(function (i) { return i[2] === 'r'; }).length, 11, 'eleven of twenty reverse-keyed, as the design doc says');
+  eq(P.SCALE.length, 5, 'answered on five points');
+
+  // Scoring.
+  function fill(v) { return new Array(20).fill(v); }
+  var mid = P.score(fill(3));
+  ok(P.ORDER.every(function (k) { return mid[k] === 3; }), 'all Neither scores 3 on every trait');
+  var allFive = P.score(fill(5));
+  eq(allFive.e, 3, 'agreeing with everything does not score high: reversed items cancel it');
+  eq(allFive.o, 2, 'openness, with three reversed, leans low on all-agree');
+  eq(P.score(fill(3).slice(0, 19)), null, 'nineteen answers score nothing');
+  eq(P.score(fill(6)), null, 'nor a 6');
+  eq(P.score(fill(2.5)), null, 'nor a half');
+  eq(P.score(fill('3')), null, 'nor a string');
+  var A = [5, 4, 4, 2, 4, 1, 2, 2, 4, 2, 5, 4, 4, 2, 2, 1, 1, 2, 4, 1];
+  var s = P.score(A);
+  eq(JSON.stringify(s), JSON.stringify({ e: 5, a: 4.25, c: 4, n: 2, o: 4.25 }), 'a worked example scores as by hand');
+
+  // What it adds up to: which answer drove each trait, and how sure.
+  var r = P.read(A);
+  eq(r.length, 5, 'one row a trait');
+  var ex = r[0];
+  eq(ex.sure.level, 'clear', 'extraversion at 5 is clear');
+  eq(ex.drove.item, 'Am the life of the party.', 'and the answer that drove it is named');
+  var n = r.filter(function (t) { return t.trait === 'n'; })[0];
+  eq(n.shown, 4, 'neuroticism is shown the other way up, as steadiness');
+  eq(n.name, 'Emotional stability', 'and named that way');
+  // Answers that pull both ways claim less.
+  var split = fill(3); split[0] = 5; split[5] = 5; split[10] = 1; split[15] = 1; // e: 5, 1, 1, 5
+  var e2 = P.read(split)[0];
+  ok(e2.sure.mixed && e2.sure.level === 'middle', 'answers 3+ apart on one trait say so, and are near the middle');
+  var lean = fill(3); lean[0] = 5; lean[10] = 4; // e: 5, 3, 4, 3 → 3.75
+  var e3 = P.read(lean)[0];
+  ok(!e3.sure.mixed && e3.sure.level === 'leaning', 'three quarters of a point out is a lean (' + e3.sure.level + ')');
+
+  // Four letters, worked out from four traits, never the MBTI itself.
+  var L = P.letters(s);
+  eq(L.code, 'ENFJ', 'E from extraversion, N from openness, F from agreeableness, J from conscientiousness');
+  eq(L.near.length, 0, 'none of them near the middle');
+  eq(P.letters(mid).near.length, 4, 'all four near the middle when every trait is 3');
+  eq(P.letters(null), null, 'no scores, no letters');
+
+  // The mix: close on A, C, O; spread on E and N (Neuman et al. 1999).
+  eq(P.SHARE.join(), 'a,c,o', 'members share agreeableness, conscientiousness and openness');
+  eq(P.VARY.join(), 'e,n', 'and mix extraversion and emotional stability');
+  var quiet = [{ e: 2, a: 4, c: 4, n: 2, o: 4 }, { e: 1.5, a: 4.25, c: 3.75, n: 3.5, o: 4 }, { e: 2.5, a: 4, c: 4, n: 2.5, o: 4.25 }];
+  var loud = [{ e: 5, a: 2, c: 2, n: 2, o: 2 }, { e: 5, a: 2, c: 2, n: 2, o: 2 }, { e: 5, a: 2, c: 2, n: 2, o: 2 }];
+  var good = P.fit(s, quiet), bad = P.fit(s, loud);
+  ok(good.score > 0.8 && bad.score < 0.2, 'rounding out a quieter group of like minds scores high (' + good.score + '), a copy of a loud group of different minds low (' + bad.score + ')');
+  ok(good.score >= 0 && good.score <= 1 && bad.score >= 0, 'fit is between 0 and 1');
+  eq(P.fit(s, quiet.slice(0, 2)), null, 'two answered members are too few');
+  eq(P.fit(s, [quiet[0], null, quiet[1]]), null, 'and members without answers do not count towards three');
+  eq(P.fit(null, quiet), null, 'no answers of your own, no fit');
+  // The middle of a group that is already a mix keeps it one.
+  var mixed = [{ e: 1, a: 4, c: 4, n: 1, o: 4 }, { e: 5, a: 4, c: 4, n: 5, o: 4 }, { e: 3, a: 4, c: 4, n: 3, o: 4 }];
+  ok(P.fit({ e: 3, a: 4, c: 4, n: 3, o: 4 }, mixed).score > 0.9, 'someone in the middle of a mixed group of like minds fits well');
+  ok(!/\d/.test(good.line), 'the line has no numbers in it: ' + good.line);
+  ok(!/\b(you|they|he|she)\b/i.test(good.line), 'and names traits, not anyone');
+  eq(P.fit({ e: 1, a: 1, c: 1, n: 1, o: 1 }, loud.map(function (x) { return Object.assign({}, x, { e: 1, n: 1 }); })).line, null,
+     'nothing good to say, no line');
+
+  // Wiring: the page and the offline copy load it, the server scores with it.
+  ok(/<script src="src\/personality\.js"><\/script>/.test(read('index.html')), 'index.html loads personality.js');
+  ok(read('sw.js').indexOf("'src/personality.js'") !== -1, 'the offline copy keeps it');
+  ok(/require\(path\.join\(ROOT, 'src\/personality\.js'\)\)/.test(read('server/app.js')), 'the server scores with the same file');
+  ok(read('server/app.js').indexOf("['e', 'Am the life of the party.']") === -1, 'and keeps no second copy of the items');
+  var app = read('src/app.js');
+  ok(/personality: 'fyc\.personality\.v1'/.test(app), 'the answers have a key of their own, apart from the intake');
+  ok(/quick\(\) && !I\.quickNext\(session\) && quizDue\(\)/.test(app), 'asked once the four are answered');
+  ok(/'Skip these'/.test(app), 'and can be skipped');
+  ok(/\{ skipped: true/.test(app), 'which is remembered, so it is not asked again');
+  ok(/not the Myers\\u2013Briggs test/.test(app), 'the letters say they are not the Myers–Briggs');
+  ok(/'Clear from this device'/.test(app), 'You can clear them');
+  var circ = read('src/circles.js');
+  ok(/'Send my answers'/.test(circ) && /api\('POST', '\/api\/vetting\/bigfive', \{ answers: local \}\)/.test(circ),
+     'circles send them only on a button');
+  ok(/'Remove my answers from the server'/.test(circ), 'and can take them back');
+  ok(/function leaveQuiz/.test(app) && /function noteTab\(which\) \{\n\s*leaveQuiz\(which\);/.test(app),
+     'leaving by the tab bar ends a visit from You, whichever file switched the tab');
+  ok(/if \(tag === 'button'\) return;/.test(app), 'Enter on Skip or Back presses that button, not Next');
+  ok(/if \(!Q\.result\) \{ e\.preventDefault\(\); quizBack\(\); \}/.test(app), 'Backspace does nothing unseen on the result page');
+  ok(/'Send my newer answers'/.test(circ) && /takenAt\(\) > \(me\.takenAt \|\| 0\)/.test(circ), 'or send newer ones after answering again');
+  ok(/'Send my answers'/.test(read('src/vetting.js')), 'the buddy checks reuse the answers from the start');
+  var priv = read('privacy.html');
+  ok(/Send my answers/.test(priv) && /Remove my answers from the server/.test(priv) && /three of its members/.test(priv),
+     'privacy.html says they leave the browser only on a button, how to take them back, and the three-member floor');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

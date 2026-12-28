@@ -114,7 +114,19 @@ Four questions: where you are, how long you have been there (not moved yet,
 under a month, a few months, over six months), which of these is you (you do
 not know anyone there yet, moved for work, here to study, from another
 country, with a partner or kids — any, or none), and what you miss doing or
-want to start (up to three tiles). Four dots show where you are. Then you land
+want to start (up to three tiles). Four dots show where you are.
+
+Then twenty short personality statements, five at a time (**How would you
+describe yourself?**), each answered from *Very inaccurate* to *Very
+accurate*. **Skip these** goes straight on and is remembered. Answered, they
+end on **What your answers add up to**: five traits, each a dot on a line,
+what it leans to in words, how sure it is, and the statement that drove it;
+then four letters worked out from them, labelled an approximation of the
+Myers–Briggs, not the test. They stay in your browser. **Personality**, on
+You, shows them again, **Answer again** reopens them and **Clear from this
+device** forgets them. Backspace goes back a part; Enter goes on.
+
+Then you land
 on **Up next**, with one place to start: its first step, its day, a line on
 why this one first when you are new, **Go with a buddy** and **Go on my own**
 (or just **Save it** when no server is behind the app), and three more like
@@ -180,6 +192,15 @@ anyone propose doing something.
   The Plan tab's label counts it down.
 - **A meetup is a proposal** until `max(2, ceil(members / 3))` people say yes,
   and a yes asks how you will get there. Only you ever see that plan.
+- **Ordered by how you would fit in**, if you want: above the circles open to
+  you, **Send my answers** sends your personality answers from the start.
+  Circles still come in order of shared interests and how alive they are;
+  among those otherwise level, the ones whose
+  members are close to you on warmth, organisation and curiosity, and would be
+  a mix of talkers and listeners and of temperaments with you in it, come
+  first, with a line saying so. A circle needs three members who have sent
+  theirs before it gets a line. A host sees the same kind of line on each
+  application. **Remove my answers from the server** takes them back.
 
 ### Accountability buddies
 
@@ -242,7 +263,9 @@ with **Review them** or **Finish them**:
 - **Twenty personality questions**, optional, and only used for being
   matched with someone new: they pick who among the people nearby. In four
   parts of five. **Next** checks the part; **Back** keeps your
-  answers. Nobody sees them.
+  answers. Nobody sees them. If you answered them at the start, **Send my
+  answers** sends those instead; **Remove them** takes them back off the
+  server.
 
 Once paired, **Who they are**, in the card's fold, shows your buddy's selfie, the pose
 they were asked for, and their LinkedIn name and photo. After your day, the

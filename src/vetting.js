@@ -274,11 +274,33 @@
     var err = errLine();
     if (st.bigFive && !V.redoBigFive) {
       return step(true, n, 'Twenty personality questions', [
-        el('p', { class: 'hint', text: 'Answered ' + dayText(st.bigFive.takenAt) + '. Used only to choose who you are ' +
-          'matched with among people nearby. Nobody sees your answers.' }),
+        el('p', { class: 'hint', text: 'Answered ' + dayText(st.bigFive.takenAt) + '. Used to choose who you are ' +
+          'matched with among people nearby, and to order circles by how you would fit in. Nobody sees your answers.' }),
+        err,
         el('div', { class: 'actions' }, [el('button', { class: 'linkish', type: 'button', onclick: function () {
           V.redoBigFive = true; paintAgain();
-        } }, ['Answer again'])])
+        } }, ['Answer again']), el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
+          changed(await api('DELETE', '/api/vetting/bigfive'));
+        }) }, ['Remove them'])])
+      ]);
+    }
+    // Answered at the start and kept in this browser: one tap sends those,
+    // rather than asking the same twenty again.
+    var local = window.FYC_PERSONALITY ? window.FYC_PERSONALITY.answers() : null;
+    if (local && !V.redoBigFive) {
+      return step(false, n, 'Twenty personality questions', [
+        el('p', { class: 'hint', text: (needed ? 'For being matched with someone new. ' : 'Only for being matched with someone new. ') +
+          'You answered these at the start, and they are on this device. Sending them lets them choose who among the people ' +
+          'nearby you are matched with, and order circles by how you would fit in. Nobody sees them, your buddy included.' }),
+        err,
+        el('div', { class: 'actions' }, [
+          el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+            changed(await api('POST', '/api/vetting/bigfive', { answers: local }));
+          }) }, ['Send my answers']),
+          el('button', { class: 'linkish', type: 'button', onclick: function () {
+            V.answers = local.slice(); V.redoBigFive = true; paintAgain();
+          } }, ['Answer again first'])
+        ])
       ]);
     }
     var kids = [el('p', { class: 'hint', text: (needed ? 'For being matched with someone new. ' : 'Only for being matched with someone new. ') +
@@ -342,7 +364,10 @@
         if (!last) { V.part++; toPart(); return; }
         missing = unanswered(0, V.items.length);
         if (missing.length) throw new Error('Still to answer: ' + missing.join(', ') + '.');
-        var st2 = await api('POST', '/api/vetting/bigfive', { answers: V.answers.slice(0, V.items.length) });
+        var sent = V.answers.slice(0, V.items.length);
+        var st2 = await api('POST', '/api/vetting/bigfive', { answers: sent });
+        // The same twenty as the start's, so the browser's copy follows.
+        if (window.FYC_PERSONALITY && window.FYC_PERSONALITY.keep) window.FYC_PERSONALITY.keep(sent);
         V.answers = [];
         V.part = 0;
         changed(st2);

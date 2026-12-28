@@ -448,3 +448,42 @@ library systems pinned at their central branch and saying any branch works;
 both content policies and the production preflight read, and a "Map tiles"
 runbook in DEPLOY.md. A provider account and key stay with you.
 
+
+---
+
+## 2026-12-20 — a personality quiz at the start, and circles with a mix of traits
+
+> community_finder: update this existing project. It's already built, so change
+> what's here rather than starting it again.
+>
+> What I want changed, in my words:
+> personality quiz (based on big-5, mbti) should be asked at the beginning.
+> groups should be formed with a complementary mix of traits (some
+> overlapping, some different)
+>
+> How to go about it:
+> - Read community_finder.md and follow its META-INSTRUCTIONS, then the README
+>   and docs, and work the way the project already does.
+> - Edit what's here in place. Before rewriting a file wholesale or deleting
+>   anything, show me what would change and wait for my yes.
+> - Keep the README and docs in step with what changes, and add a CHANGELOG
+>   line if the project keeps one.
+
+Asked four things, and the recommendation was chosen for each: the Big Five
+with four letters worked out from it (MBTI's scales are four Big Five traits,
+McCrae & Costa 1989, and its items are proprietary), not separate MBTI
+questions; circles ordered by how someone would fit, not formed by the
+server; the twenty after the four questions, skippable; and members close on
+agreeableness, conscientiousness and openness and mixed on extraversion and
+emotional stability (Neuman, Wagner & Christiansen 1999).
+
+Led to: `src/personality.js`, the Mini-IPIP shared by the browser and the
+server, with what the answers add up to, how sure each trait is, the answer
+that drove it, the four letters, and a fit score for a circle; the twenty in
+four parts after the four questions, a result page, and a Personality card on
+You; answers kept in the browser until **Send my answers** on Circles or in
+the buddy checks; circles ranked as before with fit breaking ties, with one
+line saying why and the same line for a host on each
+application, only once three members have answered and never with anyone's
+scores; `DELETE /api/vetting/bigfive` to take them back. Two test groups,
+privacy page and docs updated.

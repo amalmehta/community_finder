@@ -55,12 +55,13 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/triage.js` | 124 | A first triage for someone new to a city: the line on why this place first, the first-week list of official pages and who gets which, and whether someone is new enough for either. Pure functions, tested in Node. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
-| `src/app.js` | 1962 | The finder's screens: the four-question start and tuning, Explore's list and detail pane, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
+| `src/app.js` | 2756 | The finder's screens: the four-question start, the personality questions after it and what they add up to, tuning, Explore's list and detail pane, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
 | `src/social.js` | 1069 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
 | `src/circles.js` | 1550 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
 | `src/buddies.js` | 1256 | Accountability buddies, drawn onto Up next as a hero card per pact with a line on why you two: the "Who comes with you?" sheet for starting one three ways, the checks asked for while a match waits, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
-| `src/vetting.js` | 410 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions (optional) in four parts. Drawn once at the top of Up next. |
+| `src/vetting.js` | 430 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions (optional) in four parts, or the ones answered at the start, sent with one tap. Drawn once at the top of Up next. |
+| `src/personality.js` | 250 | The twenty Mini-IPIP statements, their scores, what they add up to (the answer that drove each trait, how sure), the four letters worked out from them, and how someone would fit a circle's mix. Pure; the server requires it too, so both score the same way. |
 
 ### Which file to open
 
@@ -68,6 +69,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 |---|---|
 | A listing, or add a city | `src/data/city-*.js` |
 | What the form asks, or in what order | `src/intake.js` |
+| The personality statements, their scoring, or how a circle's mix is judged | `src/personality.js` |
 | How results are ranked | `src/match.js` |
 | What a newcomer is told, or the first-week links | `src/triage.js` |
 | What a result card says | `src/app.js` (`detailPane`, `factLine`) |
