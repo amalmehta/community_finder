@@ -156,7 +156,7 @@
       // run you are on. Twenty is the most it will ever ask, so say that.
       box.appendChild(el('div', { class: 'intake-guide' }, [
         art().guide('wave'),
-        el('p', { text: quick() ? 'Four quick questions, then a first step.'
+        el('p', { text: quick() ? 'Five quick questions, then a first step.'
           : 'Up to twenty short questions. Skip any after this one.' })
       ]));
     }
@@ -237,7 +237,7 @@
 
     } else if (q.kind === 'one') {
       var choices = el('div', { class: 'choices' });
-      q.options.forEach(function (o, idx) {
+      I.choices(q, session).forEach(function (o, idx) {
         choices.appendChild(el('button', {
           type: 'button', class: 'choice',
           'aria-pressed': previous === o.id ? 'true' : 'false',
@@ -270,7 +270,7 @@
           ? 'That is ' + (q.max === 3 ? 'three' : q.max) + '. Unpick one to choose a different one.'
           : '';
       }
-      q.options.forEach(function (o, idx) {
+      I.choices(q, session).forEach(function (o, idx) {
         // A chip for an interest group, or for an interest in one, wears that
         // group's colour and a drawing; anything else (when, why) stays plain.
         var grp = groupOf(o.id);
@@ -1931,6 +1931,8 @@
     // anything is ticked: once they have begun, it has done its job.
     var why = FYC.triage && (!saved || !saved.done.some(Boolean))
       ? FYC.triage.why(load(KEY.profile, null), org || liveOrg(saved.id)) : null;
+    // Nothing to say about a move: say it suits their goal, when it does.
+    if (!why && (!saved || !saved.done.some(Boolean))) why = FYC.goals.line(live, load(KEY.profile, null));
     // They have been once: the line is now about going back.
     if (saved && next && next.at === 3 && FYC.connect.wants(load(KEY.profile, null))) why = FYC.connect.again(live);
     return el('article', { class: 'card hero', tabindex: '-1' }, [
@@ -2070,7 +2072,7 @@
       } else if (!plan.length) {
         host.appendChild(el('div', { class: 'empty' }, [
           sceneFor('saved'),
-          el('h2', { text: 'Four questions, then a place to start.' }),
+          el('h2', { text: 'Five questions, then a place to start.' }),
           el('div', { class: 'actions' }, [
             el('button', { class: quiet ? 'btn ghost' : 'btn', type: 'button', onclick: function () { showTab('find'); } }, ['Start'])
           ])
@@ -2263,7 +2265,7 @@
       });
     }
 
-    // The start asks four questions; the rest live here, for
+    // The start asks five questions; the rest live here, for
     // whoever wants sharper suggestions (One outing, 2026-12-15).
     if (session && session.city) {
       var more = !I.done(session);

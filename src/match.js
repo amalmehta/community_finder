@@ -6,6 +6,7 @@
   'use strict';
   var FYC = g.FYC || require('./data/core.js');
   if (!FYC.connect && typeof require === 'function') require('./connect.js');
+  if (!FYC.goals && typeof require === 'function') require('./goals.js');
 
   // Ceiling on how much the learned profile may move a score.
   var LEARNED_MAX = 0.18;
@@ -178,6 +179,9 @@
    * asked for in 85 of 2,496 profiles tried.
    */
   var CONNECT_MAX = 0.06;
+  // How well a place suits the one goal they named (goals.js), held to the
+  // same rule: only a place that covers the first interest gets it.
+  var GOAL_MAX = 0.05;
 
   function scoreOrg(org, p) {
     var parts = {
@@ -195,8 +199,11 @@
     var fresh = newcomerFit(org, p.newcomer);
     total += NEWCOMER_MAX * fresh;
     var lead = (p.interests || [])[0];
-    var bond = !lead || org.interests.indexOf(lead) !== -1 ? FYC.connect.fit(org, p) : 0;
+    var leads = !lead || org.interests.indexOf(lead) !== -1;
+    var bond = leads ? FYC.connect.fit(org, p) : 0;
     total += CONNECT_MAX * bond;
+    var aim = leads ? FYC.goals.fit(org, p) : 0;
+    total += GOAL_MAX * aim;
 
     // What someone has actually done nudges the ranking, but never drives it:
     // the stated interests, budget and comfort still decide. The pull scales
@@ -214,6 +221,7 @@
       overlap: overlapCount(org, p.interests),
       newcomer: fresh,
       connect: bond,
+      goal: aim,
       learned: learned
     };
     // Say so when the learned profile is why something rose.
@@ -285,6 +293,15 @@
 
     results.sort(function (a, b) { return b.score - a.score; });
     results = diversify(results, p.interests);
+
+    // Someone who named a goal is shown the best place for it first. The
+    // score alone did not do that: an easier, freer place on something else
+    // they picked could still lead. Only the first; the rest keep their order.
+    if (p.goal) {
+      for (var gi = 1; gi < results.length && !(results[0].goal > 0); gi++) {
+        if (results[gi].goal > 0) { results.unshift(results.splice(gi, 1)[0]); break; }
+      }
+    }
 
     var uni = FYC.buildUniversal(city ? city.name : p.location, p.interests)
       .map(function (o) { return scoreOrg(o, p); });

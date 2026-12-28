@@ -284,6 +284,12 @@
     };
   }
 
+  /** The goal on this device, for matching on (2026-12-28). */
+  function myGoal() {
+    var p = plan() && plan().profile ? plan().profile() : null;
+    return p && FYC.goals.get(p.goal) ? p.goal : null;
+  }
+
   /** Signed out: say so. The sign-in form itself is drawn once, on the
    *  invitation card or the You tab — never once per saved card, where every
    *  copy would carry the same field ids. */
@@ -434,6 +440,7 @@
       }
       else if (way === 'circle') pickSlot.appendChild(circlePicker(key));
       trust.textContent = TRUST[way];
+      if (goalRow) goalRow.hidden = way !== 'match';
       trust.hidden = none;
     }
 
@@ -453,10 +460,18 @@
       ]));
     });
 
+    // Only a match uses it, so only a match sends it, and it can be left out.
+    var goal = myGoal(), useGoal = el('input', { type: 'checkbox' });
+    useGoal.checked = draft(key, 'goal', true) !== false;
+    useGoal.addEventListener('change', function () { (B.drafts[key] = B.drafts[key] || {}).goal = useGoal.checked; });
+    var goalRow = goal ? el('label', { class: 'buddy-goal' }, [useGoal,
+      el('span', { text: 'First, someone who also wants to ' + FYC.goals.text(goal) + '. They see this only if they do.' })]) : null;
+
     var day = dayField(key, null, item.id), pf = planField(key);
     go.addEventListener('click', guard(err, async function () {
       var body = sideFrom(item, day.input.value, pf.input.value);
       body.via = way;
+      if (way === 'match' && goal && useGoal.checked) body.goal = goal;
       if (way === 'circle') {
         body.userId = Number(draft(key, 'person', ''));
         if (!body.userId) throw new Error('Pick who to ask.');
@@ -485,6 +500,7 @@
     box.appendChild(who);
     box.appendChild(pickSlot);
     fields.appendChild(el('div', { class: 'row2' }, [day.node, pf.node]));
+    if (goalRow) fields.appendChild(goalRow);
     box.appendChild(fields);
     box.appendChild(trust);
     box.appendChild(err);
@@ -561,6 +577,7 @@
     var a = (mine && mine.interests) || [], c = (theirs && theirs.interests) || [];
     var shared = a.filter(function (id) { return c.indexOf(id) !== -1; });
     var on = shared.slice(0, 2).map(function (id) { return label(id).toLowerCase(); }).join(' and ');
+    if (b.sharedGoal) return 'Matched in ' + ((b.mine && b.mine.cityName) || 'your city') + ': you both want to ' + FYC.goals.text(b.sharedGoal) + '.';
     return 'Matched in ' + ((b.mine && b.mine.cityName) || 'your city') + (on ? ' on ' + on : '') +
       ', and on how you both answered the personality questions.';
   }

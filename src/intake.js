@@ -11,6 +11,7 @@
 (function (g) {
   'use strict';
   var FYC = g.FYC || require('./data/core.js');
+  if (!FYC.goals && typeof require === 'function') require('./goals.js');
 
   var TOTAL = 20;
 
@@ -89,6 +90,24 @@
             grp.interests.slice(0, 4).map(function (x) { return x.label; }).join(' · '));
         });
       })()
+    },
+
+    // One goal, one tap (2026-12-28). `options` is the whole list, so any
+    // answer can be replayed; `offer` is the six at most that are shown,
+    // from what they just picked. It weighs as much as two interests and
+    // leads the profile: someone working towards a thing wants that thing.
+    {
+      id: 'aim', kind: 'one', base: 94,
+      prompt: 'Working towards something?',
+      hint: 'You will be pointed to people with the same goal. Skip it if not.',
+      when: function (s) { return Object.keys(s.group).length > 0; },
+      offer: function (s) {
+        return FYC.goals.forGroups(Object.keys(s.group)).map(function (x) { return x.id; });
+      },
+      options: FYC.goals.LIST.map(function (x) {
+        var eff = {}; eff[x.interest] = 2;
+        return pick(x.id, x.label, i(eff));
+      })
     },
 
     {
@@ -526,9 +545,14 @@
    * most heavily.
    */
   function toProfile(state) {
+    var goal = FYC.goals.get(state.answers.aim) && state.asked.indexOf('aim') !== -1
+      ? state.answers.aim : null;
+    var lead = goal ? FYC.goals.get(goal).interest : null;
     var ranked = Object.keys(state.interests)
       .filter(function (id) { return FYC.INTERESTS[id] && state.interests[id] > 0; })
-      .sort(function (a, b) { return state.interests[b] - state.interests[a]; })
+      .sort(function (a, b) {
+        return (b === lead) - (a === lead) || state.interests[b] - state.interests[a];
+      })
       .slice(0, 6);
 
     return {
@@ -539,6 +563,8 @@
       budget: state.dims.budget,
       when: state.dims.when.slice(),
       goals: state.dims.goals.slice(),
+      // The one thing they are working towards (goals.js), or null.
+      goal: goal,
       // Where they are in a move, and which newcomer they are: read by
       // triage.js for the line on why, the first week and the welcomer.
       newcomer: {
@@ -575,19 +601,27 @@
     return fresh;
   }
 
+  /** The options to draw: all of them, or the few that fit what was said. */
+  function choices(q, state) {
+    if (!q.offer) return q.options;
+    var ids = q.offer(state);
+    return q.options.filter(function (o) { return ids.indexOf(o.id) !== -1; });
+  }
+
   var intake = {
     TOTAL: TOTAL,
+    choices: choices,
     back: back,
     byId: byId,
     /**
-     * The start: four questions, always these, in this order — where, how
-     * long, which newcomer, what you miss — and then one first step, not a
-     * list. It was three (One outing, 2026-12-15) with "when" third; the
+     * The start: five questions, always these, in this order — where, how
+     * long, which newcomer, what you miss, one goal if there is one — and
+     * then one first step, not a list. It was three (One outing, 2026-12-15) with "when" third; the
      * newcomer triage took its place, and "when" moved to tuning. The rest
      * are still here, asked only when someone chooses "Tune my suggestions"
      * (state.tuning), and adapt as they always did.
      */
-    QUICK: ['city', 'arrived', 'who', 'pull'],
+    QUICK: ['city', 'arrived', 'who', 'pull', 'aim'],
     quickNext: function (state) {
       for (var k = 0; k < intake.QUICK.length; k++) {
         if (state.asked.indexOf(intake.QUICK[k]) === -1) return byId(intake.QUICK[k]);

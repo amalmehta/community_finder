@@ -227,6 +227,7 @@
 
     host.appendChild(el('article', { class: 'card story' }, [
       el('h3', { text: 'What this circle is' }),
+      c.goal ? goalLine(c) : null,
       el('p', { class: 'where', text: line.join(' · ') }),
       st.regulars.length
         ? el('p', { class: 'hint', text: names(st.regulars)
@@ -493,6 +494,24 @@
     return el('div', { class: 'fit-card' }, kids.concat([err]));
   }
 
+  // ---------- goals (2026-12-28) ----------
+  /** Your own goal, off this device. It is compared here and never sent:
+   *  the list comes down with each circle's goal, and is ordered here. */
+  function myGoal() {
+    var p = window.FYC_PLAN && window.FYC_PLAN.profile ? window.FYC_PLAN.profile() : null;
+    return p && FYC.goals.get(p.goal) ? p.goal : null;
+  }
+  function goalLine(c) {
+    return el('p', { class: 'circle-goal', text: (c.goal === myGoal() ? 'Your goal too: ' : 'Working towards: ') + FYC.goals.text(c.goal) });
+  }
+  /** Circles near you with your goal first; otherwise the server's order. */
+  function goalFirst(list) {
+    var g = myGoal();
+    if (!g) return list;
+    var same = function (c) { return c.sameCity && c.goal === g; };
+    return list.filter(same).concat(list.filter(function (c) { return !same(c); }));
+  }
+
   function discoverCard(c, onChange) {
     var body = [];
     body.push(el('div', { class: 'person-top' }, [
@@ -501,6 +520,7 @@
     ]));
     body.push(el('p', { class: 'where', text: c.city + ' · ' + liveLine(c) + ' · host ' + (c.hostName || '—') }));
     body.push(el('p', { class: 'blurb', text: c.blurb }));
+    if (c.goal) body.push(goalLine(c));
     body.push(interestBadges(c.interests, c.overlapIds));
     // How you would round out the members' mix, from the server, which never
     // sends anyone's scores: one line naming traits, or nothing.
@@ -558,6 +578,13 @@
       el('option', { value: '3', text: 'Vouched for — two people already stand for them' })
     ]);
     if (pre.blurb) blurb.value = pre.blurb;
+    var goal = el('select', {}, [el('option', { value: '', text: 'Nothing in particular' })].concat(
+      FYC.GROUPS.map(function (grp) {
+        return el('optgroup', { label: grp.label }, FYC.goals.LIST.filter(function (x) {
+          return FYC.INTERESTS[x.interest].group === grp.id;
+        }).map(function (x) { return el('option', { value: x.id, text: x.label }); }));
+      })));
+    goal.value = myGoal() || '';
 
     var pills = el('div', { class: 'groups' }, FYC.GROUPS.map(function (grp) {
       return el('div', { class: 'group' }, [
@@ -587,6 +614,10 @@
         question,
         el('p', { class: 'hint', text: 'Ask something a drive-by cannot answer.' })
       ]),
+      el('label', { class: 'field' }, [
+        el('span', { text: 'Working towards' }), goal,
+        el('p', { class: 'hint', text: 'Shown on the circle. People here with the same goal see it first.' })
+      ]),
       el('div', { class: 'field' }, [el('span', { text: 'Interests (up to four)' }), pills]),
       el('div', { class: 'row2' }, [
         el('label', { class: 'field' }, [el('span', { text: 'Cap' }), cap]),
@@ -603,7 +634,7 @@
           try {
             var out = await api('POST', '/api/circles', {
               name: name.value, city: city.value, blurb: blurb.value, question: question.value,
-              interests: ids, cap: Number(cap.value), minTrust: Number(minTrust.value)
+              interests: ids, goal: goal.value, cap: Number(cap.value), minTrust: Number(minTrust.value)
             });
             onDone(out.circle.id);
           } catch (e) { showErr(err, e); btn.disabled = false; }
@@ -735,7 +766,7 @@
     } else {
       var fc = fitCard(data);
       if (fc) host.appendChild(fc);
-      data.circles.slice(0, 12).forEach(function (c) {
+      goalFirst(data.circles).slice(0, 12).forEach(function (c) {
         host.appendChild(discoverCard(c, renderList));
       });
     }
@@ -797,6 +828,7 @@
       // The shopfront. No conversation, no member list.
       host.appendChild(el('article', { class: 'card' }, [
         el('p', { class: 'blurb', text: c.blurb }),
+        c.goal ? goalLine(c) : null,
         interestBadges(c.interests, c.overlapIds),
         readinessBlock(c.readiness, { quiet: true })
       ]));

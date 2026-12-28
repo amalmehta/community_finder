@@ -73,7 +73,7 @@ const linkedinStub = Object.assign({
 const { server, store } = createApp({
   linkedin: linkedinStub,
   file: path.join(tmp, 'test.db'),
-  limits: { signupsPerIpPerHour: 100 },
+  limits: { signupsPerIpPerHour: 200 },
   mailer: captureMailer,
   // A circle's whole life happens in milliseconds here, so the "separate days
   // of conversation" rung is the one thing relaxed. The other three are real.
@@ -3156,6 +3156,52 @@ async function vet(call, name, answers) {
     for (let i = 0; i < 3; i++) await joiner('POST', '/api/vetting/bigfive', { answers: ANSWERS });
     eq((await joiner('POST', '/api/vetting/bigfive', { answers: ANSWERS })).status, 429, 'a sixth send in a day is refused');
     eq((await joiner('DELETE', '/api/vetting/bigfive')).status, 429, 'and so is a sixth removal');
+  });
+
+  await group('shared goals: circles name one, and a match puts the same goal first (2026-12-28)', async () => {
+    const mk = async (name) => {
+      const c = client();
+      await c('POST', '/api/signup', { username: name, password: 'longenough1', ageOk: true, city: 'Boise',
+        bio: 'New in town and keen to find a handful of people to run and hike with.',
+        interests: [{ id: 'running' }, { id: 'outdoors' }, { id: 'food' }] });
+      await verifyEmail(c, name + '@example.com');
+      return c;
+    };
+    const near = await mk('goalnear'), same = await mk('goalsame'), asker = await mk('goalasker'), last = await mk('goallast');
+    const A = [5, 4, 4, 2, 4, 1, 2, 2, 4, 2, 5, 4, 4, 2, 2, 1, 1, 2, 4, 1];
+    await vet(near, 'goalnear', A); await vet(asker, 'goalasker', A);
+    await vet(same, 'goalsame', A.map((x) => 6 - x)); await vet(last, 'goallast', A);
+    const side = (goal) => ({ via: 'match', orgId: 'boi-run', orgName: 'Boise Runners', cityName: 'Boise', interests: ['running'],
+      due: Date.now() + 5 * 86400000, plan: 'Saturday morning, on foot from home after breakfast.', goal });
+
+    // Waiting: someone with the asker's own personality and another goal, who
+    // has waited longest, and someone unlike them with the same goal.
+    eq((await near('POST', '/api/buddies', side('trails'))).data.status, 'waiting', 'the first waits');
+    // Directly, since the two waiting would otherwise be paired with each other.
+    const sameId = store.userByName('goalsame').id;
+    const wid = store.createBuddy({ via: 'match', status: 'waiting', aId: sameId, city: 'boise', interests: ['running'], expiresAt: Date.now() + 9 * 86400000 });
+    store.addBuddySide(wid, sameId, { orgId: 'boi-run', orgName: 'Boise Runners', cityName: 'Boise', due: Date.now() + 5 * 86400000, plan: 'Saturday, by bike from home.', goal: 'run5k' });
+    let r = await asker('POST', '/api/buddies', side('run5k'));
+    eq(r.data.id, wid, 'the same goal comes before a nearer personality and a longer wait');
+    let b = (await asker('GET', '/api/buddies')).data.buddies.filter((x) => x.id === wid)[0];
+    eq(b.sharedGoal, 'run5k', 'and both are told it is what they share');
+
+    // Different goals still pair, and neither learns the other's.
+    r = await last('POST', '/api/buddies', side('fitter'));
+    eq(r.data.status, 'active', 'a different goal is no bar');
+    const body = (await last('GET', '/api/buddies')).data;
+    eq(body.buddies.filter((x) => x.id === r.data.id)[0].sharedGoal, null, 'nothing is shared');
+    ok(!/trails/.test(JSON.stringify(body)), 'and the other goal is nowhere in the answer');
+    ok(/"goal":"fitter"/.test(JSON.stringify((await last('GET', '/api/me/export')).data)), 'your own is in your download');
+
+    // Circles.
+    const make = (goal) => same('POST', '/api/circles', { name: 'Boise beginners', city: 'Boise', goal, interests: ['running'],
+      blurb: 'Slow runners building up to a first race together this spring.', question: 'How far do you run at the moment?' });
+    r = await make('run5k');
+    eq(r.data.circle.goal, 'run5k', 'a circle can name a goal');
+    const cid = r.data.circle.id;
+    eq((await asker('GET', '/api/circles')).data.circles.filter((c) => c.id === cid)[0].goal, 'run5k', 'and others see it');
+    eq((await make('<script>')).data.circle.goal, null, 'a goal not on the list is dropped');
   });
 
   // fetch() keeps its sockets alive between requests, and closing the server

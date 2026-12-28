@@ -14,6 +14,9 @@ const ROOT = path.join(__dirname, '..');
 // The interest taxonomy is shared with the front end, so signup can't invent ids.
 require(path.join(ROOT, 'src/data/core.js'));
 const INTERESTS = globalThis.FYC.INTERESTS;
+require(path.join(ROOT, 'src/goals.js'));
+/** A goal's id if it is one of ours, else none. */
+const cleanGoal = (x) => (typeof x === 'string' && globalThis.FYC.goals.get(x) ? x : '');
 // And the curated cities, so a city typed on a profile ("Oakland", "SF")
 // and a place's city ("San Francisco Bay Area") can be seen to be one.
 fs.readdirSync(path.join(ROOT, 'src/data')).filter((f) => /^city-.+\.js$/.test(f)).sort()
@@ -1277,6 +1280,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       cap: c.cap, minTrust: c.min_trust, minTrustLabel: TRUST_LABELS[c.min_trust],
       status: c.status, createdAt: c.created_at,
       interests, overlap: overlap.length, overlapIds: overlap, sameCity,
+      goal: c.goal || null,
       members: stats.members, room: Math.max(0, c.cap - stats.members),
       live: {
         messages: stats.messages, week: stats.weekMessages,
@@ -1413,7 +1417,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const cap = Math.min(CAP_RANGE.max, Math.max(CAP_RANGE.min, Number(body.cap) || CAP_RANGE.default));
     const minTrust = Math.min(3, Math.max(1, Number(body.minTrust) || 1));
 
-    const id = store.createCircle({ name, city, blurb, question, hostId: u.id, cap, minTrust, interests });
+    const id = store.createCircle({ name, city, blurb, question, hostId: u.id, cap, minTrust, interests, goal: cleanGoal(body.goal) });
     store.note('u:' + u.id, 'circle');
     store.addCircleMessage(id, null, `${u.display} started this circle. ${PROMPTS[0]}`, 'system');
     send(res, 201, { circle: viewCircle(store.circleById(id), u, trust) });
@@ -2232,7 +2236,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     }
     if (plan.length < INTENTION.minChars) return { error: PLAN_ASK };
     if (plan.length > BUDDY.planMax) return { error: 'Keep the plan to a sentence or two.' };
-    return { side: { orgId, orgName, cityName, due, plan, interests } };
+    return { side: { orgId, orgName, cityName, due, plan, interests, goal: cleanGoal(body.goal) } };
   }
 
   /** The things every new pact has to clear, whoever it is with. */
@@ -2343,18 +2347,18 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
    * shared interest, not blocked or lately declined, and checked. Not the same
    * place: in a new install two people wanting a buddy for one particular
    * farm in the same week is rare, and two wanting to get growing is not.
-   * Nearest Big Five first when both have one; otherwise whoever has waited
+   * The same goal first, then nearest Big Five when both have one; otherwise whoever has waited
    * longest (the sort is stable). Someone whose LinkedIn or selfie has gone
    * since they started waiting is passed over.
    */
-  function partnersFor(u, city, interests) {
+  function partnersFor(u, city, interests, goal) {
     const want = new Set(interests);
     const mine = store.bigFiveOf(u.id);
     return store.waitingIn(city, u.id).filter((w) =>
       w.interests.split(',').some((i) => want.has(i)) && pairable(u, store.userById(w.a_id)) &&
       vetted(w.a_id))
-      .map((w) => ({ w, d: traitDistance(mine, store.bigFiveOf(w.a_id)) }))
-      .sort((x, y) => x.d - y.d)
+      .map((w) => ({ w, same: goal && w.goal === goal ? 1 : 0, d: traitDistance(mine, store.bigFiveOf(w.a_id)) }))
+      .sort((x, y) => y.same - x.same || x.d - y.d)
       .map((x) => x.w);
   }
 
@@ -2386,14 +2390,14 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   function pairWaiting(u) {
     if (!vetted(u.id) || paused(u.id)) return;
     store.buddiesFor(u.id).filter((b) => b.status === 'waiting' && b.a_id === u.id).forEach((p) => {
-      const w = partnersFor(u, p.city, p.interests.split(',').filter(Boolean))[0];
       const s = store.buddySides(p.id).filter((x) => x.user_id === u.id)[0];
+      const w = partnersFor(u, p.city, p.interests.split(',').filter(Boolean), s && s.goal)[0];
       if (!w || !s) return;
       // One write: a throw part way must not leave their pact half-paired
       // and this one orphaned.
       store.inTx(() => {
         store.pairBuddy(w.id, u.id);
-        store.addBuddySide(w.id, u.id, { orgId: s.org_id, orgName: s.org_name, cityName: s.city_name, due: s.due, plan: s.plan });
+        store.addBuddySide(w.id, u.id, { orgId: s.org_id, orgName: s.org_name, cityName: s.city_name, due: s.due, plan: s.plan, goal: s.goal });
         store.deleteBuddy(p.id);
         store.markSelfiesUsed([w.a_id, u.id]);
         openLine(w.a_id, u.id);
@@ -2423,6 +2427,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       // they are: the same moment as their name.
       upFor: b.via === 'local' && b.a_id === me.id && other ? welcomeForOf(other) : undefined,
       circleName: circle ? circle.name : null,
+      // Only when both named it: a goal the other does not share is not
+      // theirs to read.
+      sharedGoal: b.status === 'active' && mine && theirs && mine.goal && mine.goal === theirs.goal ? mine.goal : null,
       mine: m, theirs: b.status === 'active' || asksMe ? t : null,
       expiresAt: b.expires_at || null,
       endedByMe: b.ended_by === me.id,
@@ -2527,7 +2534,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       if (!side.interests.length) return fail(res, 400, 'This place has no interest to match on. Invite a friend instead.');
       // Not checked yet: wait, unpaired and unseen, until the checks are
       // done (pairWaiting runs then). Nobody is shown to anyone before that.
-      const found = vetted(u.id) ? partnersFor(u, city, side.interests)[0] : null;
+      const found = vetted(u.id) ? partnersFor(u, city, side.interests, side.goal)[0] : null;
       store.note('u:' + u.id, 'buddy');
       // No await between these writes, so no other request can land between
       // finding a waiting pact and taking it.
