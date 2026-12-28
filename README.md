@@ -9,7 +9,7 @@ happens when you turn up.**
 
 **[Open it →](https://amalmehta.com/community_finder/)**
 
-![Up next after four questions, for someone under a month in Portland from another country: Multnomah County Library's first step, a line saying why: free and easy to walk into alone, and language exchanges are full of people who are new here too; a filled Go with a buddy and a plain Go on my own, then three more places](docs/images/upnext.png)
+![Up next after four questions, for someone under a month in Portland: a drawing of a library across the top, Find one event at your nearest branch, a line saying why, a filled Go with a buddy and a plain Go on my own, and three more places beside it](docs/images/upnext.png)
 
 Where you are, how long you have been there, which kind of newcomer you are
 (on your own, here for work or to study, from another country, with a partner
@@ -31,7 +31,7 @@ my suggestions**, on You), chosen one at a time: what you have already said
 decides what comes next, and once your chosen areas are drilled out it probes
 the ones you skipped, at half weight — which is where the surprises come from.
 
-![The third question, "Which of these is you?", with I do not know anyone there yet and From another country picked, four dots above it](docs/images/intake.png)
+![The third question, Which of these is you?, on the sky over a drawing of Portland: the mountain, the firs and three people running](docs/images/intake.png)
 
 It assumes you are capable. It does not write your messages for you, reassure
 you, or tell you it's okay to leave early. It tells you that the bird walk
@@ -79,22 +79,24 @@ worth your Saturday.
   answer.
   [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).
 
-![The Who comes with you? sheet over Up next: Someone nearby, A friend and Someone from a circle as three rows, the day, a one-line plan, a line on the checks, and Find my buddy](docs/images/sheet.png)
+![The Who comes with you? sheet over Up next: Someone nearby, A friend, Someone from a circle and A local who knows the city as four rows, and Do the checks](docs/images/sheet.png)
 
-![Up next with a buddy: Growing Gardens with sol_test, the place's drawing with both faces on it, the day, the plan, I went, and Message sol_test](docs/images/buddy.png)
+![Up next with a buddy: Growing Gardens, with sol_test, both faces on a drawing of raised beds under the mountain, the day, the plan, and Message sol_test](docs/images/buddy.png)
 
 It opens on **Up next**: one card, your buddy if you have one, else the next
 place you saved, else the best place to start. The other sections are
 **Explore**, **People** (circles, chats, everyone) and **You**. It is meant to
-look like the system it runs on: SF Pro, large bold titles, white grouped
-lists on grey, one terracotta tint, a tab bar on a phone and a sidebar on a
-Mac ([why](docs/SYSTEM-DESIGN.md#the-look)).
+look like a park poster: one flat drawing of people doing the thing, a big bold
+line, one button, and white space. The far background is your own city (Portland
+gets its mountain, Chicago its towers), and dark mode is the same place at night.
+Four links along the top on a wide screen, a tab bar on a phone
+([why](docs/SYSTEM-DESIGN.md#the-look)).
 
 Dark mode is checked on every component:
 
-![Explore in dark mode: Portland's places in a column, with SCRAP Creative Reuse open beside it](docs/images/results-dark.png)
+![Explore in dark mode: the same pictures at night, with a moon](docs/images/results-dark.png)
 
-![Explore in light mode, the same listing open](docs/images/results.png)
+![Explore in light mode: Portland’s places as a wall of pictures, the best fit the widest, each with its first step](docs/images/results.png)
 
 ## How it works
 
@@ -140,7 +142,7 @@ There is a native Mac wrapper too — `npm run mac`.
 npm test
 ```
 
-Around 12,570 assertions over the data and the engines, then 840 against a real
+Around 12,690 assertions over the data and the engines, then 840 against a real
 HTTP server. Both expect `0 failed`.
 
 ## Where everything is

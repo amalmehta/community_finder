@@ -11,3 +11,7 @@ server/data/server.log
 server/data/backups/
 deploy/.env
 deploy/data/
+
+# Build notes, kept on this Mac
+/Shortcuts.md
+/Guides.md
