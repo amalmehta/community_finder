@@ -539,3 +539,26 @@ circles, buddy matching and places.
 Led to: `src/goals.js`; one skippable tap at the end of the start; places that
 suit the goal first; circles that can name one, with yours first; matches that
 look for the same goal first; and what is sent, and when, in the privacy page.
+
+---
+## 2026-12-28 — the server, live
+
+> deploy the server so circles and buddies work
+
+Asked where to run it: Fly.io.
+
+Led to: `fly.toml`, `deploy/fly.sh` and section 2 of DEPLOY.md.
+
+---
+## 2026-12-28 — listings that have closed or changed
+
+> find 10 more ways to improve this
+
+> Yes, start there
+
+(to fixing the listings and adding a way to report bad ones)
+
+Led to: "Report it on GitHub" on every place; two dead links and three moved
+addresses fixed; Bike Austin rewritten to what it runs now; and a link checker
+that sees past an incomplete certificate and reports redirect loops, wrong
+certificates and links that lead to another domain.

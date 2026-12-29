@@ -44,7 +44,7 @@
         firstStep: {
           kind: 'signup',
           label: 'Create an account and claim one project',
-          url: 'https://www.chicagocares.org/volunteer',
+          url: 'https://www.chicagocares.org/s/find-an-opportunity',
           when: 'Projects most days and weekends'
         },
         expect: [

@@ -17,7 +17,7 @@
     "atx-emeraldtavern": {"lat": 30.37117, "lng": -97.72471, "kind": "address", "where": "9012 Research Blvd, Suite C1, Austin", "source": "https://emeraldtaverngames.com/"},
     "atx-foodbank": {"lat": 30.2037, "lng": -97.7099, "kind": "address", "where": "6500 Metropolis Dr, Austin", "source": "https://www.centraltexasfoodbank.org/about-us/contact"},
     "atx-hackerspace": {"lat": 30.35477, "lng": -97.67259, "kind": "address", "where": "9701 Dessau Rd #304, Austin", "source": "https://asmbly.org/"},
-    "atx-hideout": {"lat": 30.32371, "lng": -97.72544, "kind": "address", "where": "5555 N Lamar Blvd, Unit B103, Austin", "source": "https://www.hideouttheatre.com/"},
+    "atx-hideout": {"lat": 30.32371, "lng": -97.72544, "kind": "address", "where": "5555 N Lamar Blvd, Unit B103, Austin", "source": "https://hideouttheatre.com/"},
     "atx-library": {"lat": 30.26602, "lng": -97.75171, "kind": "address", "where": "Central library, 710 W. Cesar Chavez St, Austin — or any branch", "source": "https://library.austintexas.gov/central-library"},
     "atx-pets-alive": {"lat": 30.26987, "lng": -97.75963, "kind": "address", "where": "1156 W Cesar Chavez St, Austin", "source": "https://www.austinpetsalive.org/volunteer"},
     "atx-sfc": {"lat": 30.23046, "lng": -97.80975, "kind": "address", "where": "3200 Jones Rd, Austin", "source": "https://sustainablefoodcenter.org/farmers-markets-support/sfc-farmers-markets/"},
