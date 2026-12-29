@@ -2272,6 +2272,21 @@ main { overflow-x: clip; }
 .browse-bar .viewseg { margin-left: auto; align-self: center; }
 .browse-bar .linkish { font-weight: 600; font-size: var(--t-body); }
 .browse-bar > .browse-n + .linkish { margin-left: auto; }
+/* Something specific, in their own words: one line above the list. */
+.wish { margin-bottom: var(--s3); max-width: 640px; }
+.wish-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s3); margin-bottom: var(--s2); }
+.wish-head label { font-weight: 600; }
+.wish-n { flex: none; font-size: var(--t-meta); color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.wish-n.full { color: var(--ink); font-weight: 600; }
+.wish-row { display: flex; gap: var(--s2); }
+.wish-row input[type="text"] { flex: 1 1 auto; min-width: 0; }
+.wish-row .btn { flex: none; }
+@media (max-width: 720px) {
+  .wish-row { flex-wrap: wrap; }
+  .wish-row input[type="text"] { flex-basis: 100%; }
+}
+.wish-said { margin: var(--s2) 0 0; font-size: var(--t-meta); color: var(--ink-soft); }
+.wish-said:empty { display: none; }
 .knobs { border: 0; background: none; margin-bottom: var(--s5); }
 .knobs > summary { padding: var(--s2) 0; justify-content: flex-start; gap: var(--s2); font-size: var(--t-body); }
 .knobs-n { margin-left: 0; }

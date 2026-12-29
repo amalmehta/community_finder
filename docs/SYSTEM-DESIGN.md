@@ -86,6 +86,7 @@ them existing.
 | `src/data/universal.js` | 27 recipes that build real, working deep links into national directories for any city nobody has curated. They produce the same shape a curated listing has, so everything downstream treats them identically. |
 | `src/intake.js` | The adaptive form. Pure functions: a state object in, the next question out. No DOM, so it is tested in Node. |
 | `src/match.js` | The scoring engine. A profile in, ranked and explained results out. Also pure. |
+| `src/wish.js` | Something specific, typed on Explore: read against what each listing says, with no model and nothing sent. Pure. |
 | `src/preferences.js` | What someone actually does — expands, opens, shares, saves, ticks off — turned into a weighted profile. Storage is injectable, so it tests without a browser. |
 | `src/dom.js` | The helpers every screen needs: `el`, `api`, the view turnstile, the visibility-aware interval, the error line. One copy, because three copies had already drifted. |
 | `src/app.js` | The finder's own screens: the form, the wall of places and the one you open, the saved list, the You tab, the theme, the back button. |
@@ -864,6 +865,21 @@ slider; free on weekdays, weeknights, weekends; cost. `FYC.live.tweak` lays
 them over the profile without changing it, so "Back to my answers" is
 exact. The rows slide to their new places (FLIP, in `FYC.live.flip`) and a
 line says what moved. Stored in `fyc.tweaks.v1`; Start over clears them.
+
+**Something specific, in your own words (2026-12-28).** A field above the
+list, at most twenty words, counted as you type; the twenty-first is not
+taken. `src/wish.js` reads it against each listing's name, first step,
+description, small print, interests, size, hours and cost, and places that
+fit come first, closest leading. It is a sort after the score, not a weight
+in it, so the order is what the line under the field says it is. A place
+outside the interests picked is let in when it is about what was typed. A
+listing that only shares an interest (art, for pottery) is ranked near and
+never counted as a fit, and a word nothing here says is reported. "Not" and
+"no" put a place last rather than hiding it. Budget still holds, and what it
+hid is counted. It reads words, not meaning: a phrase it has no word for
+finds nothing, and says so. It is on Explore, not a sixth question, so the
+start stays short. Kept with the knobs in `fyc.tweaks.v1`, never sent;
+"Back to my answers" leaves it, Clear and Start over remove it.
 
 **Saved places in order.** Up next is the first saved place not done, so the
 order of Saved is the plan. A grip on each row drags it (pointer events, so

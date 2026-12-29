@@ -124,6 +124,10 @@ circle, **Working towards** sets its goal. And asking for **Someone nearby**
 looks first for someone with your goal, unless you untick the line that says
 so. To change it, use **Change answers** on Explore.
 
+For something the questions did not cover, type it in the field above the list
+on Explore, in up to twenty words: *a small pottery class for beginners*. Places
+that fit come first, and the line under it says what nothing here mentions.
+
 Then twenty short personality statements, five at a time (**How would you
 describe yourself?**), each answered from *Very inaccurate* to *Very
 accurate*. **Skip these** goes straight on and is remembered. Answered, they
