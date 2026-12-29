@@ -37,7 +37,7 @@
     'atx-runners': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Weekday evenings and weekend mornings
     'atx-allgo': null,  // Events through the month
     'atx-sfc': { days: ['sun','mon','tue','wed','thu','fri','sat'] },  // Markets on weekends; classes through the week
-    'atx-bikeaustin': null,  // Rides and classes through the season
+    'atx-bikeaustin': null,  // Rides most weeks; dates are on the calendar
     'atx-creativereuse': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Shifts through the week; check the volunteer page
     'atx-pets-alive': { days: ['sun','mon','tue','wed','thu','fri','sat'], loose: true },  // Orientations regularly; shifts daily
     'atx-afs': { days: ['sun','mon','tue','wed','thu','fri','sat'], part: 'evening', loose: true },  // Screenings most nights; events year-round

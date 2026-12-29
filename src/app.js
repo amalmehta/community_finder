@@ -1323,7 +1323,10 @@
 
     // The data is a snapshot. Said where it is about the listing in front of
     // you rather than about the product.
-    pane.appendChild(el('p', { class: 'list-foot', text: 'Details change \u2014 check before you go.' }));
+    pane.appendChild(el('p', { class: 'list-foot' }, [
+      'Details change \u2014 check before you go. Closed or wrong? ',
+      el('a', { href: FYC.reportUrl(org), target: '_blank', rel: 'noopener noreferrer', text: 'Report it on GitHub' })
+    ]));
     return pane;
   }
 

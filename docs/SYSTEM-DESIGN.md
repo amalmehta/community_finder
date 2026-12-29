@@ -1500,6 +1500,9 @@ world moves on.
   meeting, or a lapsed domain that now answers with somebody else's page.
   The address check on 2026-12-19 found several of each, two redirecting
   to gambling sites.
+  Since 2026-12-28 it also lists links that lead to another domain, and each
+  place has **Report it on GitHub**. That needs a GitHub account, which most
+  people who would notice do not have.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.

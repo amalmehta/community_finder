@@ -145,11 +145,11 @@
         neighborhood: 'North Lamar',
         blurb: 'Improv theater and school with beginner classes and cheap shows in a small theatre on North Lamar. The beginner level is entirely people who have never tried it.',
         interests: ['theater', 'social'],
-        url: 'https://www.hideouttheatre.com/',
+        url: 'https://hideouttheatre.com/',
         firstStep: {
           kind: 'register',
           label: 'Watch a cheap show, then book Level 1',
-          url: 'https://www.hideouttheatre.com/classes',
+          url: 'https://hideouttheatre.com/austin-improv-classes/level-one/',
           when: 'Shows most nights; classes in terms'
         },
         expect: [
@@ -228,22 +228,23 @@
         id: 'atx-bikeaustin',
         name: 'Bike Austin',
         neighborhood: 'Citywide',
-        blurb: 'Advocacy plus social and educational rides, including classes for people who are nervous riding in traffic.',
-        interests: ['cycling', 'civic', 'environment', 'social'],
-        url: 'https://bikeaustin.org/',
+        blurb: 'Group rides led by trained volunteers and graded by pace and hills, so you can pick one that suits you. Most are "no drop": nobody gets left behind.',
+        interests: ['cycling', 'fitness', 'outdoors', 'social'],
+        url: 'https://rides.bikeaustin.org/',
         firstStep: {
-          kind: 'rsvp',
-          label: 'Join a social ride or a confidence class',
-          url: 'https://bikeaustin.org/',
-          when: 'Rides and classes through the season'
+          kind: 'dropin',
+          label: 'Pick a ride graded C or D and turn up ten minutes early',
+          url: 'https://rides.bikeaustin.org/',
+          when: 'Rides most weeks; dates are on the calendar'
         },
         expect: [
-          'Classes exist specifically for anxious riders',
-          'Social rides go at a conversational pace',
-          'Usually free or low-cost'
+          'Many rides are 30 miles or more, so check the distance first',
+          'D is the leisurely end, C is moderate, A is fast',
+          'Helmets are required, and there is a safety talk before you set off',
+          'Each ride names its leader, so you can ask a question beforehand'
         ],
-        solo: 4, gentleness: 4, structure: 'rsvp', commitment: 'one-off', cost: 0,
-        when: ['weekend', 'weekday-eve'], size: 'medium', goals: ['skill', 'friends', 'impact']
+        solo: 4, gentleness: 2, structure: 'drop-in', commitment: 'one-off', cost: 0,
+        when: ['weekday-day', 'weekend'], size: 'small', goals: ['skill', 'friends', 'routine']
       },
       {
         id: 'atx-creativereuse',
