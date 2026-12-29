@@ -7,6 +7,7 @@
   var FYC = g.FYC || require('./data/core.js');
   if (!FYC.connect && typeof require === 'function') require('./connect.js');
   if (!FYC.goals && typeof require === 'function') require('./goals.js');
+  if (!FYC.wish && typeof require === 'function') require('./wish.js');
 
   // Ceiling on how much the learned profile may move a score.
   var LEARNED_MAX = 0.18;
@@ -262,10 +263,16 @@
     return out;
   }
 
+  /** Places that fit what was typed first, closest leading; the rest keep their order. */
+  function wishFirst(list) {
+    function tier(r) { return r.wish ? Math.round(r.wish.score * 10) : 0; }
+    return list.slice().sort(function (a, b) { return tier(b) - tier(a); });
+  }
+
   /**
    * @param {Object} p profile: {location, interests[], comfort 1-3, commitment,
-   *                             budget 0-2, when[], goals[], name}
-   * @returns {{city, cityMatched, results, universal}}
+   *                             budget 0-2, when[], goals[], name, wish}
+   * @returns {{city, cityMatched, results, universal, wish}}
    */
   FYC.match = function (p) {
     p = p || {};
@@ -275,6 +282,11 @@
 
     var scored = pool.map(function (o) { return scoreOrg(o, p); });
 
+    // Something specific, typed on Explore (wish.js). It is read after the
+    // score and never folded into it: a place either says so or it does not.
+    var wish = FYC.wish.read(p.wish, pool);
+    if (wish) scored.forEach(function (r) { r.wish = wish.fit(r.org); });
+
     // Which of the chosen interests this city actually has listings for. An
     // interest nobody covers is reported, not quietly padded out with
     // unrelated groups that happen to score well on cost and gentleness.
@@ -282,9 +294,10 @@
       return !pool.some(function (o) { return o.interests.indexOf(id) !== -1; });
     });
 
-    // A listing that matches none of the chosen interests is not a match.
+    // A listing that matches none of the chosen interests is not a match,
+    // unless it is about what they typed: that is them saying so.
     if ((p.interests || []).length) {
-      scored = scored.filter(function (r) { return r.overlap > 0; });
+      scored = scored.filter(function (r) { return r.overlap > 0 || (r.wish && r.wish.about && r.wish.score >= 0.25); });
     }
 
     // Budget is a stated constraint: filter, but relax if it empties the list.
@@ -303,10 +316,25 @@
       }
     }
 
-    var uni = FYC.buildUniversal(city ? city.name : p.location, p.interests)
+    // What they typed leads, and the order above settles the rest.
+    results = wishFirst(results);
+
+    // The directories are searched by interest, so a wish that names one
+    // (pottery is art) searches for that first.
+    var asked = !wish ? p.interests : wish.interests.concat(p.interests.filter(function (id) {
+      return wish.interests.indexOf(id) === -1;
+    }));
+    var uni = FYC.buildUniversal(city ? city.name : p.location, asked)
       .map(function (o) { return scoreOrg(o, p); });
+    var uniWish = FYC.wish.read(p.wish, uni.map(function (r) { return r.org; }));
+    if (uniWish) uni.forEach(function (r) { r.wish = uniWish.fit(r.org); });
     uni.sort(function (a, b) { return b.score - a.score; });
-    uni = diversify(uni, p.interests);
+    uni = wishFirst(diversify(uni, p.interests));
+
+    // Counted over the list that is shown, for the line that says so.
+    var read = results.length ? wish : uniWish;
+    var shown = results.length ? results : uni;
+    function tally(list, k) { return list.filter(function (r) { return r.wish[k]; }).length; }
 
     return {
       city: city,
@@ -315,6 +343,13 @@
       locationText: p.location || '',
       results: results,
       universal: uni,
+      wish: read && {
+        words: read.words,
+        all: tally(shown, 'all'),
+        part: tally(shown, 'part'),
+        near: shown.some(function (r) { return r.wish.score > 0; }),
+        overBudget: results.length ? tally(scored, 'part') - tally(results, 'part') : 0
+      },
       // Interests this city has no hand-picked listing for, so the UI can say so.
       uncovered: uncovered,
       covered: (p.interests || []).filter(function (id) { return uncovered.indexOf(id) === -1; })

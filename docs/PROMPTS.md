@@ -541,6 +541,14 @@ suit the goal first; circles that can name one, with yours first; matches that
 look for the same goal first; and what is sent, and when, in the privacy page.
 
 ---
+## 2026-12-28 — something specific, in your own words
+
+> also should allow the user to type in something specific about what they are looking for in a group (capped to a certain word limit)
+
+Led to: `src/wish.js` and a field above the list on Explore, twenty words at
+most; places that fit first, and a line saying what nothing here mentions.
+
+---
 ## 2026-12-28 — the server, live
 
 > deploy the server so circles and buddies work

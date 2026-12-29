@@ -22,6 +22,7 @@ require(path.join(root, 'src/intake.js'));
 require(path.join(root, 'src/personality.js'));
 require(path.join(root, 'src/preferences.js'));
 require(path.join(root, 'src/connect.js'));
+require(path.join(root, 'src/wish.js'));
 require(path.join(root, 'src/match.js'));
 require(path.join(root, 'src/triage.js'));
 require(path.join(root, 'src/live.js'));
@@ -591,7 +592,7 @@ group('front-end wiring', function () {
    'src/data/city-philadelphia.js', 'src/data/city-dc.js', 'src/data/city-la.js',
    'src/data/city-sandiego.js', 'src/data/city-denver.js', 'src/data/city-portland.js',
    'src/data/city-minneapolis.js', 'src/data/universal.js',
-   'src/preferences.js', 'src/intake.js', 'src/connect.js', 'src/match.js', 'src/triage.js', 'src/art.js', 'src/app.js',
+   'src/preferences.js', 'src/intake.js', 'src/connect.js', 'src/wish.js', 'src/match.js', 'src/triage.js', 'src/art.js', 'src/app.js',
    'src/social.js', 'src/circles.js', 'src/vetting.js', 'src/buddies.js', 'assets/styles.css'].forEach(function (f) {
     ok(html.indexOf(f) !== -1, 'index.html loads ' + f);
     ok(fs.existsSync(path.join(root, f)), f + ' exists on disk');
@@ -4164,6 +4165,71 @@ group('shared goals: one tap, then places, circles and buddies (2026-12-28)', fu
   ok(/api\('GET', '\/api\/circles'\)/.test(circ) && /function goalFirst/.test(circ), 'circles are put in goal order here, so the goal is not sent');
   ok(/way === 'match' && goal && useGoal\.checked\) body\.goal = goal/.test(bud), 'only a match sends it, and only if left ticked');
   ok(/Working towards something\?/.test(priv) && /only if it is their goal too/.test(priv), 'privacy.html says so');
+});
+
+group('something specific, in their own words (2026-12-28)', function () {
+  var W = FYC.wish;
+  var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
+  var words = function (n) { return Array.apply(null, Array(n)).map(function (_, i) { return 'w' + i; }).join(' '); };
+
+  // The limit.
+  eq(W.count('  one  two\nthree '), 3, 'words are counted, not spaces');
+  eq(W.cap(words(20)), words(20), 'twenty words are kept');
+  eq(W.cap(words(20) + ' '), words(20), 'no room for a twenty-first to start');
+  eq(W.count(W.cap(words(35))), W.MAX_WORDS, 'a long paste is cut at the limit');
+  eq(W.cap('a small '), 'a small ', 'a space mid-sentence is left alone');
+  ok(W.cap(new Array(400).join('x')).length <= W.MAX_CHARS, 'and one endless word is cut too');
+
+  // What it understands.
+  eq(W.stem('hiking'), W.stem('hikes'), 'hiking and hikes are one word');
+  ok(W.stem('evening') !== W.stem('even'), 'evening is not even');
+  eq(W.terms('I am looking for a group of people').length, 0, 'filler says nothing');
+  var not = W.terms("hiking but not religious");
+  ok(!not[0].not && not[1].not, 'not applies to the word after it');
+
+  // What it does to a list.
+  function at(city, wish, more) {
+    return FYC.match(Object.assign({ location: city, interests: ['running', 'books'], comfort: 2, budget: 2, when: ['flexible'], wish: wish }, more));
+  }
+  function ids(m) { return m.results.map(function (r) { return r.org.id; }).join(); }
+  ok(/Clay/.test(at('SF', 'pottery').results[0].org.name), 'pottery finds the clay studio, though only running and books were picked');
+  eq(W.says('pottery', at('SF', 'pottery')), '1 place fits, shown first.', 'a place that is merely art is not counted as pottery');
+  ok(/the closest 8 are here/.test(W.says('books', { wish: { words: [{ word: 'books', found: 12 }], all: 12, part: 12, near: true, overBudget: 0 } })), 'more than fit on the page is said');
+  ok(/m\.results\.slice\(0, 8\)/.test(read('src/app.js')), 'and eight is what Explore lists');
+  ok(/Chess/.test(at('Chicago', 'chess').results[0].org.name), 'chess finds the chess club');
+  ok(!at('SF', 'climbing').results.some(function (r) { return r.wish.part; }), 'dogs that climb into your lap are not climbing');
+  ok(at('Portland', 'free').results.every(function (r) { return !r.wish.part || r.org.cost === 0; }), 'free means free');
+  var no = at('Denver', 'not religious');
+  ok(no.results.length === at('Denver', '').results.length, 'a not removes nothing');
+  eq(ids(at('Denver', '')), ids(at('Denver', undefined)), 'empty changes nothing');
+  eq(ids(at('Denver', 'zzyzx')), ids(at('Denver', '')), 'nor does a word nothing says');
+  ok(/Nothing here mentions \u201czzyzx\u201d, so this is the list from your answers/.test(W.says('zzyzx', at('Denver', 'zzyzx'))), 'and it says so');
+  ok(/^Try naming/.test(W.says('something good', at('Denver', 'something good'))), 'filler asks for more');
+  ok(at('SF', 'pottery', { budget: 0 }).results.every(function (r) { return r.org.cost === 0; }), 'budget still holds');
+  ok(/over your budget/.test(W.says('pottery', at('SF', 'pottery', { budget: 0 }))), 'and what it hid is said');
+  ok(at('Boise', 'pottery').universal[0].wish.part, 'with no hand-picked list, the directories answer it');
+
+  // Nothing typed may empty a list, break it, or leave the order untrue.
+  FYC.cities.forEach(function (c) {
+    ['pottery', 'small free weekend hiking', 'no dogs', '<b>$&(', '__proto__ constructor', '\u4e66 caf\u00e9'].forEach(function (t) {
+      var m = at(c.name, t), base = at(c.name, '');
+      ok(m.results.length >= base.results.length || t !== 'no dogs', c.id + ': ' + t + ' keeps the list');
+      ok(m.results.length > 0, c.id + ': ' + t + ' is never empty');
+      ok(m.results.every(function (r, i) {
+        return !i || !r.wish || Math.round(m.results[i - 1].wish.score * 10) >= Math.round(r.wish.score * 10);
+      }), c.id + ': ' + t + ' closest first');
+      W.says(t, m);
+    });
+  });
+
+  // Where it lives.
+  var p = { location: 'Denver', interests: ['books'] };
+  eq(FYC.live.tweak(p, { wish: 'chess' }).wish, 'chess', 'laid over the answers like a knob');
+  ok(!('wish' in p), 'and never written into them');
+  var app = read('src/app.js');
+  ok(/for: 'wish'/.test(app) && /isComposing/.test(app), 'labelled, and patient with input methods');
+  ok(/what you type about the group you want/.test(read('privacy.html')), 'privacy.html says it stays in the browser');
+  ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
 group('reporting a listing that has closed or changed (2026-12-28)', function () {

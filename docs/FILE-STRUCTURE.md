@@ -47,17 +47,18 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/goals.js` | 88 | The fixed list of goals, each tied to an interest: which few to offer, how well a place suits one, and the line that says so. Shared with the server. Pure. |
 | `src/intake.js` | 689 | The form: the five-question start (`QUICK`: city, how long, which newcomer, what you miss, one goal), then ~37 adaptive questions for tuning, a priority function, and an honest progress total. Pure, so it tests in Node. |
 | `src/connect.js` | 71 | What turns a place into people you know: same faces, doing something together, a small group. The bonus match.js adds and the lines a listing shows. Pure. |
-| `src/match.js` | 327 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
+| `src/wish.js` | 276 | Something specific, typed on Explore: the word limit, what the words mean, how far each listing answers them, and the line that says so. Pure, tested in Node. |
+| `src/match.js` | 362 | Scoring on six weighted dimensions, the explanations, and the diversity re-rank. Pure. |
 | `src/schedule.js` | 273 | When a place's first step next runs: dates in the city's own time zone, the line Up next and a listing show, the days offered for a buddy, and the calendar file. Pure, tested in Node. |
 | `src/data/schedules.js` | 365 | Each curated listing's schedule as data (days, part of the day, and a start time only where the organisation's own page states it, with that page and the day it was checked). Every listing has a line, null included. |
-| `src/live.js` | 133 | Results that answer as you change things: the list so far beside the questions, the knobs on Explore laid over the answers without changing them, what moved between two rankings, and the slide of rows into their new places. Pure apart from the slide; tested in Node. |
+| `src/live.js` | 134 | Results that answer as you change things: the list so far beside the questions, the knobs on Explore laid over the answers without changing them, what moved between two rankings, and the slide of rows into their new places. Pure apart from the slide; tested in Node. |
 | `src/map.js` | 271 | A small map with no library: tiles from the source in `src/data/tiles.js`, pins, drag, wheel, pinch and keys. Projection and fitting are pure and tested in Node. |
 | `src/data/places.js` | generated | Where a listing's first step happens, for the listings that have one place or one area: the address or area from the organisation's own page, that page, and the point geocoded from it. Listings that happen across a city, move around or are online have none. |
 | `src/data/tiles.js` | 41 | Where the map's tiles come from, named once: the URL template, name, attribution and privacy page. The map, the server's policy and (through `npm run stamp`) the page's policy all read it. DEPLOY.md says how to switch to a provider. |
 | `src/triage.js` | 124 | A first triage for someone new to a city: the line on why this place first, the first-week list of official pages and who gets which, and whether someone is new enough for either. Pure functions, tested in Node. |
 | `src/preferences.js` | 240 | What someone actually does, turned into a weighted profile that nudges the ranking by at most 18%. Storage is injectable. |
 | `src/dom.js` | 324 | The helpers every screen needs: `el`, `svg`, `api`, the view turnstile, the visibility-aware interval, the error line, the guarded click, and `flag`, the quiet dot on a section that says in words what is waiting. Written once, because three copies had drifted. |
-| `src/app.js` | 2849 | The finder's screens: the five-question start, the personality questions after it and what they add up to, tuning, Explore's wall of places and the one you open, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
+| `src/app.js` | 2929 | The finder's screens: the five-question start, the personality questions after it and what they add up to, tuning, Explore's wall of places and the one you open, Up next (one hero card, More like this, the saved places as rows), the You section, the theme, the back button, feedback. |
 | `src/art.js` | 336 | Every drawing, built as inline SVG at run time: avatars, one pictogram per interest, five spot illustrations, a guide figure. No sprite sheet, nothing fetched. |
 | `src/scenes.js` | 345 | The pictures: fifteen scenes for the 32 interests, each with the city's backdrop behind it. Colours come from the stylesheet. |
 | `src/social.js` | 1069 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
@@ -73,7 +74,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | A listing, or add a city | `src/data/city-*.js` |
 | What the form asks, or in what order | `src/intake.js` |
 | The personality statements, their scoring, or how a circle's mix is judged | `src/personality.js` |
-| How results are ranked | `src/match.js` |
+| How results are ranked | `src/wish.js` | 276 | Something specific, typed on Explore: the word limit, what the words mean, how far each listing answers them, and the line that says so. Pure, tested in Node. |
+| `src/match.js` |
 | What a newcomer is told, or the first-week links | `src/triage.js` |
 | What a result card says | `src/app.js` (`detailPane`, `factLine`) |
 | A national directory route | `src/data/universal.js` |

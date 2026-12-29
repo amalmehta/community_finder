@@ -46,7 +46,7 @@
    * The knobs laid over the answers. Only what a knob has set changes; the
    * rest is the profile as answered.
    * @param {Object} p profile
-   * @param {{off?:string[], comfort?:number, budget?:number, when?:string[]}} t
+   * @param {{off?:string[], comfort?:number, budget?:number, when?:string[], wish?:string}} t
    */
   function tweak(p, t) {
     if (!t) return p;
@@ -62,10 +62,11 @@
       var w = t.when.filter(function (x) { return WHEN.indexOf(x) !== -1; });
       out.when = w.length ? w : ['flexible'];
     }
+    if (typeof t.wish === 'string' && t.wish.trim()) out.wish = t.wish;
     return out;
   }
 
-  /** Whether any knob is set at all. */
+  /** Whether any knob is set at all. What they typed has its own Clear. */
   function tweaked(t) {
     return !!(t && ((t.off && t.off.length) || t.comfort != null || t.budget != null || Array.isArray(t.when)));
   }

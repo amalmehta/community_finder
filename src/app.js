@@ -357,7 +357,7 @@
   function startOver() {
     undoSession = JSON.parse(JSON.stringify(session));
     newSession();
-    tweaks = {}; save(KEY.tweaks, tweaks); knobsEl = null;
+    tweaks = {}; save(KEY.tweaks, tweaks); knobsEl = null; wishDraft = null;
     $('#results').hidden = true;
     paintIntake();
   }
@@ -1055,9 +1055,76 @@
 
     box.appendChild(el('div', { class: 'knobs-foot' }, [said,
       el('button', { type: 'button', class: 'linkish knobs-reset', 'data-k': 'reset', hidden: !FYC.live.tweaked(tweaks), onclick: function () {
-        tweaks = {}; save(KEY.tweaks, tweaks); showResults(knobsFor, true);
+        keepWish(); showResults(knobsFor, true);
       } }, ['Back to my answers'])]));
     return box;
+  }
+
+  /** Clear the knobs and keep what they typed: it is not an answer to undo. */
+  function keepWish() {
+    tweaks = tweaks.wish ? { wish: tweaks.wish } : {};
+    save(KEY.tweaks, tweaks);
+  }
+
+  // ---------- something specific, in their own words (2026-12-28) ----------
+  // What is in the field and not yet asked for, so pressing a knob halfway
+  // through typing does not throw it away with the redraw.
+  var wishDraft = null;
+
+  /** Rank by what was typed, or by the answers alone when it is empty. */
+  function setWish(text) {
+    var v = FYC.wish.cap(text).trim();
+    wishDraft = null;
+    browsePick = null;            // a new question: open its best answer
+    setTweak('wish', v || null);
+    // The redraw replaced the field; put them back in it, at the end.
+    var now = $('#wish');
+    if (now) { now.focus({ preventScroll: true }); now.setSelectionRange(now.value.length, now.value.length); }
+    var s = $('#results .wish-said');
+    announce(s && s.textContent ? s.textContent : 'Back to the list from your answers.');
+  }
+
+  /** The field above the list, its word count, and what it did. */
+  function wishBox(m) {
+    var W = FYC.wish;
+    var n = el('span', { class: 'wish-n', id: 'wish-n' });
+    var input = el('input', { type: 'text', id: 'wish', maxlength: String(W.MAX_CHARS), autocomplete: 'off',
+      enterkeyhint: 'search', 'aria-describedby': 'wish-n', placeholder: 'e.g. a small pottery class for beginners' });
+    input.value = wishDraft != null ? wishDraft : (tweaks.wish || '');
+    function count() {
+      var c = W.count(input.value);
+      n.textContent = c + ' of ' + W.MAX_WORDS + ' words';
+      n.classList.toggle('full', c >= W.MAX_WORDS);
+    }
+    function take() {
+      var v = W.cap(input.value);
+      if (v !== input.value) {
+        var at = Math.min(input.selectionStart, v.length);
+        input.value = v;
+        input.setSelectionRange(at, at);
+      }
+      wishDraft = v;
+      count();
+    }
+    // Not while an input method is still composing: that would cut the word
+    // being chosen out from under it.
+    input.addEventListener('input', function (e) { if (!e.isComposing) take(); });
+    input.addEventListener('compositionend', take);
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); setWish(input.value); }
+    });
+    count();
+    return el('div', { class: 'wish' }, [
+      el('div', { class: 'wish-head' }, [
+        el('label', { for: 'wish', text: 'Looking for something specific in a group?' }), n
+      ]),
+      el('div', { class: 'wish-row' }, [
+        input,
+        el('button', { class: 'btn', type: 'button', onclick: function () { setWish(input.value); } }, ['Find']),
+        tweaks.wish ? el('button', { class: 'btn ghost', type: 'button', onclick: function () { setWish(''); } }, ['Clear']) : null
+      ]),
+      el('p', { class: 'wish-said', text: W.says(tweaks.wish, m) })
+    ]);
   }
 
   var shownIds = [];
@@ -1074,7 +1141,7 @@
       ? document.activeElement.getAttribute('data-k') : null;
 
     // Knobs set against other answers would quietly override the new ones.
-    if (!moved && tweaks.sig && tweaks.sig !== answersSig(p)) { tweaks = {}; save(KEY.tweaks, tweaks); }
+    if (!moved && tweaks.sig && tweaks.sig !== answersSig(p)) keepWish();
     var tp = FYC.live.tweak(p, tweaks);
     var m = FYC.match(tp);
     var ids = m.results.slice(0, 8).map(function (r) { return r.org.id; });
@@ -1085,7 +1152,7 @@
     // on the one that was pressed.
     if (!moved) knobsFor = p;
     knobsEl = buildKnobs(knobsFor);
-    render(m, tp, knobsEl);
+    render(m, tp, knobsEl, wishBox(m));
 
     var listNow = $('#results .browse-list');
     if (listNow) listNow.scrollTop = scroll;
@@ -1269,7 +1336,7 @@
     if (s) s.textContent = text;
   }
 
-  function render(m, p, knobs) {
+  function render(m, p, knobs, wish) {
     var host = $('#results');
     host.innerHTML = '';
 
@@ -1602,6 +1669,7 @@
       ]));
     }
 
+    if (wish) listCol.appendChild(wish);
     if (knobs && hasCurated) listCol.appendChild(knobs);
     listCol.appendChild(rows);
 
