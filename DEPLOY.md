@@ -1,6 +1,7 @@
 # Deploying
 
-Two things can be deployed, independently.
+Two things can be deployed, independently: the finder, and the full app (on
+Fly.io or a VPS).
 
 ## 1. The finder, as a static site
 
@@ -18,7 +19,54 @@ charge of its own directory and below; and it must be served with
 held copy of it outlives a deploy by whatever it had cached. GitHub Pages does
 the right thing here on its own; the Node server is told to in `server/app.js`.
 
-## 2. The full app, in production
+## 2. The full app, on Fly.io
+
+What `community.amalmehta.com` runs on (2026-12-28): one always-on machine
+and one 1 GB disk, set out in [`fly.toml`](fly.toml). Fly ends TLS, so there
+is no Caddy and no server to patch. About $4 a month. Section 3 is the same
+app on a VPS; the accounts it needs (Resend, LinkedIn) and the go-live
+checklist there apply here too.
+
+**Once.** The app, disk, `DATA_KEY` and certificate exist. To make them again:
+
+```bash
+fly apps create community-finder-amal
+fly volumes create data -r sjc -s 1 --snapshot-retention 14
+{ printf 'DATA_KEY='; openssl rand -base64 32; } | fly secrets import --stage
+fly machine run alpine:3 --entrypoint /bin/sh -r sjc -v <volume id>:/data --restart no --rm -- -c "chown 1000:1000 /data"
+fly ips allocate-v4 --shared && fly ips allocate-v6
+fly certs add community.amalmehta.com      # prints the A and AAAA records to add
+```
+
+The `chown` matters: a new disk belongs to root and the app does not run as
+root, so without it the database cannot be created.
+
+**Secrets**, typed at a prompt so they stay out of the shell's history:
+
+```bash
+read -s "K?Resend key: " && printf 'RESEND_API_KEY=%s' "$K" | fly secrets import --stage; unset K
+```
+
+The same for `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET`. Without those
+two the app runs with buddies off. Keep a copy of `DATA_KEY` in your password
+manager: `fly ssh console -C "printenv DATA_KEY"`.
+
+**Deploy, and every update after:** `deploy/fly.sh`. The app is down for a few
+seconds while the machine is replaced: one disk means one machine, so never
+`fly scale count 2`. A bad setting stops it at the preflight; `fly logs` lists
+what is wrong.
+
+**`TRUST_PROXY` is 2 here**, not 1. Fly ends `X-Forwarded-For` with the
+visitor's address and then the app's own.
+
+**Backups.** Fly snapshots the disk daily and keeps 14 days
+(`fly volumes snapshots list <volume id>`). They live with Fly, so they do not
+cover losing the Fly account. For a copy elsewhere:
+`fly ssh console -C "npm run backup"`, then `fly ssh sftp get` the file it names.
+
+**Reports:** `fly ssh console -C "npm run moderate reports"`.
+
+## 3. The full app, on a VPS
 
 Accounts, circles, buddies and messaging. The shape is one small VPS, the
 existing Docker image, and Caddy in front for HTTPS, all in

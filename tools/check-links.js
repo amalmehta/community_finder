@@ -43,16 +43,16 @@ if (process.argv.indexOf('--all') !== -1) {
   });
 }
 
-function check(t) {
+function check(t, insecure) {
   return new Promise(function (resolve) {
-    execFile('curl', [
+    execFile('curl', (insecure ? ['-k'] : []).concat([
       '-sS', '-L', '--max-redirs', '12', '-o', '/dev/null', '-m', '25',
       '-w', '%{http_code} %{url_effective}',
       '-A', UA, t.url
-    ], function (err, stdout, stderr) {
+    ]), function (err, stdout, stderr) {
       if (err) {
         var msg = String(stderr || err.message).replace(/\s+/g, ' ').trim();
-        return resolve(Object.assign({}, t, { code: 0, note: msg.slice(0, 120) }));
+        return resolve(Object.assign({}, t, { code: 0, note: msg.slice(0, 160) }));
       }
       var parts = String(stdout).trim().split(' ');
       resolve(Object.assign({}, t, { code: Number(parts[0]), final: parts[1] }));
@@ -60,12 +60,32 @@ function check(t) {
   });
 }
 
+/** A certificate curl cannot follow is often one a browser can, so that alone
+ *  is not a dead link. The page behind it still can be: on 2026-12-28 a 404
+ *  had sat under "unverifiable" for months. Look past the certificate, only
+ *  to read the status. */
+async function settle(t) {
+  var r = await check(t);
+  if (/local issuer certificate/i.test(r.note || '')) {
+    var again = await check(t, true);
+    if (again.code >= 400 && [403, 405, 429].indexOf(again.code) === -1) {
+      return Object.assign(again, { note: 'behind an incomplete certificate' });
+    }
+  }
+  return r;
+}
+
+/** "www.example.org" and "example.org" are one site. */
+function site(url) {
+  try { return new URL(url).hostname.split('.').slice(-2).join('.'); } catch (e) { return ''; }
+}
+
 (async function () {
   console.log('Checking ' + targets.length + ' URLs…\n');
   var results = [];
-  var CONCURRENCY = 8;
+  var CONCURRENCY = 16;
   for (var i = 0; i < targets.length; i += CONCURRENCY) {
-    results = results.concat(await Promise.all(targets.slice(i, i + CONCURRENCY).map(check)));
+    results = results.concat(await Promise.all(targets.slice(i, i + CONCURRENCY).map(function (t) { return settle(t); })));
     process.stdout.write('.');
   }
   console.log('\n');
@@ -76,8 +96,13 @@ function check(t) {
   // being intercepted by a local TLS proxy is not the same as a dead link.
   function unverifiable(r) {
     if (r.code === 403 || r.code === 405 || r.code === 429) return true;
+    if (r.code) return false;              // it answered, and the answer was no
     var n = (r.note || '').toLowerCase();
-    return /secure connection|ssl|certificate|maximum .* redirects|proxy|timed out|timeout|operation too slow/.test(n);
+    // Both of these stop a browser too: a certificate for another name, and
+    // a page that redirects to itself. A queue (NYRR's) also loops.
+    if (/no alternative certificate|does not match target/.test(n)) return false;
+    if (/maximum .* redirects/.test(n)) return /nyrr\.org/.test(r.url);
+    return /secure connection|ssl|certificate|proxy|timed out|timeout|operation too slow/.test(n);
   }
   var soft = bad.filter(unverifiable);
   var hard = bad.filter(function (r) { return soft.indexOf(r) === -1; });
@@ -85,6 +110,16 @@ function check(t) {
   if (soft.length) {
     console.log('Unverifiable from this network (bot-blocked, queued, or proxy-intercepted — not evidence of a dead link):');
     soft.forEach(function (r) { console.log('  ' + (r.code || 'ERR') + '  ' + r.label + '  ' + r.url); });
+    console.log('');
+  }
+  // Still answers, from somewhere else. Usually a new address to copy in
+  // before the old one lapses; now and then somebody else's page.
+  var moved = results.filter(function (r) {
+    return bad.indexOf(r) === -1 && r.final && site(r.final) !== site(r.url);
+  });
+  if (moved.length) {
+    console.log('Moved to another domain (check it is still them, then update the link):');
+    moved.forEach(function (r) { console.log('  ' + r.label + '  ' + r.url + '  → ' + r.final.split('?')[0]); });
     console.log('');
   }
   if (hard.length) {

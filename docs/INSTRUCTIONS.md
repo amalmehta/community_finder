@@ -186,6 +186,10 @@ list you kept. **What it involves** on each saved place folds out the same
 description and what-to-expect lines Explore shows. **Remove** and
 **Start over** both leave an **Undo** line until you do something else.
 
+A place has closed, or its details are wrong? **Report it on GitHub**, at the
+foot of the place, opens an issue with the listing filled in. It is public,
+under your GitHub account, and carries nothing you answered here.
+
 ### Circles
 
 Four to eight people in one city who share interests and one group chat. You

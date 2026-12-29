@@ -52,8 +52,8 @@
       {
         id: 'pdx-frontrunners', name: 'Portland Frontrunners', neighborhood: 'Runs around the city',
         blurb: 'An LGBTQ+ and allies running and walking club with free weekly runs at every pace and coffee afterwards.',
-        interests: ['running', 'lgbtq', 'social', 'fitness', 'outdoors'], url: 'https://portlandfrontrunners.org/',
-        firstStep: { kind: 'dropin', label: 'Turn up to a weekly run — walkers included', url: 'https://portlandfrontrunners.org/', when: 'Several runs a week' },
+        interests: ['running', 'lgbtq', 'social', 'fitness', 'outdoors'], url: 'https://pdxfrontrunners.com/',
+        firstStep: { kind: 'dropin', label: 'Turn up to a weekly run — walkers included', url: 'https://pdxfrontrunners.com/', when: 'Several runs a week' },
         expect: ['Walkers and slow runners are part of the point', 'Free to come to a group run', 'The coffee afterwards is where people actually talk'],
         solo: 5, gentleness: 5, structure: 'drop-in', commitment: 'weekly', cost: 0,
         when: ['weekend', 'weekday-eve'], size: 'medium', goals: ['friends', 'routine']

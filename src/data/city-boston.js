@@ -354,11 +354,11 @@
         neighborhood: 'Forays around New England',
         blurb: 'Founded in 1895, the oldest mushroom club in America, still walking slowly through the woods every autumn looking at the ground.',
         interests: ['nature', 'outdoors', 'food', 'social'],
-        url: 'https://www.bostonmycologicalclub.org/',
+        url: 'https://bostonmyco.org/',
         firstStep: {
           kind: 'rsvp',
           label: 'Join a foray as a guest',
-          url: 'https://www.bostonmycologicalclub.org/',
+          url: 'https://bostonmyco.org/',
           when: 'Forays through the season; meetings monthly'
         },
         expect: [

@@ -461,11 +461,11 @@
         neighborhood: 'Mission',
         blurb: 'A community dance centre running drop-in classes for adults \u2014 Afro-Cuban, hip hop, salsa, contemporary \u2014 where turning up to a single class with no experience is the normal way in.',
         interests: ['dance', 'fitness', 'art', 'social'],
-        url: 'https://www.dancemission.com/',
+        url: 'https://dancemissiontheater.org/',
         firstStep: {
           kind: 'dropin',
           label: 'Take one drop-in class at the absolute beginner level',
-          url: 'https://www.dancemission.com/',
+          url: 'https://dancemissiontheater.org/',
           when: 'Classes most days, mornings through evenings'
         },
         expect: [

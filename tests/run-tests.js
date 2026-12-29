@@ -4166,6 +4166,18 @@ group('shared goals: one tap, then places, circles and buddies (2026-12-28)', fu
   ok(/Working towards something\?/.test(priv) && /only if it is their goal too/.test(priv), 'privacy.html says so');
 });
 
+group('reporting a listing that has closed or changed (2026-12-28)', function () {
+  var app = require('fs').readFileSync(path.join(root, 'src/app.js'), 'utf8');
+  var org = FYC.allOrgs()[0], url = new URL(FYC.reportUrl(org));
+  eq(url.origin + url.pathname, 'https://github.com/amalmehta/community_finder/issues/new', 'opens a new issue on the repo');
+  eq(url.searchParams.get('title'), 'Listing: ' + org.name, 'named after the listing');
+  ok(url.searchParams.get('body').indexOf(org.id) !== -1 && url.searchParams.get('body').indexOf(org.url) !== -1, 'with its id and link');
+  FYC.buildUniversal('Zzyzxville', Object.keys(FYC.INTERESTS)).forEach(function (o) {
+    ok(decodeURIComponent(FYC.reportUrl(o)).indexOf('Zzyzxville') === -1, o.id + ': the city someone typed is not put in a public issue');
+  });
+  ok(/href: FYC\.reportUrl\(org\), target: '_blank', rel: 'noopener noreferrer'/.test(app), 'every place has the link, in its own tab');
+});
+
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
 if (fail) {
   failures.slice(0, 25).forEach(function (f) { console.log('   ✗ ' + f); });

@@ -1,0 +1,45 @@
+# Community Finder on Fly.io: one machine, one disk, always on.
+#
+#   deploy/fly.sh          # builds, deploys, checks it from outside
+#
+# DEPLOY.md, section 2, has the runbook. Secrets are set with
+# `fly secrets set`, never written here.
+app = "community-finder-amal"
+primary_region = "sjc"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PUBLIC_URL = "https://community.amalmehta.com"
+  SECURE = "1"
+  # Fly's proxy writes "<visitor>, <this app's own address>" at the end of
+  # X-Forwarded-For, so the visitor is second from the right. 1 would put
+  # everyone in one bucket and lock the sign-up limit for all of them.
+  TRUST_PROXY = "2"
+  MAIL_TRANSPORT = "resend"
+  MAIL_FROM = "Community Finder <hello@mail.amalmehta.com>"
+
+[mounts]
+  source = "data"
+  destination = "/app/server/data"
+  # Fly snapshots the disk daily.
+  snapshot_retention = 14
+
+[http_service]
+  internal_port = 4000
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
