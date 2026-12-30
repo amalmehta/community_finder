@@ -295,7 +295,7 @@ numbers are pinned by tests so they cannot drift away from what they cite.
 | An if-then plan required on every yes | Gollwitzer & Sheeran (2006), 94 studies — when, where and how is most of the gap between meaning to go and going |
 | Questions handed by name to members who have gone quiet | Preece, Nonnecke & Andrews (2004) — people who never post mostly have not been asked anything |
 | A circle says what it is for in its members' own lines | Campbell (1958) on entitativity; Lickel et al. (2000); Postmes et al. (2005) on identity induced rather than handed down |
-| Eight people at most, six by default | Fay, Garrod & Carletta (2000) — five holds a dialogue, ten becomes serial monologue |
+| Three to six people, five by default (the ceiling was eight until 2026-12-29; six is a product choice, for intimacy, not a finding) | Fay, Garrod & Carletta (2000) — five holds a dialogue, ten becomes serial monologue |
 
 **None of this reasoning appears in the interface.** The rule is state and
 instruction, never justification: a circle says "4 of 5" and "all five before

@@ -196,7 +196,10 @@ under your GitHub account, and carries nothing you answered here.
 
 ### Circles
 
-Four to eight people in one city who share interests and one group chat. You
+Three to six people in one city who share interests and one group chat. At the
+top of **People**, **How many of you?** picks the kind: an **Accountability
+buddy** (two of you, started from a saved place), a **Small circle** (3 or 4)
+or a **Full circle** (5 or 6). Whoever starts a circle picks its exact size. You
 talk; only once the circle has genuinely been a conversation does the app let
 anyone propose doing something.
 

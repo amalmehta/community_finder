@@ -1340,8 +1340,25 @@
     if (!B.data && B.user) load(false);
   }
 
+  /**
+   * From People, with no place in hand: Up next, with the sheet open for the
+   * first saved place that is not finished and has no buddy yet. With nothing
+   * saved, Up next itself is what to do first.
+   */
+  function start() {
+    var P = plan();
+    if (!P) return;
+    P.showTab('plan');
+    var item = P.items().filter(function (it) {
+      var b = pactFor(it.id);
+      return (it.done || []).indexOf(false) !== -1 && !(b && LIVE[b.status]);
+    })[0];
+    if (item) sheet(item);
+  }
+
   window.FYC_BUDDIES = {
     enable: enable,
+    start: start,
     on: function () { return !!B.on; },
     sheet: sheet,
     refresh: function () { return load(false); },

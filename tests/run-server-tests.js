@@ -983,16 +983,17 @@ async function vet(call, name, answers) {
     // ---- the cap came down ----
     // Fay, Garrod & Carletta (2000): a discussion in a group of five stays a
     // dialogue; the same discussion in a group of ten becomes serial
-    // monologue. Eight is the ceiling now, and asking for twelve gets eight.
+    // monologue. Six is the ceiling, and asking for twelve gets six.
     let r = await ada('POST', '/api/circles', {
       name: 'Hills and dinner, Southeast', city: 'Portland', blurb: BIO,
       question: 'What is the last walk you did that you would do again?',
       interests: ['outdoors', 'food'], cap: 12
     });
     const cid = r.data.circle.id;
-    eq(r.data.circle.cap, 8, 'a circle cannot be built for twelve people any more');
-    eq((await ada('GET', '/api/circles')).data.capRange.max, 8, 'and the ceiling is published');
-    eq((await ada('GET', '/api/circles')).data.capRange.default, 6, 'with six the default');
+    eq(r.data.circle.cap, 6, 'a circle cannot be built for twelve people');
+    eq((await ada('GET', '/api/circles')).data.capRange.max, 6, 'and the ceiling is published');
+    eq((await ada('GET', '/api/circles')).data.capRange.min, 3, 'three is the smallest circle');
+    eq((await ada('GET', '/api/circles')).data.capRange.default, 5, 'with five the default');
 
     for (const who of [ben, cal, dee, eve, fay]) {
       await who('POST', '/api/circles/' + cid + '/apply', {
@@ -1158,7 +1159,19 @@ async function vet(call, name, answers) {
     eq(store.circleById(cid).cap, 8, 'a circle built for twelve comes down to eight');
     store.lowerCaps(4);
     eq(store.circleById(cid).cap, 6, 'but never below the people already in it');
-    store.db.prepare('UPDATE circles SET cap = 8 WHERE id = ?').run(cid);
+
+    // ---- a host picking a size ----
+    const resize = async (cap) => (await ada('PATCH', '/api/circles/' + cid, { cap })).data.circle.cap;
+    eq(await resize(3), 6, 'six people cannot be squeezed into a circle of three');
+    eq(await resize(9), 6, 'nor can it grow past six');
+    // One from before the ceiling, with eight people in it, keeps them all.
+    const extra = ['gus', 'hal'].map((n) => Number(store.db.prepare(
+      "INSERT INTO users (username, display, pass, salt, created_at, last_seen) VALUES (?, ?, 'x', 'x', 0, 0)").run('cap_' + n, n).lastInsertRowid));
+    extra.forEach((id) => store.db.prepare(
+      "INSERT INTO circle_members (circle_id, user_id, role, joined_at) VALUES (?, ?, 'member', 0)").run(cid, id));
+    eq(await resize(6), 8, 'a circle of eight is not shown as eight of six');
+    extra.forEach((id) => store.db.prepare('DELETE FROM circle_members WHERE circle_id = ? AND user_id = ?').run(cid, id));
+    eq(await resize(6), 6, 'and comes down once people leave');
   });
 
   await group('production readiness', async () => {

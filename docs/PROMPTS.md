@@ -570,3 +570,12 @@ Led to: "Report it on GitHub" on every place; two dead links and three moved
 addresses fixed; Bike Austin rewritten to what it runs now; and a link checker
 that sees past an incomplete certificate and reports redirect loops, wrong
 certificates and links that lead to another domain.
+
+---
+## 2026-12-29 — buddies and communities, by size
+
+> there should be diff modes. accountability buddies, communities (of diff sizes, max 6 for intimacy)
+
+Led to: "How many of you?" at the top of People (a buddy, a small circle of 3 or
+4, a full circle of 5 or 6); a size picked when starting a circle; and six as
+the most any circle can hold, down from eight.

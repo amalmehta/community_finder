@@ -53,7 +53,7 @@ worth your Saturday.
   into national directories — Meetup, VolunteerMatch, parkrun, Feeding America,
   CenterLink, Repair Café, Audubon, RRCA and more — pointed at the city you
   typed and the interests you picked.
-- **And, with a server behind it, circles**: four to eight people in one city
+- **And, with a server behind it, circles**: three to six people in one city
   who share interests and one group chat. You talk first. Only once the circle
   has genuinely been a conversation does the app let anyone propose meeting —
   and then only if enough people say yes. Every mechanic in it comes from the

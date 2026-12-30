@@ -843,9 +843,14 @@ group('circles: turn-taking, the quiet, and what a circle is for', function () {
   ok(css.indexOf('.wants li') !== -1, 'the lines have a shape of their own');
 
   // Fay, Garrod & Carletta (2000): five holds a dialogue, ten does not.
-  ok(/max:\s*8,\s*default:\s*6/.test(server), 'eight people at most, six by default');
-  ok(/max:\s*8,\s*default:\s*6/.test(circles), 'and the front end agrees before it asks');
+  ok(/min:\s*3,\s*max:\s*6,\s*default:\s*5/.test(server), 'three to six people, five by default');
+  ok(/min:\s*3,\s*max:\s*6,\s*default:\s*5/.test(circles), 'and the front end agrees before it asks');
   ok(server.indexOf('store.lowerCaps(CAP_RANGE.max)') !== -1, 'old circles come down to it');
+  // A buddy, a small circle or a full one, and no number box to type into.
+  ok(circles.indexOf("'How many of you?'") !== -1, 'People asks how many of you');
+  ok(circles.indexOf("'Accountability buddy'") !== -1 && circles.indexOf("'3 or 4 people'") !== -1 &&
+    circles.indexOf("'5 or 6 people'") !== -1, 'with a buddy and two sizes of circle');
+  ok(!/type: 'number', min: String\((S\.capRange|c\.members)/.test(circles), 'and a size is picked, not typed');
   ok(db.indexOf('WHERE cap > ?') !== -1, 'without throwing anyone out');
   ok(server.indexOf('serial monologue') !== -1, 'and the reason is in the code');
 });

@@ -346,6 +346,9 @@ input[type="text"]::placeholder { color: var(--ink-faint); }
 .choice b { display: block; font-size: 15px; margin-bottom: 2px; }
 .choice span { font-size: 13.5px; color: var(--ink-soft); }
 .choice[aria-pressed="true"] span { color: var(--mark-ink); }
+.modes { margin: var(--s5) 0; }
+.modes h2 { font-size: var(--t-lead); margin: 0 0 var(--s3); }
+.modes .choices { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 
 /* The filled button is a terracotta pill. Nov 7 made it ink so the accent
    would only mean "here"; that was tidy and cold. There is one filled button
