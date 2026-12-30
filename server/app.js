@@ -81,9 +81,16 @@ const PROMPTS = globalThis.FYC.PROMPTS;
 // fives held a dialogue, where what one person said was picked up and built
 // on, while the tens collapsed into serial monologue addressed to the room.
 // Dunbar, Duncan & Nettle (1995) found conversations in the wild fragmenting
-// once more than about four people were in them. Eight is the ceiling and six
-// the default, because the thing we are trying not to build is a feed.
-const CAP_RANGE = { min: 4, max: 8, default: 6 };
+// once more than about four people were in them. Five is the default; six is
+// the ceiling, down from eight, because small is what makes it feel close.
+const CAP_RANGE = { min: 3, max: 6, default: 5 };
+
+/** The size a host asked for, inside the range. `members` is how many are in
+ *  already: a circle from before the ceiling was six keeps everyone it has. */
+function capOf(asked, fallback, members) {
+  const floor = Math.max(CAP_RANGE.min, members || 0);
+  return Math.min(Math.max(CAP_RANGE.max, floor), Math.max(floor, Math.round(Number(asked)) || fallback));
+}
 
 // Woolley, Chabris, Pentland, Hashmi & Malone (2010) found a group's
 // collective intelligence predicted by two things more than by the ability of
@@ -1414,7 +1421,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (question.length < 10) return fail(res, 400, 'Ask applicants something — that question is the whole vetting step.');
     if (!interests.length) return fail(res, 400, 'Pick at least one interest so people can find it.');
 
-    const cap = Math.min(CAP_RANGE.max, Math.max(CAP_RANGE.min, Number(body.cap) || CAP_RANGE.default));
+    const cap = capOf(body.cap, CAP_RANGE.default);
     const minTrust = Math.min(3, Math.max(1, Number(body.minTrust) || 1));
 
     const id = store.createCircle({ name, city, blurb, question, hostId: u.id, cap, minTrust, interests, goal: cleanGoal(body.goal) });
@@ -1514,8 +1521,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const question = String(body.question || got.c.question).trim();
     if (blurb.length < 40) return fail(res, 400, 'Keep the description at 40 characters or more.');
     if (question.length < 10) return fail(res, 400, 'Keep a real joining question.');
-    const cap = Math.min(CAP_RANGE.max, Math.max(
-      Math.max(CAP_RANGE.min, store.memberCount(got.c.id)), Number(body.cap) || got.c.cap));
+    const cap = capOf(body.cap, got.c.cap, store.memberCount(got.c.id));
     const minTrust = Math.min(3, Math.max(1, Number(body.minTrust) || got.c.min_trust));
     store.updateCircle(got.c.id, { blurb, question, cap, minTrust });
     send(res, 200, { circle: viewCircle(store.circleById(got.c.id), got.u, trustOf(got.u, store)) });

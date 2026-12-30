@@ -17,7 +17,8 @@
     openId: null,
     pane: 'chat',          // which pane of an open circle is showing
     trust: null,
-    capRange: { min: 4, max: 8, default: 6 },
+    capRange: { min: 3, max: 6, default: 5 },
+    size: null,            // 'small' or 'full' once picked: which circles the list shows
     wantsRule: { maxChars: 140, minChars: 8 },
     safety: [],
     onReadiness: null,     // set while a circle is open; keeps the Plan tab's count live
@@ -561,6 +562,67 @@
     return el('article', { class: 'card circle' }, body);
   }
 
+  // ---------- how many of you (2026-12-29) ----------
+  /** Three ways to do this with other people, by how many. A buddy is a pact
+   *  on one place, so it starts from Up next; the other two are circles. */
+  var SIZES = {
+    small: { name: 'Small circle', sub: '3 or 4 people', start: 4, fits: function (c) { return c.cap <= 4; } },
+    full: { name: 'Full circle', sub: '5 or 6 people', start: 6, fits: function (c) { return c.cap > 4; } }
+  };
+
+  function modePicker(onPick) {
+    var btns = {};
+    var buddies = window.FYC_BUDDIES;
+    function choice(name, sub, attrs) {
+      return el('button', Object.assign({ class: 'choice', type: 'button' }, attrs), [
+        el('b', { text: name }), el('span', { text: sub })
+      ]);
+    }
+    var kids = [];
+    if (buddies && buddies.on()) {
+      kids.push(choice('Accountability buddy', 'Just the two of you', { onclick: function () { buddies.start(); } }));
+    }
+    Object.keys(SIZES).forEach(function (k) {
+      btns[k] = choice(SIZES[k].name, SIZES[k].sub, {
+        'aria-pressed': S.size === k ? 'true' : 'false',
+        onclick: function () {
+          S.size = S.size === k ? null : k;
+          Object.keys(btns).forEach(function (n) { btns[n].setAttribute('aria-pressed', S.size === n ? 'true' : 'false'); });
+          onPick();
+        }
+      });
+      kids.push(btns[k]);
+    });
+    return el('div', { class: 'modes', role: 'group', 'aria-label': 'How many of you' }, [
+      el('h2', { text: 'How many of you?' }),
+      el('div', { class: 'choices' }, kids)
+    ]);
+  }
+
+  /** How many people a circle holds, as buttons: `from` is the fewest that
+   *  can be asked for, which is everyone already in it. */
+  function sizePicker(value, from) {
+    var lo = Math.max(S.capRange.min, from || 0);
+    var hi = Math.max(S.capRange.max, lo);
+    var now = Math.min(hi, Math.max(lo, value));
+    var row = el('div', { class: 'pills', role: 'group', 'aria-label': 'How many people, you included' });
+    for (var n = lo; n <= hi; n++) {
+      row.appendChild(el('button', {
+        class: 'pill', type: 'button', value: String(n), 'aria-pressed': n === now ? 'true' : 'false',
+        onclick: function (ev) {
+          now = Number(ev.currentTarget.value);
+          Array.prototype.forEach.call(row.children, function (b) {
+            b.setAttribute('aria-pressed', Number(b.value) === now ? 'true' : 'false');
+          });
+        }
+      }, [String(n)]));
+    }
+    return {
+      node: el('div', { class: 'field' }, [el('span', { text: 'How many people, you included' }), row]),
+      value: function () { return now; }
+    };
+  }
+
   // ---------- starting one ----------
   function createForm(prefill, onDone) {
     var pre = prefill || {};
@@ -571,7 +633,7 @@
     var city = el('input', { type: 'text', maxlength: '60', value: pre.city || '', placeholder: 'Your city' });
     var blurb = el('textarea', { rows: '3', maxlength: '400', placeholder: 'Who is this for, and what would you eventually like to do together?' });
     var question = el('input', { type: 'text', maxlength: '200', value: pre.question || '', placeholder: 'What will you ask people before letting them in?' });
-    var cap = el('input', { type: 'number', min: String(S.capRange.min), max: String(S.capRange.max), value: String(S.capRange.default) });
+    var cap = sizePicker(S.size ? SIZES[S.size].start : S.capRange.default);
     var minTrust = el('select', {}, [
       el('option', { value: '1', text: 'Verified — a confirmed email' }),
       el('option', { value: '2', text: 'Introduced — a filled-in profile' }),
@@ -605,7 +667,7 @@
     var err = errLine();
     var form = el('article', { class: 'card' }, [
       el('h3', { text: 'Start a circle' }),
-      el('p', { class: 'hint', text: 'You read the answers and decide who comes in. Keep it small — ' + S.capRange.min + ' to ' + S.capRange.max + ' people.' }),
+      el('p', { class: 'hint', text: 'You read the answers and decide who comes in.' }),
       el('label', { class: 'field' }, [el('span', { text: 'Name' }), name]),
       el('label', { class: 'field' }, [el('span', { text: 'City' }), city]),
       el('label', { class: 'field' }, [el('span', { text: 'What it is' }), blurb]),
@@ -619,10 +681,8 @@
         el('p', { class: 'hint', text: 'Shown on the circle. People here with the same goal see it first.' })
       ]),
       el('div', { class: 'field' }, [el('span', { text: 'Interests (up to four)' }), pills]),
-      el('div', { class: 'row2' }, [
-        el('label', { class: 'field' }, [el('span', { text: 'Cap' }), cap]),
-        el('label', { class: 'field' }, [el('span', { text: 'Who may apply' }), minTrust])
-      ]),
+      cap.node,
+      el('label', { class: 'field' }, [el('span', { text: 'Who may apply' }), minTrust]),
       err,
       el('div', { class: 'actions' }, [
         el('button', { class: 'btn sm', type: 'button', onclick: async function (ev) {
@@ -634,7 +694,7 @@
           try {
             var out = await api('POST', '/api/circles', {
               name: name.value, city: city.value, blurb: blurb.value, question: question.value,
-              interests: ids, goal: goal.value, cap: Number(cap.value), minTrust: Number(minTrust.value)
+              interests: ids, goal: goal.value, cap: cap.value(), minTrust: Number(minTrust.value)
             });
             onDone(out.circle.id);
           } catch (e) { showErr(err, e); btn.disabled = false; }
@@ -659,7 +719,7 @@
     // squeezed it into a column on a phone.
     host.appendChild(el('div', { class: 'intro-head' }, [
       el('h2', { text: 'Circles' }),
-      el('p', { class: 'hint', text: 'Small local groups — four to eight people — that talk '
+      el('p', { class: 'hint', text: 'Small local groups — three to six people — that talk '
         + 'first and only decide to meet once the conversation is real.' })
     ]));
 
@@ -745,6 +805,7 @@
       startBtn
     ]));
     host.appendChild(slot);
+    host.appendChild(modePicker(function () { drawOpen(); }));
 
     if (data.mine.length) {
       host.appendChild(el('div', { class: 'results-head sub' }, [el('h2', { text: 'Yours' })]));
@@ -755,21 +816,31 @@
       el('h2', { text: data.mine.length ? 'Others near you' : 'Open to you' })
     ]));
 
-    if (!data.circles.length) {
-      host.appendChild(el('div', { class: 'card empty' }, [
-        (art() && art().scene('circles')) || null,
-        el('h2', { text: 'Nothing open to you yet.' }),
-        el('p', { text: data.trust.tier >= 2
-          ? 'Start one — they begin at three people.'
-          : 'Verify your email on the You tab to start one.' })
-      ]));
-    } else {
+    // Drawn again on its own when a size is picked: the list is already here,
+    // so there is nothing to ask the server, and the button keeps its focus.
+    var openBox = el('div');
+    host.appendChild(openBox);
+    function drawOpen() {
+      openBox.innerHTML = '';
+      var size = S.size && SIZES[S.size];
+      var list = size ? data.circles.filter(size.fits) : data.circles;
+      if (!list.length) {
+        openBox.appendChild(el('div', { class: 'card empty' }, [
+          (art() && art().scene('circles')) || null,
+          el('h2', { text: size && data.circles.length ? 'No ' + lower(size.name) + ' open to you yet.' : 'Nothing open to you yet.' }),
+          el('p', { text: data.trust.tier >= 2
+            ? 'Start one — they begin at three people.'
+            : 'Verify your email on the You tab to start one.' })
+        ]));
+        return;
+      }
       var fc = fitCard(data);
-      if (fc) host.appendChild(fc);
-      goalFirst(data.circles).slice(0, 12).forEach(function (c) {
-        host.appendChild(discoverCard(c, renderList));
+      if (fc) openBox.appendChild(fc);
+      goalFirst(list).slice(0, 12).forEach(function (c) {
+        openBox.appendChild(discoverCard(c, renderList));
       });
     }
+    drawOpen();
 
     // Reference, not news: folded away under what it currently says about you.
     host.appendChild(trustCard(data.trust));
@@ -1535,15 +1606,15 @@
       var blurb = el('textarea', { rows: '2', maxlength: '400' });
       blurb.value = c.blurb;
       var question = el('input', { type: 'text', maxlength: '200', value: c.question });
-      var cap = el('input', { type: 'number', min: String(c.members), max: String(S.capRange.max), value: String(c.cap) });
+      var cap = sizePicker(c.cap, c.members);
       rows.push(el('label', { class: 'field' }, [el('span', { text: 'What it is' }), blurb]));
       rows.push(el('label', { class: 'field' }, [el('span', { text: 'Joining question' }), question]));
-      rows.push(el('label', { class: 'field' }, [el('span', { text: 'Cap' }), cap]));
+      rows.push(cap.node);
       rows.push(el('div', { class: 'actions' }, [
         el('button', { class: 'btn sm', type: 'button', onclick: async function () {
           err.hidden = true;
           try {
-            await api('PATCH', '/api/circles/' + c.id, { blurb: blurb.value, question: question.value, cap: Number(cap.value) });
+            await api('PATCH', '/api/circles/' + c.id, { blurb: blurb.value, question: question.value, cap: cap.value() });
             openCircle(c.id);
           } catch (e) { showErr(err, e); }
         } }, ['Save']),

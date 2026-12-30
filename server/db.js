@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS circles (
   blurb       TEXT NOT NULL DEFAULT '',
   question    TEXT NOT NULL DEFAULT '',   -- what applicants have to answer
   host_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  cap         INTEGER NOT NULL DEFAULT 8, -- small by design; see CAP_RANGE
+  cap         INTEGER NOT NULL DEFAULT 5, -- small by design; see CAP_RANGE
   min_trust   INTEGER NOT NULL DEFAULT 1, -- the trust tier needed to apply
   status      TEXT NOT NULL DEFAULT 'open',   -- open | closed
   created_at  INTEGER NOT NULL,
