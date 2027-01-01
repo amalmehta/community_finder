@@ -211,6 +211,8 @@ after the day one outcome and an optional line. Both people see both sides.
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 | An email address you asked to verify, and the one email with its link | Resend, the mail service, for as long as it keeps delivery logs | Resend, to deliver it. Only with `MAIL_TRANSPORT=resend`; the privacy page names it. |
 | A report that a listing is wrong: the listing and what was typed | Nowhere on the server; an email through Resend | The operator, at `REPORT_TO`. It does not say who sent it. |
+| Feedback: the stars and the words | Nowhere on the server; an email through Resend | The operator, at `REPORT_TO`. It does not say who sent it. |
+| Word that a person was reported: how many reports are waiting, and nothing else | An email through Resend | The operator, at `REPORT_TO` |
 | Snapshots of the whole database | `deploy/data/backups/` (the last 14), and an off-site bucket through an rclone crypt remote (30 days, by the bucket's lifecycle rule) | Whoever runs the server. Encrypted before it leaves the machine; the photo key is never stored with them. |
 
 One SQLite file, WAL mode, foreign keys on. `tools/backup.js` takes a

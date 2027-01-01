@@ -4242,6 +4242,22 @@ group('something specific, in their own words (2026-12-28)', function () {
   ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
+group('a link opens what it points at, and feedback is sent (2027-01-01)', function () {
+  var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
+  var app = read('src/app.js'), social = read('src/social.js');
+  var fn = function (name) { var i = app.indexOf('  function ' + name + '('); return app.slice(i, app.indexOf('\n  }\n', i) + 5); };
+  var open = function (search, last) {
+    return new Function('location', 'load', 'KEY', 'TABS', fn('openAt') + fn('urlOrg') + 'return openAt();')(
+      { search: search }, function (k, d) { return last || d; }, { tab: 't' }, ['find', 'plan', 'you', 'circles', 'messages', 'people']);
+  };
+  eq(open('?org=den-tattered', 'plan'), 'find', 'a link to a place opens the place, whatever was open last');
+  eq(open('?tab=circles', 'plan'), 'circles', 'a link to a tab opens that tab');
+  eq(open('', 'plan'), 'plan', 'and no link at all opens where you were');
+  ok(/if \(window\.FYC_LAST_TAB && PEOPLE\[window\.FYC_LAST_TAB\(\)\]\) show\('circles'\);/.test(social), 'signed out, a link to People opens People');
+  ok(/'\/api\/feedback', \{ rating: rating, text: text\.value\.trim\(\) \}/.test(app), 'feedback sends the stars and the words, and nothing else');
+  ok(/id="fb-note"/.test(read('index.html')), 'and the panel says where it goes');
+});
+
 group('the old GitHub Pages address forwards (2026-12-31)', function () {
   var vm = require('vm');
   ['index.html', 'privacy.html', 'terms.html'].forEach(function (f) {

@@ -51,7 +51,8 @@ function serverOptions(env) {
         redirectUri: linkedinRedirectOf(env)
       } : null,
     dataKey: env.DATA_KEY || null,
-    // The inbox for "this listing is wrong". Unset, the app offers no form.
+    // The inbox for wrong listings, feedback, and word of a reported person.
+    // Unset, the app offers no form.
     reportTo: String(env.REPORT_TO || '').trim() || null,
     // Links in emails are built from this, never from the request's Host
     // header, which the caller writes. Unset (a developer's machine), they
@@ -100,7 +101,7 @@ function checkProduction(env) {
 
   // The value is never printed: it is somebody's own address, and this is a log.
   if (!String(env.REPORT_TO || '').trim()) {
-    warnings.push('REPORT_TO is not set, so nobody can report a listing that is wrong. Set it to the inbox those should go to.');
+    warnings.push('REPORT_TO is not set, so nobody can report a wrong listing or send feedback, and nothing tells you when a person is reported. Set it to the inbox those should go to.');
   } else if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]{2,}$/.test(String(env.REPORT_TO).trim())) {
     errors.push('REPORT_TO is not one plain email address.');
   }

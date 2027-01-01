@@ -166,6 +166,7 @@ if (location.protocol === 'https:' && location.pathname.indexOf('/community_find
 <button class="fb-tab" id="fb-tab" aria-expanded="false" aria-controls="fb-panel"><svg class="fb-ico ti" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 6.5a2 2 0 012-2h11a2 2 0 012 2v8a2 2 0 01-2 2H10l-4 3.5v-3.5a1.5 1.5 0 01-1.5-1.5z"/></svg>Feedback</button>
 <div class="fb-panel" id="fb-panel" role="dialog" aria-labelledby="fb-title" hidden>
   <h2 id="fb-title">How&rsquo;s this working?</h2>
+  <p class="hint" id="fb-note" role="status"></p>
   <div class="fb-stars" id="fb-stars" role="group" aria-label="Rating out of 5">
     <button type="button" data-v="1" aria-pressed="false" aria-label="1 star">★</button>
     <button type="button" data-v="2" aria-pressed="false" aria-label="2 stars">★</button>
@@ -174,7 +175,7 @@ if (location.protocol === 'https:' && location.pathname.indexOf('/community_find
     <button type="button" data-v="5" aria-pressed="false" aria-label="5 stars">★</button>
   </div>
   <label class="sr-only" for="fb-text">Your feedback</label>
-  <textarea id="fb-text" placeholder="What worked? What was missing? Which city should we add?"></textarea>
+  <textarea id="fb-text" maxlength="1000" placeholder="What worked? What was missing? Which city should we add?"></textarea>
   <div class="fb-row">
     <button class="btn sm" type="button" id="fb-send">Save</button>
     <button class="btn ghost sm" type="button" id="fb-copy">Copy</button>
