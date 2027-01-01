@@ -110,6 +110,25 @@ function createMailer({ env = process.env, transport = env.MAIL_TRANSPORT || 'fi
           'nothing happens until the link is used.\n'
       });
     },
+    /** What somebody made of the app, to the operator. Not who said it. */
+    async sendFeedback({ to, rating, text }) {
+      return t.send({
+        to,
+        subject: rating ? `Feedback: ${rating} out of 5` : 'Feedback',
+        text: `${text || '(no words, only the stars)'}\n`
+      });
+    },
+    /** Somebody reported a person. No names and no details: those stay in
+     *  the database, and this only says to go and look. */
+    async sendPersonReport({ to, open }) {
+      return t.send({
+        to,
+        subject: 'Somebody reported a person',
+        text:
+          `There ${open === 1 ? 'is 1 report' : `are ${open} reports`} waiting to be read.\n\n` +
+          'On the server: npm run moderate reports\n'
+      });
+    },
     /** Somebody says a listing is wrong. To the operator, and about the
      *  listing only: nothing here says who sent it. */
     async sendListingReport({ to, listing, url, text }) {

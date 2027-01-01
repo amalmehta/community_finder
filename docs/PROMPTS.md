@@ -599,3 +599,13 @@ the public GitHub issue that showed whose repository it is.
 
 Led to: the older addresses forward to communityfinder.app, keeping the place a
 link pointed at.
+
+---
+## 2027-01-01 — ten things to improve
+
+> find 10 things to improve here
+
+> Yes, start there
+
+Led to: a link to a place, or to People, opens what it points at; feedback is
+emailed to the operator; and so is word that a person has been reported.

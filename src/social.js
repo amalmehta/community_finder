@@ -955,6 +955,9 @@
       // Signed out, nothing above redraws You, and it was drawn without us.
       var youView = document.getElementById('view-you');
       if (youView && !youView.hidden && window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
+      // app.js chose the first tab before People was on offer, so a link to
+      // it, or a reload on it, landed on Explore.
+      if (window.FYC_LAST_TAB && PEOPLE[window.FYC_LAST_TAB()]) show('circles');
     }
 
     if (verifyNote) {

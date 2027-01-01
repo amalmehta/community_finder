@@ -2929,7 +2929,7 @@ async function vet(call, name, answers) {
     eq((await say(on.at, { listing: org.id, text: 'x' })).status, 429, 'one address gets a few a day');
     ok(!/It closed|owner@/.test(lines.join()), 'the log has neither the words nor the inbox');
     on.a.server.close();
-    const all = await start({ reportTo: 'owner@example.org', limits: { listingReportsPerDay: 1 } });
+    const all = await start({ reportTo: 'owner@example.org', limits: { inboxPerDay: 1 } });
     await say(all.at, { listing: org.id, text: 'x' });
     eq((await say(all.at, { listing: org.id, text: 'x' })).status, 429, 'and everybody together has a ceiling');
     all.a.server.close();
@@ -2937,6 +2937,69 @@ async function vet(call, name, answers) {
     eq((await say(off.at, { listing: org.id, text: 'x' })).status, 404, 'with no inbox set there is nothing to send to');
     ok(/"listingReports":false/.test(await (await fetch(off.at + '/api/me')).text()), 'and the page is told');
     off.a.server.close();
+  });
+
+  await group('feedback, and word of a reported person, reach the operator (2027-01-01)', async () => {
+    const notes = [], alerts = [], lines = [];
+    let broken = false;
+    const start = (opts) => new Promise((resolve) => {
+      const a = createApp(Object.assign({ file: path.join(tmp, `inbox-${Math.random()}.db`), log: (l) => lines.push(l),
+        mailer: { transport: 'capture', async sendVerification() {}, async sendListingReport() {},
+          async sendFeedback(m) { if (broken) throw new Error('secret detail'); notes.push(m); },
+          async sendPersonReport(m) { if (broken) throw new Error('secret detail'); alerts.push(m); } } }, opts));
+      a.server.listen(0, '127.0.0.1', () => resolve({ a, at: `http://127.0.0.1:${a.server.address().port}` }));
+    });
+    const post = async (at, p, body, cookie) => {
+      const r = await fetch(at + p, { method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, cookie ? { Cookie: cookie } : {}), body: JSON.stringify(body) });
+      const text = await r.text();
+      return { status: r.status, text, cookie: String(r.headers.get('set-cookie') || '').split(';')[0] };
+    };
+    const on = await start({ reportTo: 'owner@example.org', limits: { feedbackPerIpPerDay: 4 } });
+    eq((await post(on.at, '/api/feedback', { rating: 4, text: ' More parks. ' })).status, 202, 'feedback needs no account');
+    eq(JSON.stringify(notes[0]), JSON.stringify({ to: 'owner@example.org', rating: 4, text: 'More parks.' }), 'and arrives as it was written');
+    eq((await post(on.at, '/api/feedback', { rating: 5 })).status, 202, 'stars alone are enough');
+    eq((await post(on.at, '/api/feedback', { text: 'ok', rating: '5\nBcc: x' })).status, 202, 'a rating that is not a number');
+    eq(notes[2].rating, 0, 'is no rating');
+    eq((await post(on.at, '/api/feedback', { text: ' ' })).status, 400, 'nothing at all is refused');
+    eq((await post(on.at, '/api/feedback', { text: 'x'.repeat(1001) })).status, 400, 'so is an essay');
+    broken = true;
+    const bad = await post(on.at, '/api/feedback', { rating: 1 });
+    ok(bad.status === 502 && !/secret/.test(bad.text), 'a failed send says so, without the reason');
+    broken = false;
+    eq((await post(on.at, '/api/feedback', { rating: 1 })).status, 429, 'one address gets a few a day');
+
+    const join = async (at, username) => (await post(at, '/api/signup', { username, password: 'hunter2hunter', ageOk: true }));
+    const ann = await join(on.at, 'ann_r'), bob = await join(on.at, 'bob_r');
+    const bobId = JSON.parse(bob.text).user.id;
+    eq((await post(on.at, '/api/reports', { userId: bobId, reason: 'harassment', detail: 'private words' }, ann.cookie)).status, 201, 'a person is reported');
+    eq(JSON.stringify(alerts), JSON.stringify([{ to: 'owner@example.org', open: 1 }]), 'the operator hears how many are waiting, and no names or words');
+    broken = true;
+    eq((await post(on.at, '/api/reports', { userId: bobId, reason: 'spam' }, ann.cookie)).status, 201, 'a report is taken even when the email fails');
+    broken = false;
+    eq(on.a.store.reportCounts().open, 2, 'and kept');
+    ok(!/owner@|private words|More parks/.test(lines.join()), 'the log has none of it');
+    on.a.server.close();
+
+    const few = await start({ reportTo: 'owner@example.org', limits: { reportAlertsPerDay: 1 } });
+    const cat = await join(few.at, 'cat_r'), dan = JSON.parse((await join(few.at, 'dan_r')).text).user.id;
+    alerts.length = 0;
+    for (const reason of ['spam', 'rude']) await post(few.at, '/api/reports', { userId: dan, reason }, cat.cookie);
+    ok(alerts.length === 1 && few.a.store.reportCounts().open === 2, 'past the ceiling reports are kept without another email');
+    few.a.server.close();
+
+    const off = await start({});
+    eq((await post(off.at, '/api/feedback', { rating: 5 })).status, 404, 'with no inbox set there is nothing to send to');
+    off.a.server.close();
+
+    const out = [];
+    const real = require(path.join(__dirname, '..', 'server', 'mail.js')).createMailer({
+      env: { MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_k', MAIL_FROM: 'a@b.org' },
+      fetch: async (u, init) => { out.push(JSON.parse(init.body)); return new Response('{"id":"1"}', { status: 200 }); } });
+    await real.sendFeedback({ to: 'o@b.org', rating: 3, text: 'Hm.' });
+    await real.sendPersonReport({ to: 'o@b.org', open: 2 });
+    eq(out[0].subject, 'Feedback: 3 out of 5', 'the feedback email leads with the stars');
+    ok(/are 2 reports waiting/.test(out[1].text) && /moderate reports/.test(out[1].text), 'the alert says how many and where to look');
   });
 
   await group('an older address moves to the real one (2026-12-31)', async () => {

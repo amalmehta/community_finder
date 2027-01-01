@@ -631,8 +631,13 @@ const DEFAULT_LIMITS = {
   // Listing reports need no account, and each one is an email. The ceiling for
   // everybody together keeps a script from using up the day's mail, which the
   // verification links need too.
+  // Feedback is the same, and shares the ceiling.
   listingReportsPerIpPerDay: 5,
-  listingReportsPerDay: 30,
+  feedbackPerIpPerDay: 5,
+  inboxPerDay: 30,
+  // Emails saying a person was reported. Past this the reports are still
+  // kept; the last email already says to go and look.
+  reportAlertsPerDay: 20,
   verificationsPerHour: 5,
   circleMessagesPerHour: 120,
   applicationsPerDay: 5,
@@ -925,7 +930,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!reportTo) return fail(res, 404, 'This server does not take reports.');
     const ip = 'ip:' + clientIp(req);
     if (store.countSince(ip, 'listing', DAY) >= L.listingReportsPerIpPerDay ||
-        store.countSince('all', 'listing', DAY) >= L.listingReportsPerDay) {
+        store.countSince('all', 'inbox', DAY) >= L.inboxPerDay) {
       return fail(res, 429, 'That is enough reports for today. Try again tomorrow.');
     }
     const body = await readJson(req);
@@ -935,7 +940,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!text) return fail(res, 400, 'Say what is wrong with it.');
     if (text.length > 500) return fail(res, 400, 'Keep it under 500 characters.');
     store.note(ip, 'listing');
-    store.note('all', 'listing');
+    store.note('all', 'inbox');
     try {
       await mail.sendListingReport({ to: reportTo, listing: listing.label, url: listing.url, text });
     } catch (e) {
@@ -944,6 +949,44 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     }
     send(res, 202, { sent: true });
   });
+
+  // ---- feedback ----
+  // The panel used to say "Thank you" and keep the note in the browser of
+  // the person who wrote it, where nobody else would ever read it.
+  route('POST', /^\/api\/feedback$/, async (req, res) => {
+    if (!reportTo) return fail(res, 404, 'This server does not take feedback.');
+    const ip = 'ip:' + clientIp(req);
+    if (store.countSince(ip, 'feedback', DAY) >= L.feedbackPerIpPerDay ||
+        store.countSince('all', 'inbox', DAY) >= L.inboxPerDay) {
+      return fail(res, 429, 'That is enough feedback for today. Try again tomorrow.');
+    }
+    const body = await readJson(req);
+    const rating = [1, 2, 3, 4, 5].indexOf(body.rating) !== -1 ? body.rating : 0;
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!rating && !text) return fail(res, 400, 'Pick a star or write a word.');
+    if (text.length > 1000) return fail(res, 400, 'Keep it under 1,000 characters.');
+    store.note(ip, 'feedback');
+    store.note('all', 'inbox');
+    try {
+      await mail.sendFeedback({ to: reportTo, rating, text });
+    } catch (e) {
+      if (log) log(`${new Date().toISOString()} MAIL ${mail.transport} ${e && e.stack || e}`);
+      return fail(res, 502, 'Could not send that just now. Try again in a few minutes.');
+    }
+    send(res, 202, { sent: true });
+  });
+
+  /** Tell the operator a person was reported. Never awaited and never able
+   *  to fail the report: that is already saved. */
+  async function alertOperator() {
+    try {
+      if (!reportTo || store.countSince('all', 'report-alert', DAY) >= L.reportAlertsPerDay) return;
+      store.note('all', 'report-alert');
+      await mail.sendPersonReport({ to: reportTo, open: store.reportCounts().open });
+    } catch (e) {
+      if (log) log(`${new Date().toISOString()} MAIL ${mail.transport} ${e && e.stack || e}`);
+    }
+  }
 
   route('GET', /^\/api\/verify$/, async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -1183,6 +1226,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (reason === 'buddy-concern') return fail(res, 400, 'That kind of report comes from a buddy card.');
     store.report(u.id, other.id, reason, String(body.detail || ''));
     store.note('u:' + u.id, 'report');
+    alertOperator();
     // Reporting also blocks: nobody should have to report and then keep hearing from them.
     store.block(u.id, other.id);
     send(res, 201, { ok: true, blocked: true });
@@ -2807,6 +2851,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (body.off) {
       store.report(got.u.id, otherId, 'buddy-concern',
         '[buddy pact ' + got.b.id + '] ' + (note || '(no detail given)'));
+      alertOperator();
     }
     send(res, 200, { ok: true });
   });

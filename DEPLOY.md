@@ -195,7 +195,7 @@ so a deployment cannot quietly run half-configured.
 | `SECURE` | unset | Set to `1` **only** behind TLS. Marks the session cookie `Secure`, sends HSTS, and turns on the preflight at startup. The compose file sets it |
 | `MAIL_TRANSPORT` | `file` | `file` writes verification emails to `server/data/outbox/` and the log, for development. `resend` sends them through Resend |
 | `RESEND_API_KEY`, `MAIL_FROM` | unset | For `resend`: a sending-only key, and a sender on a domain verified in Resend, e.g. `Community Finder <hello@mail.communityfinder.app>` |
-| `REPORT_TO` | unset | The inbox for "this listing is wrong". Keep it a secret (`fly secrets`), not in `fly.toml`. Unset, the app takes no reports |
+| `REPORT_TO` | unset | The inbox for "this listing is wrong", for feedback, and for word that a person has been reported. Keep it a secret (`fly secrets`), not in `fly.toml`. Unset, the app takes neither, and reports of people wait unannounced |
 | `DB` | `server/data/community.db` | Used by the backup and moderation tools |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy |
 | `LINKEDIN_REDIRECT_URI` | `PUBLIC_URL` + `/api/vetting/linkedin/callback` | Only if it has to differ, which in production it cannot |

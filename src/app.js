@@ -2527,6 +2527,8 @@
     var want = null;
     try { want = new URLSearchParams(location.search).get('tab'); } catch (e) { want = null; }
     if (want && TABS.indexOf(want) !== -1) return want;
+    // A link to a place is opened on Find, whichever tab was open last.
+    if (urlOrg()) return 'find';
     var last = load(KEY.tab, 'find');
     return TABS.indexOf(last) !== -1 ? last : 'find';
   }
@@ -2737,6 +2739,11 @@
     paintSend();
 
     tab.addEventListener('click', function () {
+      // With a server it goes to whoever runs the app; without, it stays here.
+      send.textContent = window.FYC_REPORTS ? 'Send' : 'Save';
+      $('#fb-note').textContent = window.FYC_REPORTS
+        ? 'Goes privately to whoever runs this. It does not say who you are.'
+        : 'Kept in this browser. Copy it to send it to someone.';
       panel.hidden = !panel.hidden;
       tab.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
       if (!panel.hidden) $('#fb-text').focus();
@@ -2780,9 +2787,20 @@
     }
     send.addEventListener('click', function () {
       if (!rating && !text.value.trim()) return;
-      var all = load(KEY.feedback, []);
-      all.push(payload());
-      save(KEY.feedback, all);
+      if (!window.FYC_REPORTS) {
+        var all = load(KEY.feedback, []);
+        all.push(payload());
+        save(KEY.feedback, all);
+        return thank();
+      }
+      send.disabled = true;
+      D.api('POST', '/api/feedback', { rating: rating, text: text.value.trim() }).then(thank, function (e) {
+        // Nothing is cleared: the words are still there to send again.
+        send.disabled = false;
+        $('#fb-note').textContent = e.message;
+      });
+    });
+    function thank() {
       thanks.hidden = false;
       setTimeout(function () {
         thanks.hidden = true;
@@ -2792,7 +2810,7 @@
         clearStars();       // the next note starts unrated, not at the last one's stars
         paintSend();
       }, 1200);
-    });
+    }
     $('#fb-copy').addEventListener('click', function () {
       var p = payload();
       var text = 'community_finder feedback\nRating: ' + (p.rating || '-') + '/5\n' + p.text;
