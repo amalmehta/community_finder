@@ -43,13 +43,36 @@
     return peek;
   }
 
+  /**
+   * One labelled field with its rule underneath, where it stays put while
+   * you type. A placeholder carried the rule before, and went with the first
+   * letter. What is wrong with an answer is said in the same place.
+   */
+  function authField(name, input, rule, extra) {
+    var note = el('span', { class: 'field-note', id: input.id + '-note', text: rule || '' });
+    note.hidden = !rule;
+    input.setAttribute('aria-describedby', note.id);
+    var node = el('div', { class: 'field' }, [
+      el('label', { class: 'field-name', for: input.id, text: name }), extra || input, note]);
+    function say(text) {
+      note.textContent = text || rule || '';
+      note.hidden = !note.textContent;
+      note.classList.toggle('bad', !!text);
+      if (text) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
+    }
+    input.addEventListener('input', function () { if (input.hasAttribute('aria-invalid')) say(''); });
+    return { node: node, input: input, say: say };
+  }
+
   /** Asking for a reset link. The answer is the same whether or not anyone
    *  has that address, and the wording has to be too. */
   function forgotCard(opts) {
     var err = errLine();
     var email = el('input', { type: 'email', id: 'fg-email', required: true, autocomplete: 'email', placeholder: 'you@example.com' });
     var back = el('button', { class: 'linkish', type: 'button', onclick: function () {
-      form.parentNode.replaceChild(authCard(Object.assign({}, opts, { mode: 'login' })), form);
+      var next = authCard(Object.assign({}, opts, { mode: 'login' }));
+      form.parentNode.replaceChild(next, form);
+      next.querySelector('#au-user').focus();
     } }, ['Back to sign in']);
     var form = el('form', { class: 'card auth-card', onsubmit: async function (e) {
       e.preventDefault();
@@ -64,11 +87,12 @@
         back.focus();
       } catch (e2) { showErr(err, e2); btn.disabled = false; }
     } }, [
-      el('h2', { class: 'gate-head', text: 'Forgot your password?' }),
-      el('p', { class: 'hint fg-ask', text: 'Enter the address you confirmed on You. An account with no confirmed address cannot be reset.' }),
+      el('h2', { class: 'gate-head', text: 'Reset your password' }),
+      el('p', { class: 'auth-lead fg-ask', text: 'Enter the email address you confirmed, and we will send you a link.' }),
       el('label', { class: 'field fg-ask' }, [el('span', { text: 'Email' }), email]),
       err,
-      el('div', { class: 'actions' }, [el('button', { class: 'btn fg-ask', type: 'submit' }, ['Send a link']), back])
+      el('button', { class: 'btn auth-go fg-ask', type: 'submit' }, ['Send a link']),
+      el('p', { class: 'auth-foot' }, [back])
     ]);
     return form;
   }
@@ -111,26 +135,28 @@
 
   /**
    * The whole of making an account: a username, a password, and whether you
-   * are eighteen.
+   * are eighteen. An email is offered beside them and can be left blank: it
+   * is what resets a forgotten password, and asking later meant most of a
+   * paragraph here explaining that it would be asked for later.
    *
    * This used to be a wall across the front door, and it asked for a display
    * name, a city, two sentences about yourself and a pick from thirty-two
    * interests before showing a single thing the app does — for a finder that
    * runs entirely in the browser and needs no account at all. Everything
-   * past the three fields here is either already known or not needed yet:
+   * past those here is either already known or not needed yet:
    * the city and the interests are the answers just given to the finder and
    * go up silently, the display name defaults to the username, and the bio
    * is asked for where it is used — by the trust tier on the You tab, and by
    * the written answer every circle application already requires.
    *
    * @param {{mode?:string, lead?:string, onDone?:Function}} opts
-   *   mode  'signup' (default) or 'login'
+   *   mode  'signup' (default, unless you have just signed out) or 'login'
    *   lead  one sentence saying why an account is being asked for here
    *   onDone called once there is a signed-in user
    */
   function authCard(opts) {
     opts = opts || {};
-    var signup = opts.mode !== 'login';
+    var signup = (opts.mode || (S.left ? 'login' : 'signup')) !== 'login';
     var err = errLine();
 
     // What the finder already knows. Nothing is asked for twice.
@@ -141,23 +167,65 @@
       return { id: id, visible: true };
     });
 
-    var user = el('input', { type: 'text', id: 'au-user', required: true,
-      autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off',
-      spellcheck: 'false', placeholder: 'lowercase, numbers, underscores' });
-    var pass = el('input', { type: 'password', id: 'au-pass', required: true, minlength: '8',
-      autocomplete: signup ? 'new-password' : 'current-password',
-      placeholder: signup ? 'at least 8 characters' : '' });
+    var user = el('input', { type: 'text', id: 'au-user', name: 'username', required: true,
+      autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    user.value = opts.username || '';
+    var pass = el('input', { type: 'password', id: 'au-pass', name: 'password', required: true,
+      autocomplete: signup ? 'new-password' : 'current-password' });
+    var email = el('input', { type: 'email', id: 'au-email', name: 'email', autocomplete: 'email' });
     var age = el('input', { type: 'checkbox', id: 'au-age', required: true });
     var peek = peekButton(pass);
 
-    var swap = el('button', { class: 'linkish', type: 'button', onclick: function () {
-      var next = authCard({ mode: signup ? 'login' : 'signup', lead: opts.lead, onDone: opts.onDone });
-      if (form.parentNode) form.parentNode.replaceChild(next, form);
-    } }, [signup ? 'I already have an account' : 'I need an account']);
+    var fUser = authField('Username', user, signup
+      ? 'Other people see it. Letters, numbers, underscores.' : '');
+    var fPass = authField('Password', pass, signup ? 'At least 8 characters.' : '',
+      el('span', { class: 'pw-wrap' }, [pass, peek]));
+    var fEmail = authField('Email (optional)', email,
+      'To reset your password and message people. Kept private.');
+    var ageErr = errLine();
+    age.setAttribute('aria-describedby', ageErr.id = 'au-age-note');
+    age.addEventListener('change', function () { ageErr.hidden = true; });
 
-    var form = el('form', { class: 'card auth-card', onsubmit: async function (e) {
+    /** Everything wrong is said at once, beside what it is about; the first
+     *  one gets the cursor. The server checks all of it again. */
+    function complete() {
+      var bad = [];
+      function need(ok, field, text) { if (!ok) { field.say(text); bad.push(field.input); } }
+      var name = user.value.trim().toLowerCase();
+      if (signup) {
+        need(/^[a-z0-9_]{3,20}$/.test(name), fUser, !name ? 'Choose a username.'
+          : name.length < 3 || name.length > 20 ? 'Use 3 to 20 characters.'
+            : 'Use only letters, numbers and underscores.');
+        need(pass.value.length >= 8, fPass, 'Use at least 8 characters.');
+        need(email.validity.valid, fEmail, 'That does not look like an email address.');
+        if (!age.checked) {
+          showErr(ageErr, 'You need to be 18 or over to have an account.');
+          bad.push(age);
+        }
+      } else {
+        need(name, fUser, 'Enter your username.');
+        need(pass.value, fPass, 'Enter your password.');
+      }
+      if (bad.length) bad[0].focus();
+      return !bad.length;
+    }
+
+    function swapTo(mode) {
+      var next = authCard(Object.assign({}, opts, { mode: mode, username: user.value }));
+      form.parentNode.replaceChild(next, form);
+      next.querySelector('.seg-btn[aria-pressed="true"]').focus();
+    }
+    function side(mode, text) {
+      var on = (mode === 'signup') === signup;
+      return el('button', { class: 'seg-btn', type: 'button', 'aria-pressed': on ? 'true' : 'false',
+        onclick: function () { if (!on) swapTo(mode); } }, [text]);
+    }
+
+    var form = el('form', { class: 'card auth-card', novalidate: true,
+      'aria-label': signup ? 'Create account' : 'Sign in', onsubmit: async function (e) {
       e.preventDefault();
       err.hidden = true;
+      if (!complete()) return;
       if (pass.type !== 'password') peek.click();
       var payload = { username: user.value.trim().toLowerCase(), password: pass.value };
       if (signup) {
@@ -168,42 +236,63 @@
       }
       var btn = form.querySelector('button[type="submit"]');
       btn.disabled = true;
+      btn.textContent = signup ? 'Creating your account\u2026' : 'Signing in\u2026';
       try {
         var out = await api('POST', signup ? '/api/signup' : '/api/login', payload);
         S.user = out.user;
+        S.left = false;
+        S.mailErr = '';
+        if (signup && email.value.trim()) {
+          // The account exists by now, so an email that will not go is
+          // something to say on You, never a sign-up that failed.
+          try { await api('POST', '/api/email', { email: email.value.trim() }); }
+          catch (e3) { S.mailErr = e3.message; }
+          try { S.user = (await api('GET', '/api/me')).user || S.user; } catch (e4) { /* the next load has it */ }
+        }
         paintAccountTabs();
         refreshCounts();
         if (opts.onDone) opts.onDone(S.user);
+        if (signup && email.value.trim()) sayAbove(el('div', { class: 'notice' }, S.mailErr
+          ? [el('b', { text: 'Your account is ready, but the email did not send. ' }), S.mailErr + ' You can try again under Email on You.']
+          : [el('b', { text: 'Your account is ready. ' }), 'Open the link we sent to ' + email.value.trim() + ' to confirm your email. Look in spam too.']));
       } catch (e2) {
-        err.textContent = e2.message;
-        err.hidden = false;
+        if (signup && /^That username/.test(e2.message)) { fUser.say(e2.message + ' Try another.'); user.focus(); }
+        else showErr(err, e2);
         btn.disabled = false;
+        btn.textContent = signup ? 'Create account' : 'Sign in';
       }
     } }, [
-      opts.lead ? el('p', { class: 'auth-lead', text: opts.lead }) : null,
-      el('h2', { class: 'gate-head', text: signup ? 'Make an account' : 'Welcome back' }),
-      el('label', { class: 'field' }, [el('span', { text: 'Username' }), user]),
-      el('label', { class: 'field' }, [el('span', { text: 'Password' }),
-        el('span', { class: 'pw-wrap' }, [pass, peek])]),
+      el('div', { class: 'seg auth-seg', role: 'group', 'aria-label': 'New here, or already have an account' },
+        [side('signup', 'Create account'), side('login', 'Sign in')]),
+      signup && opts.lead ? el('p', { class: 'auth-lead', text: opts.lead }) : null,
+      fUser.node,
+      fPass.node,
+      signup ? fEmail.node : null,
       signup ? el('label', { class: 'check' }, [age, el('span', { text: 'I am 18 or over' })]) : null,
-      // Why there are only three fields, said next to them rather than under
-      // the button, where it read as small print about something else.
-      signup ? el('p', { class: 'hint', text: knownCity || knownInterests.length
-        ? 'That is everything — your city and what you are into come from the answers you '
-          + 'already gave, and the You tab can change them.'
-        : 'That is everything. A city, a couple of sentences and what you are into are '
-          + 'asked for later, where they are used.' }) : null,
-      signup ? el('p', { class: 'hint', text: 'Confirm an email on You afterwards, and you can reset a forgotten password.' }) : null,
+      signup ? ageErr : null,
       err,
-      el('div', { class: 'actions' }, [
-        el('button', { class: 'btn', type: 'submit' }, [signup ? 'Make an account' : 'Sign in']),
-        swap,
-        signup ? null : el('button', { class: 'linkish', type: 'button', onclick: function () {
-          if (form.parentNode) form.parentNode.replaceChild(forgotCard(opts), form);
-        } }, ['Forgot your password?'])
-      ])
+      el('button', { class: 'btn auth-go', type: 'submit' }, [signup ? 'Create account' : 'Sign in']),
+      // These two go up without being asked for, so it is said here.
+      signup && (knownCity || knownInterests.length) ? el('p', { class: 'auth-foot', text:
+        'Your city and interests are filled in from the answers you already gave. You can change them any time.' }) : null,
+      signup ? null : el('p', { class: 'auth-foot' }, [el('button', { class: 'linkish', type: 'button', onclick: function () {
+        var next = forgotCard(opts);
+        form.parentNode.replaceChild(next, form);
+        next.querySelector('#fg-email').focus();
+      } }, ['Forgot your password?'])])
     ]);
     return form;
+  }
+
+  /** One notice above whichever view is open, until the next tab; null
+   *  takes it down, as signing out does, since it can hold an address. */
+  function sayAbove(banner) {
+    var main = document.querySelector('main'), tabs = document.querySelector('.tabs');
+    Array.prototype.forEach.call(document.querySelectorAll('.link-note'), function (n) { n.remove(); });
+    if (!banner) return;
+    var said = el('div', { class: 'wrap link-note', role: 'status' }, [banner]);
+    if (main) main.insertBefore(said, main.firstChild);
+    if (tabs) tabs.addEventListener('click', function () { said.remove(); }, { once: true });
   }
 
   /** Nothing covers the app any more; this only ever puts it back. */
@@ -743,11 +832,14 @@
     // before, which was fine while a gate covered the app and is a blank
     // half-screen now that nothing does.
     if (!S.user) {
-      return el('article', { class: 'card' }, [
-        el('h3', { text: 'Your profile' }),
-        el('p', { class: 'hint', text: 'Everything on this tab so far is this device\u2019s own. '
-          + 'An account adds the parts other people are in — circles, and messages.' }),
-        authCard({ onDone: function () { if (window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you(); } })
+      return el('div', { class: 'auth-page' }, [
+        authCard({
+          lead: 'For circles, messages and buddies. Exploring places needs no account.',
+          onDone: function () {
+            if (window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you();
+            window.scrollTo(0, 0);
+          }
+        })
       ]);
     }
     var u = S.user;
@@ -788,6 +880,7 @@
       notifyCb.disabled = false;
     } });
     notifyCb.checked = !!u.notify;
+    if (S.mailErr) showErr(emailErr, S.mailErr);
     var directCb = el('input', { type: 'checkbox' });
     directCb.checked = u.openToDirect !== false;
 
@@ -795,6 +888,8 @@
       el('h3', { text: 'Email' }),
       el('p', { class: 'hint', text: u.emailVerified
         ? 'Verified. It can also reset your password.'
+        : u.email && !S.mailErr
+        ? 'Not confirmed yet. Open the link in the email we sent to ' + u.email + '. Until then you cannot message anyone, or reset a forgotten password.'
         : 'Needed before you can message anyone, or reset a forgotten password.' }),
       el('label', { class: 'field' }, [
         el('span', { text: u.emailVerified ? 'Verified address' : 'Address' }),
@@ -813,13 +908,14 @@
           try {
             var out = await api('POST', '/api/email', { email: emailInput.value.trim(), password: emailPw.value || undefined });
             emailPw.value = '';
+            S.mailErr = '';
             emailMsg.textContent = out.transport === 'file'
               ? 'Sent. This server writes mail to server/data/outbox/ and the console — open the link there to finish.'
               : 'Sent. Check your inbox for the link.' + (u.emailVerified ? ' Until you open it, your old address stays.' : '');
             emailMsg.hidden = false;
           } catch (e) { emailErr.textContent = e.message; emailErr.hidden = false; }
           btn.disabled = false;
-        } }, [u.emailVerified ? 'Change address' : 'Send verification link'])
+        } }, [u.emailVerified ? 'Change address' : u.email && !S.mailErr ? 'Send the link again' : 'Send verification link'])
       ]),
       u.emailVerified ? el('label', { class: 'check' }, [
         notifyCb,
@@ -887,6 +983,8 @@
       el('button', { class: 'btn ghost sm', type: 'button', onclick: async function () {
         await api('POST', '/api/logout');
         S.user = null;
+        S.left = true;
+        sayAbove(null);
         stopPolling();
         stopCounts();
         // stopPolling() is this file's own loop. circles.js has another, and
@@ -930,6 +1028,7 @@
           var out = await api('DELETE', '/api/me', { password: delPw.value });
           delPw.value = '';
           S.user = null;
+          sayAbove(null);
           stopPolling();
           stopCounts();
           if (window.FYC_CIRCLES) {
@@ -1082,10 +1181,7 @@
       // Above the views, not in one. It went in Explore, where nobody whose
       // last tab was You (where the address is added) ever saw it, and each
       // view clears itself when it redraws. It goes when you change tab.
-      var main = document.querySelector('main'), tabs = document.querySelector('.tabs');
-      var said = el('div', { class: 'wrap link-note', role: 'status' }, [banner]);
-      if (main) main.insertBefore(said, main.firstChild);
-      if (tabs) tabs.addEventListener('click', function () { said.remove(); }, { once: true });
+      sayAbove(banner);
     }
 
     // Held so it can be stopped — and now it is. S.counts was assigned here

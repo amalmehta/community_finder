@@ -614,3 +614,9 @@ emailed to the operator; and so is word that a person has been reported.
 
 Led to: a forgotten password can be reset through a confirmed address, and
 anyone can ask for an email when something is waiting for them.
+
+> the entire login page needs to be cleaned up /improved first
+
+Led to: creating an account and signing in sit side by side on one short card,
+with each rule under its field, mistakes said where they are, and the email
+offered at sign-up rather than afterwards.
