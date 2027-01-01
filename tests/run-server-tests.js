@@ -2939,6 +2939,31 @@ async function vet(call, name, answers) {
     off.a.server.close();
   });
 
+  await group('an older address moves to the real one (2026-12-31)', async () => {
+    const ask = (port, p, host) => new Promise((resolve, reject) => {
+      require('node:http').get({ host: '127.0.0.1', port, path: p, agent: false, headers: { Host: host } }, (r) => {
+        r.resume(); r.on('end', () => resolve({ status: r.statusCode, to: r.headers.location }));
+      }).on('error', reject);
+    });
+    const start = (name, opts) => new Promise((resolve) => {
+      const a = createApp(Object.assign({ file: path.join(tmp, name), mailer: captureMailer }, opts));
+      a.server.listen(0, '127.0.0.1', () => resolve({ a, port: a.server.address().port }));
+    });
+    const live = await start('moved.db', { secure: true, baseUrl: 'https://new.example' });
+    const moved = await ask(live.port, '/?org=den-tattered', 'old.example');
+    eq(moved.status, 301, 'a page at the old name redirects');
+    eq(moved.to, 'https://new.example/?org=den-tattered', 'to the same place on the new one');
+    eq((await ask(live.port, '/verify?token=abc', 'old.example')).to, 'https://new.example/verify?token=abc', 'an emailed link still works');
+    ok((await ask(live.port, '//evil.example/x', 'old.example')).to.indexOf('https://new.example/') === 0, 'nothing in the path can send it elsewhere');
+    eq((await ask(live.port, '/', 'NEW.example')).status, 200, 'the real name is served, in any case');
+    eq((await ask(live.port, '/api/health', '10.0.0.1')).status, 200, 'a health check by address still answers');
+    live.a.server.close();
+    // createApp keeps one process-wide flag for the headers; put it back.
+    const local = await start('unmoved.db', {});
+    eq((await ask(local.port, '/', 'localhost')).status, 200, 'with no PUBLIC_URL nothing redirects');
+    local.a.server.close();
+  });
+
   await group('production: PUBLIC_URL, Resend and the preflight (2026-12-15)', async () => {
     const http = require('node:http');
     const { execFileSync } = require('node:child_process');
