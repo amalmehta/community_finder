@@ -5,8 +5,10 @@ Fly.io or a VPS).
 
 ## 1. The finder, as a static site
 
-No server, no accounts, nothing transmitted. This is what is published today at
-<https://amalmehta.com/community_finder/>.
+No server, no accounts, nothing transmitted. GitHub Pages still publishes this
+from `main`, but since 2026-12-31 a copy served over HTTPS from
+`/community_finder/` forwards to <https://communityfinder.app/>, by the first
+script in each page.
 
 Any static host works — push to `main` and GitHub Pages rebuilds, or copy
 `index.html`, `privacy.html`, `terms.html`, `robots.txt`, `site.webmanifest`,

@@ -2954,6 +2954,14 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         return fail(res, 404, 'No such endpoint.');
       }
       if (req.method !== 'GET') return fail(res, 405, 'Method not allowed');
+      // One address. A page asked for under any other name this server answers
+      // to (an older domain, the host's own) moves to PUBLIC_URL, path and
+      // query kept. The API above is left alone: health checks come by IP.
+      const host = String(req.headers.host || '').toLowerCase();
+      if (secure && baseUrl && host && host !== new URL(baseUrl).host) {
+        const u = new URL(req.url, 'http://x');
+        return send(res, 301, '', { Location: baseUrl + u.pathname + u.search, 'Cache-Control': 'public, max-age=86400' });
+      }
       // The verification link is a page; the front end reads the token from it.
       if (pathname === '/verify') return serveStatic(req, res, '/index.html');
       if (pathname === '/build.json') {

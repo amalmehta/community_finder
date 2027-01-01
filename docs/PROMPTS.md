@@ -594,3 +594,8 @@ no more "Source" link on You.
 
 Led to: "Report it" on a place is a box that emails the operator, in place of
 the public GitHub issue that showed whose repository it is.
+
+> Yes, redirect them
+
+Led to: the older addresses forward to communityfinder.app, keeping the place a
+link pointed at.

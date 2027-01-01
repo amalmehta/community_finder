@@ -4242,6 +4242,25 @@ group('something specific, in their own words (2026-12-28)', function () {
   ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
+group('the old GitHub Pages address forwards (2026-12-31)', function () {
+  var vm = require('vm');
+  ['index.html', 'privacy.html', 'terms.html'].forEach(function (f) {
+    var html = require('fs').readFileSync(path.join(root, f), 'utf8');
+    var code = (html.match(/<script>([\s\S]*?)<\/script>/) || [])[1];
+    var go = function (href, online) {
+      var u = new URL(href), to = null;
+      vm.runInNewContext(code, { navigator: { onLine: online !== false },
+        location: { protocol: u.protocol, pathname: u.pathname, search: u.search, hash: u.hash, replace: function (x) { to = x; } } });
+      return to;
+    };
+    eq(go('https://old.example/community_finder/?org=den-tattered#x'), 'https://communityfinder.app/?org=den-tattered#x', f + ': a shared link keeps its place');
+    eq(go('https://old.example/community_finder/' + f), 'https://communityfinder.app/' + f, f + ': and its page');
+    eq(go('https://old.example/community_finder/', false), null, f + ': offline it stays put');
+    eq(go('https://communityfinder.app/' + f), null, f + ': the real address never forwards');
+    eq(go('http://127.0.0.1:4000/' + f), null, f + ': nor does a local copy');
+  });
+});
+
 group('reporting a listing that has closed or changed (private since 2026-12-31)', function () {
   var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
   var app = read('src/app.js');

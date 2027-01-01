@@ -17,6 +17,13 @@
      log an error on every load is worse than none. Framing is refused by the
      server's header, which is the only place it can be. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<!-- The GitHub Pages copy lives in /community_finder/ and has no server to
+     redirect with, so it forwards from here. Offline it stays, and works. -->
+<script>
+if (location.protocol === 'https:' && location.pathname.indexOf('/community_finder/') === 0 && navigator.onLine !== false) {
+  location.replace('https://communityfinder.app/' + location.pathname.slice(18) + location.search + location.hash);
+}
+</script>
 <link rel="stylesheet" href="assets/styles.css">
 <script>
   // The same four lines the app runs, so arriving here from a dark app does
