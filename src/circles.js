@@ -726,7 +726,7 @@
     var social = window.FYC_SOCIAL;
     if (social && social.authCard) {
       host.appendChild(social.authCard({
-        lead: 'This is the one part that needs an account, because other people are in it.',
+        lead: 'Circles need an account, because other people are in them.',
         onDone: function () { renderList(); }
       }));
     }
@@ -740,7 +740,7 @@
           + 'next set by answering the last.' }),
         el('li', { text: 'A meetup is proposed only once the conversation is real — and it '
           + 'is the group that decides, not us.' }),
-        el('li', { text: 'Everything on the Find tab works without any of this.' })
+        el('li', { text: 'Everything on Explore works without any of this.' })
       ])
     ]));
   }

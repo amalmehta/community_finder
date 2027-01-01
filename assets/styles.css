@@ -973,6 +973,43 @@ main:focus { outline: none; }
 }
 .gate-head { margin: 0 0 var(--s4); font-size: var(--t-h3); }
 
+/* ---------- making an account, and signing in ----------
+   One narrow column, one button as wide as the fields, and the rule for a
+   field under the field. */
+.auth-card { max-width: 440px; margin: 0 0 var(--s5); }
+.auth-card .auth-seg { display: flex; margin: 0 0 var(--s4); }
+.auth-seg .seg-btn { flex: 1; min-height: 38px; }
+.seg-btn[aria-pressed="true"] {
+  background: var(--bg); color: var(--ink); font-weight: 600;
+  box-shadow: 0 1px 2px rgba(34, 31, 27, .08);
+}
+.auth-card .gate-head { margin: 0 0 var(--s4); font-size: var(--t-h2); letter-spacing: -.02em; }
+.auth-card .gate-head:has(+ .auth-lead) { margin-bottom: var(--s1); }
+.auth-card .auth-lead { margin: 0 0 var(--s4); color: var(--ink-soft); font-size: var(--t-meta); }
+.auth-card .field { margin-bottom: var(--s3); }
+.auth-card .field input { min-height: 46px; font-size: 16px; }
+.field-name { display: block; font-size: var(--t-meta); font-weight: 600; margin-bottom: 5px; }
+.field > .field-note {
+  display: block; margin: 5px 0 0; font-size: var(--t-small); font-weight: 400; color: var(--ink-soft);
+}
+.field > .field-note[hidden] { display: none; }
+.field > .field-note.bad { color: var(--warn); font-weight: 600; }
+.field input[aria-invalid="true"] { border-color: var(--warn); }
+.auth-card .check { align-items: center; margin: 0; padding: var(--s2) 0; }
+.auth-card .check input { margin: 0; width: 20px; height: 20px; }
+.auth-card .err { margin: var(--s1) 0 0; }
+.auth-go { width: 100%; margin-top: var(--s3); min-height: 48px; }
+.auth-foot { margin: var(--s4) 0 0; text-align: center; font-size: var(--t-small); color: var(--ink-soft); }
+.auth-foot .linkish { padding: var(--s2); }
+/* On a phone the pill sat on the form's button. It waits at the foot of You
+   there, as a link beside Privacy and Terms. */
+.fb-link { display: none; }
+@media (max-width: 720px) {
+  body:has(main > section:not([hidden]) .auth-card) .fb-tab { display: none; }
+  body:has(#view-you:not([hidden]) .auth-card) .fb-link { display: inline; }
+}
+.fb-link .linkish { font-size: inherit; color: inherit; text-decoration: underline; }
+
 .signout-row { margin-top: var(--s5); }
 
 /* ---------- the question card ----------

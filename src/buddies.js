@@ -298,7 +298,7 @@
     if (B.user) return false;
     box.appendChild(el('p', { class: 'hint', text: why + ' A buddy is a real person, so this needs an account.' }));
     if (inline && social && social.authCard) {
-      box.appendChild(social.authCard({ lead: 'An account for answering a buddy.', onDone: function () { reload(); } }));
+      box.appendChild(social.authCard({ lead: 'You need an account to answer a buddy.', onDone: function () { reload(); } }));
     } else {
       box.appendChild(el('div', { class: 'actions' }, [
         el('button', { class: 'btn ghost sm', type: 'button', onclick: function () {

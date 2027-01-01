@@ -2998,7 +2998,8 @@ group('the front door: no wall, and three fields behind it', function () {
   }());
   ok(card.length > 200, 'there is a card to read');
   var ids = (card.match(/id: 'au-[a-z]+'/g) || []).map(function (m) { return m.slice(5, -1); }).sort();
-  eq(ids.join(' '), 'au-age au-pass au-user', 'a username, a password, and whether you are eighteen');
+  eq(ids.join(' '), 'au-age au-email au-pass au-user', 'a username, a password, an email, and whether you are eighteen');
+  ok(/authField\('Email \(optional\)'/.test(card) && !/id: 'au-email'[^}]*required/.test(card), 'and the email can be left blank');
   ['au-display', 'au-city', 'au-bio'].forEach(function (gone) {
     ok(card.indexOf(gone) === -1, 'it no longer asks for ' + gone.slice(3));
   });
@@ -3016,7 +3017,7 @@ group('the front door: no wall, and three fields behind it', function () {
   // Joined first: the sentence is split across lines in the source, and an
   // assertion on half of it is an assertion about where the line wraps.
   var prose = card.replace(/'\s*\n\s*\+ '/g, '');
-  ok(/your city and what you are into come from the answers you already gave/.test(prose),
+  ok(/Your city and interests are filled in from the answers you already gave/.test(prose),
      'and the card says where they came from');
 
   // Circles is how anyone finds out circles exist, so it is not behind the
@@ -3026,7 +3027,7 @@ group('the front door: no wall, and three fields behind it', function () {
      'and the list shows what a circle is rather than asking the server');
   ok(/function invitation\(host\)/.test(circles), 'there is something to show them');
   ok(/social\.authCard\(\{/.test(circles), 'with the way in underneath it');
-  ok(/Everything on the Find tab works without any of this/.test(circles),
+  ok(/Everything on Explore works without any of this/.test(circles),
      'and it says the finder needs none of it');
 
   // The inbox has nothing in it without an account, so it still waits.
@@ -3053,7 +3054,7 @@ group('the front door: no wall, and three fields behind it', function () {
   ok(/function leave\(\) \{\s*\n\s*views\.take\(\);\s*\n\s*stop\(\);/.test(circles),
      'leaving circles takes a ticket as well as cancelling the poller');
   ok(/stop: leave,/.test(circles), 'and that is what the rest of the app calls');
-  ok(/if \(!S\.user\) \{\s*\n\s*return el\('article'/.test(social),
+  ok(/if \(!S\.user\) \{\s*\n\s*return el\('div', \{ class: 'auth-page' \}/.test(social),
      'which has something to say to someone signed out');
 
   // Nothing of this reaches the static build, where there is no server at all.
@@ -4242,10 +4243,20 @@ group('something specific, in their own words (2026-12-28)', function () {
   ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
+group('the sign-in card says what it needs, where it needs it (2027-01-01)', function () {
+  var social = require('fs').readFileSync(path.join(root, 'src/social.js'), 'utf8');
+  ok(/side\('signup', 'Create account'\), side\('login', 'Sign in'\)/.test(social), 'both ways in are at the top, side by side');
+  ok(/'aria-describedby', note\.id/.test(social) && /'aria-invalid', 'true'/.test(social), 'a rule or a mistake belongs to its field');
+  ok(/class: 'fb-link'/.test(require('fs').readFileSync(path.join(root, 'src/app.js'), 'utf8')), 'Feedback, moved off the form on a phone, is a link at its foot');
+  ok(/username: user\.value \}/.test(social), 'changing sides keeps the username already typed');
+  ok(/catch \(e3\) \{ S\.mailErr = e3\.message; \}/.test(social), 'an email that will not send never undoes the account');
+  ok(!/el\('h3', \{ text: 'Your profile' \}\),\s*el\('p', \{ class: 'hint', text: 'Everything on this tab/.test(social), 'and one heading, not two');
+});
+
 group('a forgotten password has a way back (2027-01-01)', function () {
   var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
   var social = read('src/social.js');
-  ok(/signup \? null : el\('button'[\s\S]{0,260}'Forgot your password\?'/.test(social), 'signing in offers a reset');
+  ok(/signup \? null : el\('p'[\s\S]{0,360}'Forgot your password\?'/.test(social), 'signing in offers a reset');
   ok(/If an account has confirmed that address/.test(social), 'which does not say whether there is an account');
   ok(/var fromLink = location\.hash\.slice\(1\)[^\n]*\n\s*history\.replaceState\(\{\}, '', '\/'\);/.test(social), 'the token leaves the address bar at once');
   ok(/main\.insertBefore\(said, main\.firstChild\)/.test(social), 'what a link did is said above the views, whichever is open');

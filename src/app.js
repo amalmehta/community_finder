@@ -2439,7 +2439,9 @@
     host.appendChild(el('p', { class: 'you-legal' }, [
       el('a', { href: 'privacy.html', text: 'Privacy' }),
       ' · ',
-      el('a', { href: 'terms.html', text: 'Terms' })
+      el('a', { href: 'terms.html', text: 'Terms' }),
+      el('span', { class: 'fb-link' }, [' · ', el('button', { class: 'linkish', type: 'button',
+        onclick: function (e) { e.stopPropagation(); $('#fb-tab').click(); } }, ['Feedback'])])
     ]));
     host.appendChild(buildLine());
   }
