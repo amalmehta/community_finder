@@ -405,9 +405,17 @@ scrypt (N=16384) with a per-user random salt, compared with
 `timingSafeEqual`. Sessions are 32 random bytes in an httpOnly, SameSite=Strict
 cookie, and mutations additionally check the Origin header.
 
-No email addresses are stored, which means there is no password reset: a
-forgotten password means a new account. That was a deliberate trade — see the
-auth decision in the main README.
+An email address is optional. A confirmed one can reset a forgotten password
+(`POST /api/reset`, then `/api/reset/finish`): the link works once, for an
+hour, only its hash is stored, and using it ends every session. The answer
+never says whether an address has an account. Moving a confirmed address takes
+the current password. Without a confirmed address, a forgotten password still
+means a new account.
+
+With a confirmed address, someone can also ask to be emailed when something is
+waiting (`PATCH /api/me {"notify": true}`, off by default). Every five minutes
+the server looks for people who have been away ten minutes with something
+unseen, and sends counts only, at most once a day until they come back.
 
 ## Tests
 

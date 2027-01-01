@@ -328,8 +328,9 @@ whichever source it is.
 
 ## What is deliberately not here
 
-- **No password reset.** No email is stored at signup, by design. A forgotten
-  password means a new account
+- **No password reset without an email.** None is asked for at signup, by
+  design. Someone who never confirms one and forgets their password needs a
+  new account
 - **No end-to-end encryption.** Messages are plain text in SQLite
 - **No horizontal scaling.** One process, one SQLite file. That is appropriate
   for the size this is; it is not a cluster

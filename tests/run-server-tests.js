@@ -3002,6 +3002,194 @@ async function vet(call, name, answers) {
     ok(/are 2 reports waiting/.test(out[1].text) && /moderate reports/.test(out[1].text), 'the alert says how many and where to look');
   });
 
+  await group('a forgotten password, and emails about what is waiting (2027-01-01)', async () => {
+    const http = require('node:http');
+    const verifies = [], resets = [], waits = [], lines = [];
+    let broken = false;
+    const mailer = { transport: 'capture',
+      async sendVerification(m) { verifies.push(m); }, async sendPersonReport() {}, async sendFeedback() {}, async sendListingReport() {},
+      async sendReset(m) { resets.push(m); },
+      async sendWaiting(m) { if (broken) throw new Error('down'); waits.push(m); } };
+    const start = (opts) => new Promise((resolve) => {
+      const a = createApp(Object.assign({ file: path.join(tmp, `reset-${Math.random()}.db`), log: (l) => lines.push(l), mailer }, opts));
+      a.server.listen(0, '127.0.0.1', () => resolve(Object.assign(a, { port: a.server.address().port })));
+    });
+    const on = await start({ limits: { resetsPerIpPerHour: 20, signupsPerIpPerHour: 50 } });
+    const who = (app) => {
+      let cookie = '';
+      return async (method, p, body, headers) => {
+        const r = await fetch(`http://127.0.0.1:${app.port}${p}`, { method,
+          headers: Object.assign({ 'Content-Type': 'application/json' }, cookie ? { Cookie: cookie } : {}, headers), body: body && JSON.stringify(body) });
+        const text = await r.text();
+        const set = r.headers.get('set-cookie');
+        if (set) cookie = set.split(';')[0];
+        return { status: r.status, text, data: JSON.parse(text) };
+      };
+    };
+    const beat = () => new Promise((d) => setTimeout(d, 30));
+    const OLD = 'hunter2hunter', NEW = 'a-better-one-9';
+    const join = async (app, username, email) => {
+      const c = who(app);
+      const id = (await c('POST', '/api/signup', { username, password: OLD, ageOk: true })).data.user.id;
+      if (email) {
+        await c('POST', '/api/email', { email });
+        await c('GET', '/api/verify?token=' + new URL(verifies[verifies.length - 1].link).searchParams.get('token'));
+      }
+      return { c, id };
+    };
+
+    // ---- the reset
+    const ann = await join(on, 'ann_p', 'ann@example.com');
+    const guest = who(on);
+    const yes = await guest('POST', '/api/reset', { email: ' Ann@Example.com ' });
+    const no = await guest('POST', '/api/reset', { email: 'nobody@example.com' });
+    await beat();
+    ok(yes.status === 202 && no.status === 202 && yes.text === no.text, 'the answer never says who has an account');
+    eq(resets.length, 1, 'only a confirmed address is written to');
+    ok(resets[0].to === 'ann@example.com' && resets[0].username === 'ann_p', 'with the username, which may be forgotten too');
+    const link = new URL(resets[0].link), token = link.hash.slice(1);
+    ok(link.pathname === '/reset' && !link.search && token.length === 64, 'the token is after the #, out of every log');
+    ok(!JSON.stringify(on.store.db.prepare('SELECT * FROM password_resets').all()).includes(token), 'and only its hash is stored');
+
+    await join(on, 'una_p');
+    const una = who(on); await una('POST', '/api/login', { username: 'una_p', password: OLD });
+    await una('POST', '/api/email', { email: 'una@example.com' });
+    await guest('POST', '/api/reset', { email: 'una@example.com' }); await beat();
+    eq(resets.length, 1, 'an address nobody confirmed gets nothing');
+
+    eq((await guest('POST', '/api/reset/finish', { token, password: 'short' })).status, 400, 'a short password is refused');
+    eq((await guest('POST', '/api/reset/finish', { token: 'f'.repeat(64), password: NEW })).status, 400, 'so is a made-up link');
+    const done = await guest('POST', '/api/reset/finish', { token, password: NEW });
+    ok(done.status === 200 && done.data.user.username === 'ann_p', 'the link sets a new password and signs in');
+    eq((await ann.c('GET', '/api/me')).data.user, null, 'everywhere else is signed out');
+    eq((await who(on)('POST', '/api/login', { username: 'ann_p', password: OLD })).status, 401, 'the old password is gone');
+    eq((await who(on)('POST', '/api/login', { username: 'ann_p', password: NEW })).status, 200, 'and the new one works');
+    eq((await guest('POST', '/api/reset/finish', { token, password: OLD })).status, 400, 'a link works once');
+
+    await guest('POST', '/api/reset', { email: 'ann@example.com' }); await beat();
+    const second = resets[1].link.split('#')[1];
+    on.store.db.prepare('UPDATE password_resets SET expires_at = ?').run(Date.now() - 1);
+    eq((await guest('POST', '/api/reset/finish', { token: second, password: OLD })).status, 400, 'and not after it expires');
+    for (let i = 0; i < 4; i++) await guest('POST', '/api/reset', { email: 'ann@example.com' });
+    await beat();
+    eq(resets.length, 3, 'one person gets three a day at most');
+
+    // A forged Host must not choose where the link points.
+    const forged = await new Promise((resolve, reject) => {
+      const q = http.request({ port: on.port, host: '127.0.0.1', method: 'POST', path: '/api/reset',
+        headers: { Host: 'evil.example', 'Content-Type': 'application/json' } }, (r) => { r.resume(); r.on('end', () => resolve(r.statusCode)); });
+      q.on('error', reject); q.end(JSON.stringify({ email: 'ann@example.com' }));
+    });
+    eq(forged, 503, 'with no PUBLIC_URL a link is never built from someone else\'s Host');
+
+    // ---- moving the address
+    eq((await guest('POST', '/api/email', { email: 'new@example.com' })).status, 403, 'moving a confirmed address takes the password');
+    eq((await guest('POST', '/api/email', { email: 'new@example.com', password: NEW })).status, 202, 'and goes ahead with it');
+    eq((await guest('GET', '/api/me')).data.user.email, 'ann@example.com', 'the old address stays until the new one is confirmed');
+    await guest('GET', '/api/verify?token=' + new URL(verifies[verifies.length - 1].link).searchParams.get('token'));
+    eq((await guest('GET', '/api/me')).data.user.email, 'new@example.com', 'then it moves');
+
+    // ---- what is waiting
+    const db = on.store.db, MIN = 60000, HR = 3600000;
+    const bob = await join(on, 'bob_p', 'bob@example.com'), cat = await join(on, 'cat_p', 'cat@example.com');
+    eq((await una('PATCH', '/api/me', { notify: true })).status, 400, 'emails need a confirmed address');
+    const away = (ms) => db.prepare('UPDATE users SET last_seen = ? WHERE id = ?').run(Date.now() - ms, bob.id);
+    const conn = on.store.createAccepted(cat.id, bob.id) || db.prepare('SELECT MAX(id) AS id FROM connections').get().id;
+    const say = (ms, from = cat.id) => db.prepare('INSERT INTO messages (connection_id, sender_id, body, created_at) VALUES (?, ?, ?, ?)')
+      .run(Number(conn), from, 'private words', Date.now() - ms);
+    db.prepare('UPDATE connections SET decided_at = ?').run(Date.now() - 90 * HR);
+    say(20 * MIN); away(HR);
+    eq(await on.sweepWaiting(), 0, 'nobody is written to until they ask');
+    eq((await bob.c('PATCH', '/api/me', { notify: true })).data.user.notify, true, 'someone asks');
+    say(5 * MIN); db.prepare('DELETE FROM messages WHERE created_at < ?').run(Date.now() - 10 * MIN); away(HR);
+    eq(await on.sweepWaiting(), 0, 'something new is given ten minutes to be seen');
+    say(20 * MIN); away(5 * MIN);
+    eq(await on.sweepWaiting(), 0, 'nobody is written to just after being here');
+    away(HR);
+    eq(await on.sweepWaiting(), 1, 'then one email goes');
+    ok(waits[0].to === 'bob@example.com' && waits[0].counts.message === 2, 'counting everything since they were here');
+    ok(!/private words|cat_p/.test(JSON.stringify(waits[0])), 'with nothing said, and nobody named');
+    say(15 * MIN);
+    eq(await on.sweepWaiting(), 0, 'more messages the same day are not more emails');
+    db.prepare('UPDATE users SET notified_at = ? WHERE id = ?').run(Date.now() - 25 * HR, bob.id); away(50 * HR);
+    eq(await on.sweepWaiting(), 1, 'a day later, something newer is');
+    db.prepare('UPDATE users SET notified_at = ? WHERE id = ?').run(Date.now() - 25 * HR, bob.id);
+    db.prepare('UPDATE messages SET created_at = ?').run(Date.now() - 30 * HR);
+    eq(await on.sweepWaiting(), 0, 'the same things are never sent twice');
+    db.prepare('DELETE FROM messages').run(); say(20 * MIN, bob.id); away(HR);
+    db.prepare('UPDATE users SET notified_at = 0').run();
+    eq(await on.sweepWaiting(), 0, 'nor is anything of your own');
+    say(20 * MIN); broken = true;
+    eq(await on.sweepWaiting(), 0, 'when the mail is down nothing is sent');
+    broken = false;
+    eq(await on.sweepWaiting(), 1, 'and it goes once it is back');
+    db.prepare('UPDATE users SET notified_at = 0').run(); on.store.block(bob.id, cat.id);
+    eq(await on.sweepWaiting(), 0, 'nobody you blocked can cause one');
+    db.prepare('DELETE FROM blocks').run();
+
+    // Every kind, through the tables they live in.
+    const t = Date.now() - 20 * MIN, put = (sql, ...a) => Number(db.prepare(sql).run(...a).lastInsertRowid);
+    db.prepare('DELETE FROM messages').run(); db.prepare('DELETE FROM connections').run();
+    put("INSERT INTO connections (from_id, to_id, status, intro, created_at) VALUES (?, ?, 'pending', 'hi', ?)", cat.id, bob.id, t);
+    put("INSERT INTO connections (from_id, to_id, status, intro, created_at, decided_at) VALUES (?, ?, 'accepted', 'hi', ?, ?)", bob.id, cat.id, t, t);
+    const mk = (host) => on.store.createCircle({ name: 'C', city: 'Boston', blurb: '', question: '', cap: 6, minTrust: 0, hostId: host, interests: [] });
+    const mine = mk(bob.id), theirs = mk(cat.id);
+    ok(Number(mine) > 0 && Number(theirs) > 0, 'two circles to test with');
+    db.prepare('UPDATE circle_members SET joined_at = ?').run(t - HR);
+    put('INSERT OR IGNORE INTO circle_members (circle_id, user_id, joined_at) VALUES (?, ?, ?)', theirs, bob.id, t - HR);
+    put("INSERT INTO circle_messages (circle_id, sender_id, body, kind, created_at) VALUES (?, ?, 'x', 'chat', ?)", theirs, cat.id, t);
+    put("INSERT INTO circle_messages (circle_id, sender_id, body, kind, created_at) VALUES (?, NULL, 'x', 'system', ?)", theirs, t);
+    put("INSERT INTO circle_applications (circle_id, user_id, status, created_at) VALUES (?, ?, 'pending', ?)", mine, cat.id, t);
+    put("INSERT INTO circle_applications (circle_id, user_id, status, created_at, decided_at) VALUES (?, ?, 'approved', ?, ?)", theirs, bob.id, t, t);
+    put("INSERT INTO meetups (circle_id, proposer_id, title, created_at) VALUES (?, ?, 'x', ?)", theirs, cat.id, t);
+    put("INSERT INTO buddies (via, status, a_id, b_id, expires_at, created_at) VALUES ('circle', 'asked', ?, ?, ?, ?)", cat.id, bob.id, Date.now() + HR, t);
+    const pact = put("INSERT INTO buddies (via, status, a_id, b_id, created_at, paired_at) VALUES ('circle', 'active', ?, ?, ?, ?)", cat.id, bob.id, t, t);
+    put("INSERT INTO buddy_sides (buddy_id, user_id, org_id, org_name, due, plan) VALUES (?, ?, 'o', 'O', ?, 'p')", pact, bob.id, t);
+    db.prepare('UPDATE users SET notified_at = 0').run(); away(HR);
+    eq(await on.sweepWaiting(), 1, 'circles, meetups, requests and buddies count too');
+    eq(JSON.stringify(Object.entries(waits[waits.length - 1].counts).sort()),
+      JSON.stringify([['accepted', 1], ['answer', 1], ['application', 1], ['buddy', 2], ['checkin', 1], ['circle', 1], ['intro', 1], ['meetup', 1]]),
+      'each once, and the app\'s own notices not at all');
+
+    // ---- stopping them
+    const w = waits[waits.length - 1], key = w.stop.split('#')[1];
+    ok(/\/unsubscribe#\w{48}$/.test(w.stop), 'every one has a link to stop them');
+    eq((await who(on)('POST', '/api/unsubscribe', { token: '' })).status, 400, 'an empty token stops nobody\'s');
+    const press = await fetch(`http://127.0.0.1:${on.port}/api/unsubscribe?t=${key}`, { method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'List-Unsubscribe=One-Click' });
+    await press.text();
+    ok(press.status === 200 && !on.store.userById(bob.id).notify, 'a mail app\'s own button works, signed out');
+    db.prepare('UPDATE users SET notified_at = 0').run();
+    eq(await on.sweepWaiting(), 0, 'and they stop');
+    for (const p of ['/reset', '/unsubscribe']) {
+      const pg = await fetch(`http://127.0.0.1:${on.port}${p}`);
+      ok(/<html/.test(await pg.text()) && pg.status === 200, p + ' opens the app');
+    }
+    ok(!/@example|private words/.test(lines.join()) && !lines.join().includes(token) && !lines.join().includes(key), 'the log has no address, token or message');
+    on.server.close();
+
+    const few = await start({ limits: { waitingEmailsPerDay: 0 } });
+    const dee = await join(few, 'dee_p', 'dee@example.com');
+    await dee.c('PATCH', '/api/me', { notify: true });
+    const eve = await join(few, 'eve_p');
+    few.store.createRequest(eve.id, dee.id, 'hello');
+    few.store.db.prepare('UPDATE connections SET created_at = ?').run(Date.now() - 20 * MIN);
+    few.store.db.prepare('UPDATE users SET last_seen = ?').run(Date.now() - HR);
+    eq(await few.sweepWaiting(), 0, 'past the day\'s ceiling nothing is sent');
+    eq(few.store.userById(dee.id).notified_at, 0, 'and it is still owed, not lost');
+    few.server.close();
+
+    const out = [];
+    const real = require(path.join(__dirname, '..', 'server', 'mail.js')).createMailer({
+      env: { MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_k', MAIL_FROM: 'a@b.org' },
+      fetch: async (u, init) => { out.push(JSON.parse(init.body)); return new Response('{"id":"1"}', { status: 200 }); } });
+    await real.sendReset({ to: 'o@b.org', link: 'https://x/reset#k', display: 'Sam', username: 'sam' });
+    await real.sendWaiting({ to: 'o@b.org', display: 'Sam', counts: { message: 1, circle: 3 }, open: 'https://x/', stop: 'https://x/unsubscribe#k', oneClick: 'https://x/api/unsubscribe?t=k' });
+    ok(/https:\/\/x\/reset#k/.test(out[0].text) && /username is sam/.test(out[0].text), 'the reset email has the link and the username');
+    ok(/- A new message\n- 3 new messages in your circles\n\nhttps/.test(out[1].text), 'the other says only what there is');
+    eq(out[1].headers['List-Unsubscribe'], '<https://x/api/unsubscribe?t=k>', 'and carries the header mail apps read');
+  });
+
   await group('an older address moves to the real one (2026-12-31)', async () => {
     const ask = (port, p, host) => new Promise((resolve, reject) => {
       require('node:http').get({ host: '127.0.0.1', port, path: p, agent: false, headers: { Host: host } }, (r) => {

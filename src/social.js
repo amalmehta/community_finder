@@ -28,6 +28,88 @@
   // Twenty-nine lines of a screen that no longer exists.
 
   /**
+   * Show, beside a password. Until an address is confirmed there is no reset,
+   * so a typo in a new password is an account you cannot get back into. It is
+   * a choice, made each time; the form goes back to dots when it is sent.
+   */
+  function peekButton(pass) {
+    var peek = el('button', { class: 'linkish pw-peek', type: 'button', 'aria-pressed': 'false',
+      'aria-label': 'Show password', onclick: function () {
+        var on = pass.type === 'password';
+        pass.type = on ? 'text' : 'password';
+        peek.setAttribute('aria-pressed', on ? 'true' : 'false');
+        peek.textContent = on ? 'Hide' : 'Show';
+      } }, ['Show']);
+    return peek;
+  }
+
+  /** Asking for a reset link. The answer is the same whether or not anyone
+   *  has that address, and the wording has to be too. */
+  function forgotCard(opts) {
+    var err = errLine();
+    var email = el('input', { type: 'email', id: 'fg-email', required: true, autocomplete: 'email', placeholder: 'you@example.com' });
+    var back = el('button', { class: 'linkish', type: 'button', onclick: function () {
+      form.parentNode.replaceChild(authCard(Object.assign({}, opts, { mode: 'login' })), form);
+    } }, ['Back to sign in']);
+    var form = el('form', { class: 'card auth-card', onsubmit: async function (e) {
+      e.preventDefault();
+      err.hidden = true;
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        await api('POST', '/api/reset', { email: email.value.trim() });
+        Array.prototype.forEach.call(form.querySelectorAll('.fg-ask'), function (n) { n.remove(); });
+        form.insertBefore(el('p', { class: 'hint', role: 'status',
+          text: 'If an account has confirmed that address, a link is on its way. It works once, for an hour. Look in spam too.' }), err);
+        back.focus();
+      } catch (e2) { showErr(err, e2); btn.disabled = false; }
+    } }, [
+      el('h2', { class: 'gate-head', text: 'Forgot your password?' }),
+      el('p', { class: 'hint fg-ask', text: 'Enter the address you confirmed on You. An account with no confirmed address cannot be reset.' }),
+      el('label', { class: 'field fg-ask' }, [el('span', { text: 'Email' }), email]),
+      err,
+      el('div', { class: 'actions' }, [el('button', { class: 'btn fg-ask', type: 'submit' }, ['Send a link']), back])
+    ]);
+    return form;
+  }
+
+  /** Where the link in that email lands: one field, in a sheet. */
+  function resetSheet(token) {
+    var err = errLine();
+    var pass = el('input', { type: 'password', id: 'rs-pass', required: true, minlength: '8',
+      autocomplete: 'new-password', placeholder: 'at least 8 characters' });
+    var form = el('form', { onsubmit: async function (e) {
+      e.preventDefault();
+      err.hidden = true;
+      var btn = form.querySelector('button[type="submit"]');
+      btn.disabled = true;
+      try {
+        await api('POST', '/api/reset/finish', { token: token, password: pass.value });
+        // Signed in now, perhaps as someone else: start clean.
+        location.replace('/?tab=you');
+      } catch (e2) { showErr(err, e2); btn.disabled = false; }
+    } }, [
+      el('label', { class: 'field' }, [el('span', { text: 'New password' }),
+        el('span', { class: 'pw-wrap' }, [pass, peekButton(pass)])]),
+      el('p', { class: 'hint', text: 'This signs you out everywhere else.' }),
+      err,
+      el('div', { class: 'actions' }, [el('button', { class: 'btn', type: 'submit' }, ['Save password'])])
+    ]);
+    var dlg = el('dialog', { class: 'sheet', 'aria-labelledby': 'rs-title' }, [
+      el('span', { class: 'grabber', 'aria-hidden': 'true' }),
+      el('div', { class: 'sheet-top' }, [
+        el('h3', { id: 'rs-title', text: 'Set a new password' }),
+        el('button', { class: 'linkish', type: 'button', onclick: function () { dlg.close(); } }, ['Cancel'])
+      ]),
+      el('div', { class: 'sheet-body' }, [form])
+    ]);
+    dlg.addEventListener('close', function () { dlg.remove(); });
+    document.body.appendChild(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    pass.focus();
+  }
+
+  /**
    * The whole of making an account: a username, a password, and whether you
    * are eighteen.
    *
@@ -66,16 +148,7 @@
       autocomplete: signup ? 'new-password' : 'current-password',
       placeholder: signup ? 'at least 8 characters' : '' });
     var age = el('input', { type: 'checkbox', id: 'au-age', required: true });
-    // There is no password reset, so a typo in a new password is an account
-    // you cannot get back into. Show lets you check it; it is a choice, made
-    // each time, and the field goes back to dots when the form is sent.
-    var peek = el('button', { class: 'linkish pw-peek', type: 'button', 'aria-pressed': 'false',
-      'aria-label': 'Show password', onclick: function () {
-        var on = pass.type === 'password';
-        pass.type = on ? 'text' : 'password';
-        peek.setAttribute('aria-pressed', on ? 'true' : 'false');
-        peek.textContent = on ? 'Hide' : 'Show';
-      } }, ['Show']);
+    var peek = peekButton(pass);
 
     var swap = el('button', { class: 'linkish', type: 'button', onclick: function () {
       var next = authCard({ mode: signup ? 'login' : 'signup', lead: opts.lead, onDone: opts.onDone });
@@ -120,11 +193,14 @@
           + 'already gave, and the You tab can change them.'
         : 'That is everything. A city, a couple of sentences and what you are into are '
           + 'asked for later, where they are used.' }) : null,
-      signup ? el('p', { class: 'hint', text: 'No email here, so there is no password reset.' }) : null,
+      signup ? el('p', { class: 'hint', text: 'Confirm an email on You afterwards, and you can reset a forgotten password.' }) : null,
       err,
       el('div', { class: 'actions' }, [
         el('button', { class: 'btn', type: 'submit' }, [signup ? 'Make an account' : 'Sign in']),
-        swap
+        swap,
+        signup ? null : el('button', { class: 'linkish', type: 'button', onclick: function () {
+          if (form.parentNode) form.parentNode.replaceChild(forgotCard(opts), form);
+        } }, ['Forgot your password?'])
       ])
     ]);
     return form;
@@ -696,18 +772,35 @@
     var emailInput = el('input', { type: 'email', value: u.email || '', placeholder: 'you@example.com' });
     var emailMsg = el('p', { class: 'hint', hidden: true });
     var emailErr = errLine();
+    // A confirmed address can reset the password, so moving it takes the
+    // password. Asked for only once the address is being changed.
+    var emailPw = el('input', { type: 'password', autocomplete: 'current-password' });
+    var emailPwRow = el('label', { class: 'field', hidden: true }, [el('span', { text: 'Your current password' }), emailPw]);
+    emailInput.addEventListener('input', function () {
+      emailPwRow.hidden = !u.emailVerified || emailInput.value.trim().toLowerCase() === u.email;
+    });
+    var notifyCb = el('input', { type: 'checkbox', onchange: async function () {
+      emailErr.hidden = true;
+      notifyCb.disabled = true;
+      try {
+        S.user = (await api('PATCH', '/api/me', { notify: notifyCb.checked })).user;
+      } catch (e) { notifyCb.checked = !notifyCb.checked; showErr(emailErr, e); }
+      notifyCb.disabled = false;
+    } });
+    notifyCb.checked = !!u.notify;
     var directCb = el('input', { type: 'checkbox' });
     directCb.checked = u.openToDirect !== false;
 
     var emailCard = el('article', { class: 'card' }, [
       el('h3', { text: 'Email' }),
       el('p', { class: 'hint', text: u.emailVerified
-        ? 'Verified.'
-        : 'Needed before you can message anyone.' }),
+        ? 'Verified. It can also reset your password.'
+        : 'Needed before you can message anyone, or reset a forgotten password.' }),
       el('label', { class: 'field' }, [
         el('span', { text: u.emailVerified ? 'Verified address' : 'Address' }),
         emailInput
       ]),
+      emailPwRow,
       emailMsg, emailErr,
       el('div', { class: 'actions' }, [
         // Filled only while it is the thing to do. Once the address is
@@ -718,15 +811,20 @@
           var btn = ev.currentTarget;
           btn.disabled = true;
           try {
-            var out = await api('POST', '/api/email', { email: emailInput.value.trim() });
+            var out = await api('POST', '/api/email', { email: emailInput.value.trim(), password: emailPw.value || undefined });
+            emailPw.value = '';
             emailMsg.textContent = out.transport === 'file'
               ? 'Sent. This server writes mail to server/data/outbox/ and the console — open the link there to finish.'
-              : 'Sent. Check your inbox for the link.';
+              : 'Sent. Check your inbox for the link.' + (u.emailVerified ? ' Until you open it, your old address stays.' : '');
             emailMsg.hidden = false;
           } catch (e) { emailErr.textContent = e.message; emailErr.hidden = false; }
           btn.disabled = false;
         } }, [u.emailVerified ? 'Change address' : 'Send verification link'])
       ]),
+      u.emailVerified ? el('label', { class: 'check' }, [
+        notifyCb,
+        el('span', { text: 'Email me when something is waiting: messages, circles, meetups and buddies. At most one a day.' })
+      ]) : null,
       el('label', { class: 'check' }, [
         directCb,
         el('span', { text: 'Let people with a lot in common message me directly' })
@@ -908,11 +1006,25 @@
       var token = new URLSearchParams(location.search).get('token');
       try {
         await api('GET', '/api/verify?token=' + encodeURIComponent(token || ''));
-        verifyNote = { ok: true, text: 'Email verified. You can contact people now.' };
+        verifyNote = { ok: true, text: 'Email verified. You can contact people now, and choose on You whether to get emails.' };
       } catch (e) {
         verifyNote = { ok: false, text: e.message };
       }
       history.replaceState({}, '', '/');
+    }
+    // So do the links that set a new password and that stop emails. Their
+    // token is after the #, and leaves the address bar before anything else.
+    var resetToken = null;
+    if (location.pathname === '/reset' || location.pathname === '/unsubscribe') {
+      var fromLink = location.hash.slice(1), stopping = location.pathname === '/unsubscribe';
+      history.replaceState({}, '', '/');
+      if (!stopping) resetToken = fromLink;
+      else {
+        try {
+          await api('POST', '/api/unsubscribe', { token: fromLink });
+          verifyNote = { ok: true, text: 'No more of those emails. You can turn them back on from You.' };
+        } catch (e) { verifyNote = { ok: false, text: e.message }; }
+      }
     }
 
     try {
@@ -960,13 +1072,20 @@
       if (window.FYC_LAST_TAB && PEOPLE[window.FYC_LAST_TAB()]) show('circles');
     }
 
+    if (resetToken !== null) resetSheet(resetToken);
+
     if (verifyNote) {
       var banner = el('div', { class: 'notice' + (verifyNote.ok ? '' : ' bad') }, [
         el('b', { text: verifyNote.ok ? 'Done. ' : 'That did not work. ' }),
         verifyNote.text
       ]);
-      var find = document.querySelector('#view-find .wrap');
-      if (find) find.insertBefore(banner, find.firstChild);
+      // Above the views, not in one. It went in Explore, where nobody whose
+      // last tab was You (where the address is added) ever saw it, and each
+      // view clears itself when it redraws. It goes when you change tab.
+      var main = document.querySelector('main'), tabs = document.querySelector('.tabs');
+      var said = el('div', { class: 'wrap link-note', role: 'status' }, [banner]);
+      if (main) main.insertBefore(said, main.firstChild);
+      if (tabs) tabs.addEventListener('click', function () { said.remove(); }, { once: true });
     }
 
     // Held so it can be stopped — and now it is. S.counts was assigned here

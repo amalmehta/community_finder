@@ -611,9 +611,13 @@ const publicUser = (u, store) => ({
   discoverable: !!u.discoverable, createdAt: u.created_at,
   welcomer: !!u.welcomer,
   email: u.email || '', emailVerified: !!u.email_verified,
-  openToDirect: !!u.open_to_direct,
+  openToDirect: !!u.open_to_direct, notify: !!u.notify,
   interests: store.interestsOf(u.id).map((r) => ({ id: r.interest, visible: !!r.visible }))
 });
+
+// How long something has to sit unseen before it is worth an email, how long
+// between emails to someone who has not been back, and how often to look.
+const WAITING = { after: 10 * 60000, again: DAY, every: 5 * 60000 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -639,6 +643,12 @@ const DEFAULT_LIMITS = {
   // kept; the last email already says to go and look.
   reportAlertsPerDay: 20,
   verificationsPerHour: 5,
+  resetsPerIpPerHour: 5,
+  resetsPerUserPerDay: 3,
+  // The mail provider's own daily allowance is about a hundred. These two
+  // leave room in it for people confirming an address.
+  resetsPerDay: 30,
+  waitingEmailsPerDay: 40,
   circleMessagesPerHour: 120,
   applicationsPerDay: 5,
   circlesPerWeek: 2,
@@ -655,7 +665,7 @@ const VERSION = require('../package.json').version;
 function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure = false,
                     limits = {}, mailer = null, baseUrl = null, log = null, ready = {},
                     drift = {}, disclosure = {}, quiet = {}, trustProxy: hops = 0,
-                    linkedin = null, dataKey = null, reportTo = null } = {}) {
+                    linkedin = null, dataKey = null, reportTo = null, waiting = {} } = {}) {
   const L = Object.assign({}, DEFAULT_LIMITS, limits);
   // A whole number of proxies, or none. Eight is far more than anyone has,
   // and a nonsense value must not quietly mean "trust the header".
@@ -666,6 +676,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   const D = Object.assign({}, DRIFT_RULE, drift);
   const DI = Object.assign({}, DISCLOSURE, disclosure);
   const Q = Object.assign({}, QUIET, quiet);
+  const W = Object.assign({}, WAITING, waiting);
   SECURE_MODE = !!secure;
   const store = createStore(open(file));
   const sealer = makeSealer(file, dataKey);
@@ -820,6 +831,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
     const body = await readJson(req);
+    if (body.notify === true && !u.email_verified) return fail(res, 400, 'Confirm an email address first.');
     // Offering to welcome newcomers. Asked for before anything else is
     // changed, so a refusal leaves the profile as it was. A year or more is
     // the person's word: nothing here can check how long someone has lived
@@ -852,6 +864,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       discoverable: body.discoverable === undefined ? !!u.discoverable : body.discoverable !== false
     });
     if (body.openToDirect !== undefined) store.setOpenToDirect(u.id, body.openToDirect !== false);
+    if (typeof body.notify === 'boolean') store.setNotify(u.id, body.notify, crypto.randomBytes(24).toString('hex'));
     if (welcomeFor) store.setWelcomeFor(u.id, welcomeFor);
     if (body.interests) store.setInterests(u.id, cleanInterests(body.interests));
     send(res, 200, { user: publicUser(store.userById(u.id), store) });
@@ -902,8 +915,18 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const email = String(body.email || '').trim().toLowerCase();
     if (!EMAIL_RE.test(email) || email.length > 190) return fail(res, 400, 'That does not look like an email address.');
     if (store.emailInUse(email, u.id)) return fail(res, 409, 'That address is already in use.');
-
-    store.setEmail(u.id, email);
+    // A confirmed address can set a new password, so moving it is moving the
+    // account: it takes the password, as deleting does. The old one stays
+    // until the new one is confirmed, or a typo would lose both.
+    if (u.email_verified && email !== u.email) {
+      if (store.countSince('u:' + u.id, 'pwcheck', HOUR) >= 10) return fail(res, 429, 'Too many attempts. Wait an hour.');
+      store.note('u:' + u.id, 'pwcheck');
+      if (!await verifyPassword(String(body.password || ''), u.salt, u.pass)) {
+        return fail(res, 403, 'Type your current password to change the address.');
+      }
+    } else if (!u.email_verified) {
+      store.setEmail(u.id, email);
+    }
     const token = crypto.randomBytes(32).toString('hex');
     store.createVerification(token, u.id, email, VERIFY_TTL);
     store.note('u:' + u.id, 'verify');
@@ -922,6 +945,102 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     }
     send(res, 202, { sent: true, transport: mail.transport });
   });
+
+  // ---- a forgotten password ----
+  const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+  const mailFailed = (e) => { if (log) log(`${new Date().toISOString()} MAIL ${mail.transport} ${e && e.stack || e}`); };
+
+  route('POST', /^\/api\/reset$/, async (req, res) => {
+    // The Host header is whatever the caller says it is. With no PUBLIC_URL,
+    // someone could ask for a link to another person's account that points at
+    // a site of their own, so only this computer's own address will do.
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(String(req.headers.host || ''));
+    if (!baseUrl && !local) return fail(res, 503, 'This server cannot send reset links until PUBLIC_URL is set.');
+    const ip = 'ip:' + clientIp(req);
+    if (store.countSince(ip, 'reset', HOUR) >= L.resetsPerIpPerHour) return fail(res, 429, 'Too many attempts. Try again in an hour.');
+    const body = await readJson(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!EMAIL_RE.test(email) || email.length > 190) return fail(res, 400, 'That does not look like an email address.');
+    store.note(ip, 'reset');
+    const u = store.userByConfirmedEmail(email);
+    if (u && store.countSince('u:' + u.id, 'reset', DAY) < L.resetsPerUserPerDay &&
+        store.countSince('all', 'reset', DAY) < L.resetsPerDay) {
+      store.note('u:' + u.id, 'reset');
+      store.note('all', 'reset');
+      const token = crypto.randomBytes(32).toString('hex');
+      store.createReset(sha256(token), u.id, HOUR);
+      // After the #, so it never reaches a server log or a proxy.
+      const link = `${origin(req)}/reset#${token}`;
+      // Not waited for: the time an email takes would say there is an account.
+      setImmediate(() => Promise.resolve()
+        .then(() => mail.sendReset({ to: u.email, link, display: u.display, username: u.username })).catch(mailFailed));
+    }
+    // The same answer either way, and for a limit too.
+    send(res, 202, { ok: true });
+  });
+
+  route('POST', /^\/api\/reset\/finish$/, async (req, res) => {
+    const body = await readJson(req);
+    const password = String(body.password || ''), hash = sha256(body.token || '');
+    const stale = 'That link has been used or has expired. Ask for a new one.';
+    if (!store.resetIsGood(hash)) return fail(res, 400, stale);
+    if (password.length < 8) return fail(res, 400, 'Password must be at least 8 characters.');
+    const made = await hashPassword(password);
+    const id = store.useReset(hash, made.hash, made.salt);
+    if (!id) return fail(res, 400, stale);
+    const token = crypto.randomBytes(32).toString('hex');
+    store.createSession(token, id, SESSION_TTL);
+    setSession(res, token);
+    send(res, 200, { user: publicUser(store.userById(id), store) });
+  });
+
+  // ---- emails about what is waiting ----
+  // From the link in one (JSON), or a mail app's own unsubscribe button, which
+  // posts a form to the address in the header. The token can do only this.
+  route('POST', /^\/api\/unsubscribe$/, async (req, res) => {
+    const t = new URL(req.url, 'http://x').searchParams.get('t') || (await readJson(req)).token;
+    if (!store.stopNotify(t)) return fail(res, 400, 'That link does not work. You can turn these emails off on You.');
+    send(res, 200, { ok: true });
+  });
+
+  let sweeping = false;
+  /** Write to everyone with something waiting that they have not seen. By
+   *  looking, not by reacting: ten messages in a row are one email, and a
+   *  restart loses nothing. */
+  async function sweepWaiting() {
+    if (sweeping) return 0;
+    sweeping = true;
+    let sent = 0, failed = 0;
+    try {
+      for (const u of store.toNotify(W.after, W.again)) {
+        if (failed >= 3 || store.countSince('all', 'waiting', DAY) >= L.waitingEmailsPerDay) break;
+        if (store.countSince('u:' + u.id, 'waiting-failed', DAY) >= 3) continue;
+        const rows = store.waitingFor(u.id, u.last_seen);
+        const ripe = Date.now() - W.after;
+        if (!rows.some((r) => r.at > u.notified_at && r.at <= ripe)) continue;
+        const counts = {};
+        rows.forEach((r) => { counts[r.kind] = (counts[r.kind] || 0) + 1; });
+        const base = baseUrl || `http://localhost:${(server.address() || {}).port || 4000}`;
+        store.note('all', 'waiting');
+        // Marked first: a crash in between must not write to them twice.
+        store.setNotifiedAt(u.id, Date.now());
+        try {
+          await mail.sendWaiting({
+            to: u.email, display: u.display, counts, open: base + '/',
+            stop: `${base}/unsubscribe#${u.mail_token}`, oneClick: `${base}/api/unsubscribe?t=${u.mail_token}`
+          });
+          sent++;
+        } catch (e) {
+          failed++;
+          store.setNotifiedAt(u.id, u.notified_at);
+          store.note('u:' + u.id, 'waiting-failed');
+          mailFailed(e);
+        }
+      }
+    } catch (e) { mailFailed(e); } finally { sweeping = false; }
+    return sent;
+  }
+  setInterval(sweepWaiting, W.every).unref?.();
 
   // ---- a listing that has closed or changed ----
   // No account needed: the finder needs none, and the person who notices is
@@ -3007,8 +3126,8 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         const u = new URL(req.url, 'http://x');
         return send(res, 301, '', { Location: baseUrl + u.pathname + u.search, 'Cache-Control': 'public, max-age=86400' });
       }
-      // The verification link is a page; the front end reads the token from it.
-      if (pathname === '/verify') return serveStatic(req, res, '/index.html');
+      // Links in emails are pages; the front end reads the token from them.
+      if (pathname === '/verify' || pathname === '/reset' || pathname === '/unsubscribe') return serveStatic(req, res, '/index.html');
       if (pathname === '/build.json') {
         res.setHeader('Cache-Control', 'no-store');
         if (!BUILD) return fail(res, 404, 'Not found');
@@ -3044,7 +3163,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     setTimeout(() => process.exit(0), 8000).unref();
   }
 
-  return { server, store, shutdown };
+  return { server, store, shutdown, sweepWaiting };
 }
 
 module.exports = { createApp, hashPassword, verifyPassword, DEFAULT_LIMITS };

@@ -609,3 +609,8 @@ link pointed at.
 
 Led to: a link to a place, or to People, opens what it points at; feedback is
 emailed to the operator; and so is word that a person has been reported.
+
+> Yes, build those
+
+Led to: a forgotten password can be reset through a confirmed address, and
+anyone can ask for an email when something is waiting for them.
