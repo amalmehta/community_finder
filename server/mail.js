@@ -14,11 +14,12 @@ const path = require('node:path');
 function fileTransport(outbox) {
   return {
     name: 'file',
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, headers }) {
       fs.mkdirSync(outbox, { recursive: true });
       const stamp = new Date().toISOString().replace(/[:.]/g, '-');
       const file = path.join(outbox, `${stamp}-${to.replace(/[^a-z0-9@._-]/gi, '_')}.txt`);
-      fs.writeFileSync(file, `To: ${to}\nSubject: ${subject}\n\n${text}\n`);
+      fs.writeFileSync(file, `To: ${to}\nSubject: ${subject}\n` +
+        Object.entries(headers || {}).map(([k, v]) => `${k}: ${v}\n`).join('') + `\n${text}\n`);
       console.log(`\n--- email to ${to} ---\n${subject}\n${text}\n--- saved to ${file} ---\n`);
       return { ok: true, file };
     }
@@ -38,7 +39,7 @@ function resendTransport({ apiKey, from, fetch: f = (...a) => fetch(...a),
                            endpoint = 'https://api.resend.com/emails', timeoutMs = 10000 }) {
   return {
     name: 'resend',
-    async send({ to, subject, text }) {
+    async send({ to, subject, text, headers }) {
       let res;
       try {
         res = await f(endpoint, {
@@ -48,7 +49,7 @@ function resendTransport({ apiKey, from, fetch: f = (...a) => fetch(...a),
             'Content-Type': 'application/json',
             'User-Agent': 'community-finder'
           },
-          body: JSON.stringify({ from, to: [to], subject, text }),
+          body: JSON.stringify({ from, to: [to], subject, text, headers }),
           signal: AbortSignal.timeout(timeoutMs)
         });
       } catch (e) {
@@ -104,10 +105,46 @@ function createMailer({ env = process.env, transport = env.MAIL_TRANSPORT || 'fi
         subject: 'Confirm your email for Community Finder',
         text:
           `${display ? display + ',' : 'Hello,'}\n\n` +
-          'Confirm this address to turn on messaging:\n\n' +
+          'Confirm this address to turn on messaging, and to be able to reset your password:\n\n' +
           `${link}\n\n` +
           'The link is good for 24 hours. If you did not ask for this, ignore it — ' +
           'nothing happens until the link is used.\n'
+      });
+    },
+    async sendReset({ to, link, display, username }) {
+      return t.send({
+        to,
+        subject: 'Set a new password for Community Finder',
+        text:
+          `${display ? display + ',' : 'Hello,'}\n\n` +
+          `Your username is ${username}. Set a new password here:\n\n` +
+          `${link}\n\n` +
+          'The link works once, for an hour, and signs you out everywhere else. ' +
+          'If you did not ask for this, ignore it: your password has not changed.\n'
+      });
+    },
+    /** What is waiting, as counts. Who it is from and what it says stay in
+     *  the app: an inbox is read on lock screens and by other people. */
+    async sendWaiting({ to, display, counts, open, stop, oneClick }) {
+      const line = (n, one, many) => n ? `- ${n === 1 ? one : `${n} ${many}`}\n` : '';
+      return t.send({
+        to,
+        subject: 'Something is waiting for you on Community Finder',
+        text:
+          `${display},\n\nSince you were last here:\n\n` +
+          line(counts.message, 'A new message', 'new messages') +
+          line(counts.circle, 'A new message in your circles', 'new messages in your circles') +
+          line(counts.intro, 'Someone would like to talk to you', 'people would like to talk to you') +
+          line(counts.accepted, 'Someone you wrote to said yes', 'people you wrote to said yes') +
+          line(counts.application, 'Someone asked to join your circle', 'people asked to join your circles') +
+          line(counts.answer, 'A circle answered your application', 'circles answered your applications') +
+          line(counts.meetup, 'News about a meetup', 'meetups with news') +
+          line(counts.buddy, 'News about a buddy', 'buddies with news') +
+          line(counts.checkin, 'A day you planned has passed. Did you go?', 'days you planned have passed. Did you go?') +
+          `\n${open}\n\n---\n` +
+          'At most one of these a day, and none while you are using the app.\n' +
+          `Stop them: ${stop}\n`,
+        headers: { 'List-Unsubscribe': `<${oneClick}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
       });
     },
     /** What somebody made of the app, to the operator. Not who said it. */

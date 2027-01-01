@@ -4242,6 +4242,17 @@ group('something specific, in their own words (2026-12-28)', function () {
   ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
+group('a forgotten password has a way back (2027-01-01)', function () {
+  var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
+  var social = read('src/social.js');
+  ok(/signup \? null : el\('button'[\s\S]{0,260}'Forgot your password\?'/.test(social), 'signing in offers a reset');
+  ok(/If an account has confirmed that address/.test(social), 'which does not say whether there is an account');
+  ok(/var fromLink = location\.hash\.slice\(1\)[^\n]*\n\s*history\.replaceState\(\{\}, '', '\/'\);/.test(social), 'the token leaves the address bar at once');
+  ok(/main\.insertBefore\(said, main\.firstChild\)/.test(social), 'what a link did is said above the views, whichever is open');
+  ok(!/no password reset/i.test(social + read('privacy.html')), 'nothing still says there is none');
+  ok(/off until you choose it/.test(read('privacy.html')), 'the privacy page says the emails are off until chosen');
+});
+
 group('a link opens what it points at, and feedback is sent (2027-01-01)', function () {
   var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
   var app = read('src/app.js'), social = read('src/social.js');

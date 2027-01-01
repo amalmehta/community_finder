@@ -211,6 +211,7 @@ after the day one outcome and an optional line. Both people see both sides.
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 | An email address you asked to verify, and the one email with its link | Resend, the mail service, for as long as it keeps delivery logs | Resend, to deliver it. Only with `MAIL_TRANSPORT=resend`; the privacy page names it. |
 | A report that a listing is wrong: the listing and what was typed | Nowhere on the server; an email through Resend | The operator, at `REPORT_TO`. It does not say who sent it. |
+| A reset link, and, if asked for, how many things are waiting (never who or what) | An email through Resend | Resend, to deliver it, and whoever reads that inbox |
 | Feedback: the stars and the words | Nowhere on the server; an email through Resend | The operator, at `REPORT_TO`. It does not say who sent it. |
 | Word that a person was reported: how many reports are waiting, and nothing else | An email through Resend | The operator, at `REPORT_TO` |
 | Snapshots of the whole database | `deploy/data/backups/` (the last 14), and an off-site bucket through an rclone crypt remote (30 days, by the bucket's lifecycle rule) | Whoever runs the server. Encrypted before it leaves the machine; the photo key is never stored with them. |
@@ -1507,8 +1508,11 @@ world moves on.
   place has **Report it**: since 2026-12-31 a private email to the operator
   (`POST /api/listing-reports`, `REPORT_TO`), no account needed, five a day
   from one address and thirty in all. A static copy has no server to send it.
-- **No password reset**, because no email is collected at signup. A forgotten
-  password means a new account.
+- **No password reset without a confirmed email**, and none is asked for at
+  signup. Forgetting a password before adding one means a new account.
+- **Emails about what is waiting are capped** at forty a day for the whole
+  server, and reset links at thirty, to fit a free mail plan. Past that they
+  wait for the next day. Raise `waitingEmailsPerDay` with the plan.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.
 - **The production deploy has not run on a real VPS yet.** `deploy/compose.yaml`
   is validated by `docker compose config`, the preflight, the Resend transport

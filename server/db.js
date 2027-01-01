@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS verifications (
   used_at    INTEGER
 );
 
+-- A link to set a new password. Only a hash of its token is kept, so a copy
+-- of this file is not a set of keys to everyone who forgot theirs.
+CREATE TABLE IF NOT EXISTS password_resets (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
   user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -281,6 +289,7 @@ CREATE INDEX IF NOT EXISTS idx_cmsg_sender ON circle_messages(circle_id, sender_
 -- actions is the largest table here, one row per rate-limited action.
 CREATE INDEX IF NOT EXISTS idx_actions_at ON actions(at);
 CREATE INDEX IF NOT EXISTS idx_sess_exp ON sessions(expires_at);
+CREATE INDEX IF NOT EXISTS idx_reset_user ON password_resets(user_id);
 CREATE INDEX IF NOT EXISTS idx_verif_exp ON verifications(expires_at);
 CREATE INDEX IF NOT EXISTS idx_verif_used ON verifications(used_at);
 
@@ -426,6 +435,11 @@ const ADDED_COLUMNS = [
   ['users', 'welcome_for', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0'],
+  // Emails about what is waiting (2027-01-01). Off until asked for. mail_token
+  // is what the link that stops them carries: it can do that and nothing else.
+  ['users', 'notify', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'notified_at', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'mail_token', "TEXT NOT NULL DEFAULT ''"],
   ['users', 'open_to_direct', 'INTEGER NOT NULL DEFAULT 1'],
   ['users', 'suspended', 'INTEGER NOT NULL DEFAULT 0'],
   ['reports', 'resolved_at', 'INTEGER'],
@@ -770,8 +784,106 @@ function createStore(db) {
       const v = q('SELECT * FROM verifications WHERE token = ?').get(String(token || ''));
       if (!v || v.used_at || v.expires_at < now()) return null;
       q('UPDATE verifications SET used_at = ? WHERE token = ?').run(now(), token);
+      // Two people can have asked for one address while neither had confirmed
+      // it. A reset link finds the account by address, so only one may hold it.
+      if (q('SELECT 1 FROM users WHERE email = ? AND email_verified = 1 AND id != ?').get(v.email, v.user_id)) return null;
       q('UPDATE users SET email = ?, email_verified = 1 WHERE id = ?').run(v.email, v.user_id);
+      // A reset link sent to the address this replaces stops working.
+      q('DELETE FROM password_resets WHERE user_id = ?').run(v.user_id);
       return v.user_id;
+    },
+
+    // ---- a forgotten password ----
+    userByConfirmedEmail(email) {
+      return q('SELECT * FROM users WHERE email = ? AND email_verified = 1 AND suspended = 0')
+        .get(String(email).toLowerCase());
+    },
+    createReset(hash, userId, ttlMs) {
+      q('DELETE FROM password_resets WHERE user_id = ?').run(userId);
+      q('INSERT INTO password_resets (token, user_id, expires_at) VALUES (?, ?, ?)').run(hash, userId, now() + ttlMs);
+    },
+    resetIsGood(hash) {
+      return !!q(`SELECT 1 FROM password_resets r JOIN users u ON u.id = r.user_id
+                  WHERE r.token = ? AND r.expires_at > ? AND u.suspended = 0`).get(hash, now());
+    },
+    /** Spend a reset: the new password, every session ended, and nothing
+     *  half-finished left that could move the account to another address.
+     *  Returns the user id, or null if the link is no longer good. */
+    useReset(hash, pass, salt) {
+      return tx(() => {
+        if (!S.resetIsGood(hash)) return null;
+        const id = q('SELECT user_id FROM password_resets WHERE token = ?').get(hash).user_id;
+        q('UPDATE users SET pass = ?, salt = ? WHERE id = ?').run(pass, salt, id);
+        q('DELETE FROM sessions WHERE user_id = ?').run(id);
+        q('DELETE FROM password_resets WHERE user_id = ?').run(id);
+        q('DELETE FROM verifications WHERE user_id = ? AND used_at IS NULL').run(id);
+        return id;
+      });
+    },
+
+    // ---- emails about what is waiting ----
+    setNotify(userId, on, token) {
+      q(`UPDATE users SET notify = ?, mail_token = CASE WHEN mail_token = '' THEN ? ELSE mail_token END
+         WHERE id = ?`).run(on ? 1 : 0, token || '', userId);
+    },
+    stopNotify(token) {
+      if (!token) return false;
+      return q('UPDATE users SET notify = 0 WHERE mail_token = ?').run(String(token)).changes > 0;
+    },
+    setNotifiedAt(userId, at) {
+      q('UPDATE users SET notified_at = ? WHERE id = ?').run(at, userId);
+    },
+    /** Who could be written to now: away for a while, and not written to since
+     *  they were last here unless that was long enough ago. */
+    toNotify(awayMs, againMs) {
+      const t = now();
+      return q(`SELECT * FROM users WHERE notify = 1 AND email_verified = 1 AND suspended = 0
+                  AND last_seen < ? AND (notified_at <= last_seen OR notified_at < ?)
+                ORDER BY notified_at ASC LIMIT 500`).all(t - awayMs, t - againMs);
+    },
+    /**
+     * What has happened for one person since `since`, as [{ kind, at }], and
+     * never who did it or what was said. Their own doings are left out. A few
+     * of these are stamped by whoever completed them, which can be this
+     * person in the very request that last marked them as here: those count
+     * only from a little later.
+     */
+    waitingFor(userId, since) {
+      const u = userId, later = since + 15000;
+      const clear = (who) => `NOT EXISTS (SELECT 1 FROM blocks k
+        WHERE (k.blocker_id = ${Number(u)} AND k.blocked_id = ${who}) OR (k.blocked_id = ${Number(u)} AND k.blocker_id = ${who}))`;
+      return q(`
+        SELECT 'message' AS kind, m.created_at AS at FROM messages m JOIN connections c ON c.id = m.connection_id
+          WHERE (c.from_id = ?1 OR c.to_id = ?1) AND c.status = 'accepted' AND m.sender_id != ?1
+            AND m.created_at > ?2 AND ${clear('m.sender_id')}
+        UNION ALL SELECT 'intro', c.created_at FROM connections c
+          WHERE c.to_id = ?1 AND c.status = 'pending' AND c.created_at > ?2 AND ${clear('c.from_id')}
+        UNION ALL SELECT 'accepted', c.decided_at FROM connections c
+          WHERE c.from_id = ?1 AND c.status = 'accepted' AND c.intro != '' AND c.decided_at > ?2 AND ${clear('c.to_id')}
+        UNION ALL SELECT 'circle', m.created_at FROM circle_messages m
+          JOIN circle_members me ON me.circle_id = m.circle_id AND me.user_id = ?1
+          JOIN circles c ON c.id = m.circle_id AND c.status = 'open'
+          WHERE m.kind != 'system' AND m.sender_id IS NOT ?1 AND m.created_at > ?2 AND m.created_at > me.joined_at
+            AND m.id > me.last_read_id AND ${clear('COALESCE(m.sender_id, 0)')}
+        UNION ALL SELECT 'application', a.created_at FROM circle_applications a
+          JOIN circle_members me ON me.circle_id = a.circle_id AND me.user_id = ?1 AND me.role = 'host'
+          JOIN circles c ON c.id = a.circle_id AND c.status = 'open'
+          WHERE a.status = 'pending' AND a.created_at > ?2 AND ${clear('a.user_id')}
+        UNION ALL SELECT 'answer', a.decided_at FROM circle_applications a
+          JOIN circles c ON c.id = a.circle_id AND c.status = 'open'
+          WHERE a.user_id = ?1 AND a.status IN ('approved', 'declined') AND a.decided_at > ?2
+        UNION ALL SELECT 'meetup', CASE WHEN m.confirmed_at > ?3 THEN m.confirmed_at ELSE m.created_at END FROM meetups m
+          JOIN circle_members me ON me.circle_id = m.circle_id AND me.user_id = ?1
+          JOIN circles c ON c.id = m.circle_id AND c.status = 'open'
+          WHERE m.status IN ('proposed', 'on')
+            AND ((m.proposer_id != ?1 AND m.created_at > ?2 AND m.created_at > me.joined_at) OR m.confirmed_at > ?3)
+        UNION ALL SELECT 'buddy', b.created_at FROM buddies b
+          WHERE b.b_id = ?1 AND b.status = 'asked' AND b.expires_at > ?4 AND b.created_at > ?2 AND ${clear('b.a_id')}
+        UNION ALL SELECT 'buddy', b.paired_at FROM buddies b
+          WHERE (b.a_id = ?1 OR b.b_id = ?1) AND b.status = 'active' AND b.paired_at > ?3
+        UNION ALL SELECT 'checkin', s.due FROM buddy_sides s JOIN buddies b ON b.id = s.buddy_id
+          WHERE s.user_id = ?1 AND b.status = 'active' AND s.outcome IS NULL AND s.due > ?2 AND s.due <= ?4
+        LIMIT 1000`).all(u, since, later, now());
     },
     setOpenToDirect(userId, on) {
       q('UPDATE users SET open_to_direct = ? WHERE id = ?').run(on ? 1 : 0, userId);
@@ -1663,6 +1775,7 @@ function createStore(db) {
         account: {
           username: u.username, display: u.display, city: u.city, bio: u.bio,
           email: u.email || null, emailVerified: !!u.email_verified,
+          emailsAboutWaiting: !!u.notify,
           discoverable: !!u.discoverable, openToDirect: !!u.open_to_direct,
           welcomer: u.welcomer ? new Date(u.welcomer).toISOString() : null,
           welcomeFor: (u.welcome_for || '').split(',').filter(Boolean),
@@ -1761,6 +1874,7 @@ function createStore(db) {
       const t = now();
       q('DELETE FROM actions WHERE at < ?').run(t - 7 * 86400000);
       q('DELETE FROM sessions WHERE expires_at < ?').run(t);
+      q('DELETE FROM password_resets WHERE expires_at < ?').run(t);
       // Verification rows were never cleared. One is written per address
       // confirmed, it is single-use and short-lived, and it holds the email
       // — so a table of addresses grew for the life of the install, every

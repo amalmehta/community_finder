@@ -2337,3 +2337,7 @@ main { overflow-x: clip; }
 .sheet .way-ico { color: #fff; }
 
 @media print { .hero-art, .row-pic, .detail-pic, .thumb, .start-scene { display: none !important; } }
+
+/* What a link from an email did, above whichever view is open. */
+.link-note { padding-bottom: var(--s5); }
+.link-note .notice { margin: 0; }
