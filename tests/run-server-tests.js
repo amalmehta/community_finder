@@ -1238,7 +1238,7 @@ async function vet(call, name, answers) {
   await group('static files and safety of the server itself', async () => {
     const r = await fetch(base + '/');
     eq(r.status, 200, 'the app itself is served');
-    ok((await r.text()).indexOf('community_finder') !== -1, 'and it is the right page');
+    ok((await r.text()).indexOf('<title>Community Finder</title>') !== -1, 'and it is the right page');
 
     eq((await got('/assets/styles.css')).status, 200, 'the stylesheet is served');
     eq((await got('/src/match.js')).status, 200, 'front-end scripts are served');
@@ -2890,6 +2890,55 @@ async function vet(call, name, answers) {
     ok(!after.data.user, 'and the session does not outlive the account');
   });
 
+  await group('reporting a listing, privately (2026-12-31)', async () => {
+    const got = [], lines = [];
+    let broken = false;
+    const start = (opts) => new Promise((resolve) => {
+      const a = createApp(Object.assign({ file: path.join(tmp, `reports-${got.length}-${Math.random()}.db`),
+        log: (l) => lines.push(l),
+        mailer: { transport: 'capture', async sendVerification() {},
+          async sendListingReport(m) { if (broken) throw new Error('secret detail'); got.push(m); } } }, opts));
+      a.server.listen(0, '127.0.0.1', () => resolve({ a, at: `http://127.0.0.1:${a.server.address().port}` }));
+    });
+    const say = async (at, body, headers) => {
+      const r = await fetch(at + '/api/listing-reports', { method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json' }, headers), body: JSON.stringify(body) });
+      return { status: r.status, text: await r.text() };
+    };
+    const org = globalThis.FYC.allOrgs()[0];
+    const on = await start({ reportTo: 'owner@example.org', limits: { listingReportsPerIpPerDay: 3 } });
+    const me = await (await fetch(on.at + '/api/me')).text();
+    ok(/"listingReports":true/.test(me) && !/owner@/.test(me), 'the page learns reports are on, not whose inbox it is');
+    const first = await say(on.at, { listing: org.id, text: ' It closed. ' });
+    eq(first.status, 202, 'no account is needed');
+    ok(!/owner@/.test(first.text), 'and the answer does not name the inbox');
+    eq(got[0].to, 'owner@example.org', 'it goes to the operator');
+    eq(got[0].text, 'It closed.', 'with what was typed');
+    ok(got[0].listing.indexOf(org.name) !== -1 && got[0].url === org.url, 'and the listing, from our own data');
+    eq((await say(on.at, { listing: 'made-up', text: 'x' })).status, 400, 'a listing that does not exist is refused');
+    eq((await say(on.at, { listing: org.id, text: '  ' })).status, 400, 'so is an empty report');
+    eq((await say(on.at, { listing: org.id, text: 'x'.repeat(501) })).status, 400, 'and a very long one');
+    eq((await say(on.at, { listing: org.id, text: 'x' }, { Origin: 'https://evil.example' })).status, 403, 'and one from another site');
+    const u = globalThis.FYC.buildUniversal('Zzyzxville', Object.keys(globalThis.FYC.INTERESTS))[0];
+    eq((await say(on.at, { listing: u.id, text: 'dead link' })).status, 202, 'a national directory can be reported');
+    eq(got[1].listing, u.id, 'by id alone');
+    broken = true;
+    const bad = await say(on.at, { listing: org.id, text: 'x' });
+    ok(bad.status === 502 && !/secret/.test(bad.text), 'a failed send says so without the reason');
+    broken = false;
+    eq((await say(on.at, { listing: org.id, text: 'x' })).status, 429, 'one address gets a few a day');
+    ok(!/It closed|owner@/.test(lines.join()), 'the log has neither the words nor the inbox');
+    on.a.server.close();
+    const all = await start({ reportTo: 'owner@example.org', limits: { listingReportsPerDay: 1 } });
+    await say(all.at, { listing: org.id, text: 'x' });
+    eq((await say(all.at, { listing: org.id, text: 'x' })).status, 429, 'and everybody together has a ceiling');
+    all.a.server.close();
+    const off = await start({});
+    eq((await say(off.at, { listing: org.id, text: 'x' })).status, 404, 'with no inbox set there is nothing to send to');
+    ok(/"listingReports":false/.test(await (await fetch(off.at + '/api/me')).text()), 'and the page is told');
+    off.a.server.close();
+  });
+
   await group('production: PUBLIC_URL, Resend and the preflight (2026-12-15)', async () => {
     const http = require('node:http');
     const { execFileSync } = require('node:child_process');
@@ -2900,7 +2949,7 @@ async function vet(call, name, answers) {
     const good = {
       SECURE: '1', TRUST_PROXY: '1', PUBLIC_URL: 'https://community.example.org',
       MAIL_TRANSPORT: 'resend', RESEND_API_KEY: 're_test_123', MAIL_FROM: 'Community Finder <hello@mail.example.org>',
-      DATA_KEY: Buffer.alloc(32, 7).toString('base64'),
+      DATA_KEY: Buffer.alloc(32, 7).toString('base64'), REPORT_TO: 'me@example.org',
       LINKEDIN_CLIENT_ID: 'id', LINKEDIN_CLIENT_SECRET: 'secret'
     };
     const check = (over) => checkProduction(Object.assign({}, good, over));
@@ -2928,6 +2977,9 @@ async function vet(call, name, answers) {
     ok(has(check({ MAIL_FROM: 'Community Finder' }), /no email address/), 'a sender with no address in it is an error');
     ok(check({ RESEND_API_KEY: 'sk_live_x' }).warnings.some((w) => /re_/.test(w)),
        'a key that does not look like Resend\'s is a warning');
+    ok(check({ REPORT_TO: '' }).warnings.some((w) => /REPORT_TO/.test(w)), 'no REPORT_TO is a warning: no reports');
+    const badInbox = check({ REPORT_TO: 'me@example.org, you@example.org' });
+    ok(has(badInbox, /REPORT_TO/) && !/me@example/.test(badInbox.errors.join()), 'two addresses is an error, and the log does not repeat them');
     ok(has(check({ DATA_KEY: 'c2hvcnQ=' }), /32 bytes/), 'a short DATA_KEY is an error');
     ok(check({ DATA_KEY: undefined }).warnings.some((w) => /DATA_KEY/.test(w)), 'no DATA_KEY is a warning');
     ok(has(check({ LINKEDIN_FAKE: '1' }), /LINKEDIN_FAKE/), 'LINKEDIN_FAKE is an error');

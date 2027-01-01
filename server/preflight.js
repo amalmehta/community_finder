@@ -51,6 +51,8 @@ function serverOptions(env) {
         redirectUri: linkedinRedirectOf(env)
       } : null,
     dataKey: env.DATA_KEY || null,
+    // The inbox for "this listing is wrong". Unset, the app offers no form.
+    reportTo: String(env.REPORT_TO || '').trim() || null,
     // Links in emails are built from this, never from the request's Host
     // header, which the caller writes. Unset (a developer's machine), they
     // fall back to the Host header.
@@ -75,7 +77,7 @@ function checkProduction(env) {
 
   const base = publicUrlOf(env);
   if (!env.PUBLIC_URL) {
-    errors.push('PUBLIC_URL is not set. Verification links are built from it, e.g. PUBLIC_URL=https://community.amalmehta.com');
+    errors.push('PUBLIC_URL is not set. Verification links are built from it, e.g. PUBLIC_URL=https://communityfinder.app');
   } else if (!base) {
     errors.push(`PUBLIC_URL=${JSON.stringify(env.PUBLIC_URL)} is not a bare origin. Give scheme and host only, no path.`);
   } else if (!base.startsWith('https://')) {
@@ -90,10 +92,17 @@ function checkProduction(env) {
   } else if (transport === 'resend') {
     if (!env.RESEND_API_KEY) errors.push('MAIL_TRANSPORT=resend needs RESEND_API_KEY.');
     else if (!/^re_/.test(env.RESEND_API_KEY)) warnings.push('RESEND_API_KEY does not start with "re_", which Resend keys do. Check it was pasted whole.');
-    if (!env.MAIL_FROM) errors.push('MAIL_TRANSPORT=resend needs MAIL_FROM, an address on a domain verified in Resend, e.g. "Community Finder <hello@mail.amalmehta.com>".');
+    if (!env.MAIL_FROM) errors.push('MAIL_TRANSPORT=resend needs MAIL_FROM, an address on a domain verified in Resend, e.g. "Community Finder <hello@mail.communityfinder.app>".');
     else if (!/@[^\s@>]+\.[^\s@>]+/.test(env.MAIL_FROM)) errors.push(`MAIL_FROM=${JSON.stringify(env.MAIL_FROM)} has no email address in it.`);
   } else {
     errors.push(`MAIL_TRANSPORT=${JSON.stringify(transport)} is not a transport this server has. Use "resend".`);
+  }
+
+  // The value is never printed: it is somebody's own address, and this is a log.
+  if (!String(env.REPORT_TO || '').trim()) {
+    warnings.push('REPORT_TO is not set, so nobody can report a listing that is wrong. Set it to the inbox those should go to.');
+  } else if (!/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]{2,}$/.test(String(env.REPORT_TO).trim())) {
+    errors.push('REPORT_TO is not one plain email address.');
   }
 
   if (env.DATA_KEY) {

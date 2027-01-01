@@ -22,6 +22,14 @@ const cleanGoal = (x) => (typeof x === 'string' && globalThis.FYC.goals.get(x) ?
 fs.readdirSync(path.join(ROOT, 'src/data')).filter((f) => /^city-.+\.js$/.test(f)).sort()
   .forEach((f) => require(path.join(ROOT, 'src/data', f)));
 
+// Every listing there is, so a report can only be about a real one and the
+// email names it from our own data. The national directories are listed by id:
+// their names have the city somebody typed in them.
+require(path.join(ROOT, 'src/data/universal.js'));
+const LISTINGS = new Map();
+globalThis.FYC.buildUniversal('', Object.keys(INTERESTS)).forEach((o) => LISTINGS.set(o.id, { label: o.id, url: '' }));
+globalThis.FYC.allOrgs().forEach((o) => LISTINGS.set(o.id, { label: `${o.name} (${o.id})`, url: o.url }));
+
 /** What two people mean by the same city: the curated city it falls in, or
  *  else the words before a comma, without case or a leading "the". */
 function cityKey(x) {
@@ -620,6 +628,11 @@ const DEFAULT_LIMITS = {
   requestsPerHour: 3,
   messagesPerHour: 60,
   reportsPerDay: 10,
+  // Listing reports need no account, and each one is an email. The ceiling for
+  // everybody together keeps a script from using up the day's mail, which the
+  // verification links need too.
+  listingReportsPerIpPerDay: 5,
+  listingReportsPerDay: 30,
   verificationsPerHour: 5,
   circleMessagesPerHour: 120,
   applicationsPerDay: 5,
@@ -637,7 +650,7 @@ const VERSION = require('../package.json').version;
 function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure = false,
                     limits = {}, mailer = null, baseUrl = null, log = null, ready = {},
                     drift = {}, disclosure = {}, quiet = {}, trustProxy: hops = 0,
-                    linkedin = null, dataKey = null } = {}) {
+                    linkedin = null, dataKey = null, reportTo = null } = {}) {
   const L = Object.assign({}, DEFAULT_LIMITS, limits);
   // A whole number of proxies, or none. Eight is far more than anyone has,
   // and a nonsense value must not quietly mean "trust the header".
@@ -795,7 +808,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
 
   route('GET', /^\/api\/me$/, async (req, res) => {
     const u = currentUser(req);
-    send(res, 200, { user: u ? publicUser(u, store) : null });
+    send(res, 200, { user: u ? publicUser(u, store) : null, listingReports: !!reportTo });
   });
 
   route('PATCH', /^\/api\/me$/, async (req, res) => {
@@ -903,6 +916,33 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       return fail(res, 502, 'Could not send the email just now. Try again in a few minutes.');
     }
     send(res, 202, { sent: true, transport: mail.transport });
+  });
+
+  // ---- a listing that has closed or changed ----
+  // No account needed: the finder needs none, and the person who notices is
+  // usually only passing. It goes to the operator's inbox and is not kept.
+  route('POST', /^\/api\/listing-reports$/, async (req, res) => {
+    if (!reportTo) return fail(res, 404, 'This server does not take reports.');
+    const ip = 'ip:' + clientIp(req);
+    if (store.countSince(ip, 'listing', DAY) >= L.listingReportsPerIpPerDay ||
+        store.countSince('all', 'listing', DAY) >= L.listingReportsPerDay) {
+      return fail(res, 429, 'That is enough reports for today. Try again tomorrow.');
+    }
+    const body = await readJson(req);
+    const listing = LISTINGS.get(String(body.listing || ''));
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!listing) return fail(res, 400, 'No such listing.');
+    if (!text) return fail(res, 400, 'Say what is wrong with it.');
+    if (text.length > 500) return fail(res, 400, 'Keep it under 500 characters.');
+    store.note(ip, 'listing');
+    store.note('all', 'listing');
+    try {
+      await mail.sendListingReport({ to: reportTo, listing: listing.label, url: listing.url, text });
+    } catch (e) {
+      if (log) log(`${new Date().toISOString()} MAIL ${mail.transport} ${e && e.stack || e}`);
+      return fail(res, 502, 'Could not send that just now. Try again in a few minutes.');
+    }
+    send(res, 202, { sent: true });
   });
 
   route('GET', /^\/api\/verify$/, async (req, res) => {

@@ -919,6 +919,7 @@
       var me = await api('GET', '/api/me');
       S.online = true;
       S.user = me.user;
+      window.FYC_REPORTS = !!me.listingReports;   // app.js's "Report it"
     } catch (e) {
       // No backend: this is the static build. Leave the app exactly as it was.
       S.online = false;

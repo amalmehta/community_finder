@@ -354,18 +354,6 @@
     }, []);
   };
 
-  /** A listing that has closed or changed, as a GitHub issue ready to send.
-   *  Issues are public, so it carries the listing and nothing about the
-   *  person. A directory's name and link have the city they typed in them,
-   *  so those are reported by id alone. */
-  FYC.reportUrl = function (org) {
-    var what = org.universal ? org.id : org.name + ' (' + org.id + ')';
-    return 'https://github.com/amalmehta/community_finder/issues/new?title=' +
-      encodeURIComponent('Listing: ' + (org.universal ? org.id : org.name)) +
-      '&body=' + encodeURIComponent('What is wrong? (closed, moved, a dead link, a different day)\n\n\n---\nListing: ' +
-        what + (org.universal ? '' : '\nLink: ' + org.url));
-  };
-
   g.FYC = FYC;
   if (typeof module !== 'undefined' && module.exports) module.exports = FYC;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,4 +1,4 @@
-# PUBLIC_URL comes from deploy/.env, e.g. https://community.amalmehta.com.
+# PUBLIC_URL comes from deploy/.env, e.g. https://communityfinder.app.
 # Caddy fetches and renews the certificate itself and redirects http:// to it.
 {$PUBLIC_URL} {
 	encode zstd gzip

@@ -1325,9 +1325,47 @@
     // you rather than about the product.
     pane.appendChild(el('p', { class: 'list-foot' }, [
       'Details change \u2014 check before you go. Closed or wrong? ',
-      el('a', { href: FYC.reportUrl(org), target: '_blank', rel: 'noopener noreferrer', text: 'Report it on GitHub' })
+      el('button', { class: 'linklike', type: 'button', 'aria-expanded': 'false', onclick: function () {
+        var box = pane.querySelector('.report');
+        if (!box) pane.appendChild(box = reportBox(org));
+        else box.hidden = !box.hidden;
+        this.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
+        var first = box.querySelector('textarea');
+        if (first && !box.hidden) first.focus();
+      } }, ['Report it'])
     ]));
     return pane;
+  }
+
+  /** "Report it", opened: one box and Send. The server emails it to whoever
+   *  runs the app, with the listing and nothing about you. A copy with no
+   *  server (social.js found none) points at the one that has. */
+  function reportBox(org) {
+    if (!window.FYC_REPORTS) {
+      return el('p', { class: 'report hint' }, [
+        'This copy cannot send a report. ',
+        el('a', { href: 'https://communityfinder.app/', target: '_blank', rel: 'noopener noreferrer', text: 'communityfinder.app' }),
+        ' can.'
+      ]);
+    }
+    var text = el('textarea', { rows: '3', maxlength: '500', placeholder: 'It closed, it moved, the link is dead\u2026' });
+    var said = el('p', { class: 'hint', role: 'status' });
+    var send = el('button', { class: 'btn sm', type: 'button', disabled: '' }, ['Send']);
+    text.addEventListener('input', function () { send.disabled = !text.value.trim(); });
+    send.addEventListener('click', function () {
+      send.disabled = true;
+      said.textContent = 'Sending\u2026';
+      D.api('POST', '/api/listing-reports', { listing: org.id, text: text.value.trim() }).then(function () {
+        field.hidden = true;
+        send.hidden = true;
+        said.textContent = 'Sent. Thank you.';
+      }, function (e) {
+        send.disabled = false;
+        said.textContent = e.message;
+      });
+    });
+    var field = el('label', { class: 'field' }, [el('span', { text: 'What is wrong?' }), text]);
+    return el('div', { class: 'report' }, [field, send, said]);
   }
 
   /** Say one short thing to a screen reader. The panes themselves are quiet. */
@@ -2401,9 +2439,7 @@
     host.appendChild(el('p', { class: 'you-legal' }, [
       el('a', { href: 'privacy.html', text: 'Privacy' }),
       ' · ',
-      el('a', { href: 'terms.html', text: 'Terms' }),
-      ' · ',
-      el('a', { href: 'https://github.com/amalmehta/community_finder', text: 'Source' })
+      el('a', { href: 'terms.html', text: 'Terms' })
     ]));
     host.appendChild(buildLine());
   }
