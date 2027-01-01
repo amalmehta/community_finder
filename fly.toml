@@ -11,14 +11,14 @@ primary_region = "sjc"
   dockerfile = "Dockerfile"
 
 [env]
-  PUBLIC_URL = "https://community.amalmehta.com"
+  PUBLIC_URL = "https://communityfinder.app"
   SECURE = "1"
   # Fly's proxy writes "<visitor>, <this app's own address>" at the end of
   # X-Forwarded-For, so the visitor is second from the right. 1 would put
   # everyone in one bucket and lock the sign-up limit for all of them.
   TRUST_PROXY = "2"
   MAIL_TRANSPORT = "resend"
-  MAIL_FROM = "Community Finder <hello@mail.amalmehta.com>"
+  MAIL_FROM = "Community Finder <hello@mail.communityfinder.app>"
 
 [mounts]
   source = "data"

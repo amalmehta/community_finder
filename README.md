@@ -7,7 +7,7 @@ each place with the one thing you cannot get without ringing round: **the
 concrete first step, what it costs, what the commitment is, and what actually
 happens when you turn up.**
 
-**[Open it →](https://amalmehta.com/community_finder/)**
+**[Open it →](https://communityfinder.app/)**
 
 ![Up next after the start, for someone under a month in Portland: a drawing of a library across the top, Find one event at your nearest branch, a line saying why, a filled Go with a buddy and a plain Go on my own, and three more places beside it](docs/images/upnext.png)
 

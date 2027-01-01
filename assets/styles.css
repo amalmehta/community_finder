@@ -1003,6 +1003,13 @@ main:focus { outline: none; }
 .list-foot {
   margin: var(--s6) 0 0; font-size: var(--t-small); color: var(--ink-faint);
 }
+.linklike {
+  border: 0; padding: 0; background: none; font: inherit; cursor: pointer;
+  color: var(--accent-ink); text-decoration: underline;
+}
+.report { margin: var(--s4) 0 0; }
+.report .field { margin-bottom: 10px; }
+.report [role="status"] { margin: 8px 0 0; }
 
 /* Content needs air under a translucent bar, and room above the bottom one. */
 main { padding: var(--s6) 0 var(--s7); }

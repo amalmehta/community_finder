@@ -21,7 +21,7 @@ the right thing here on its own; the Node server is told to in `server/app.js`.
 
 ## 2. The full app, on Fly.io
 
-What `community.amalmehta.com` runs on (2026-12-28): one always-on machine
+What `communityfinder.app` runs on (2026-12-28): one always-on machine
 and one 1 GB disk, set out in [`fly.toml`](fly.toml). Fly ends TLS, so there
 is no Caddy and no server to patch. About $4 a month. Section 3 is the same
 app on a VPS; the accounts it needs (Resend, LinkedIn) and the go-live
@@ -35,7 +35,7 @@ fly volumes create data -r sjc -s 1 --snapshot-retention 14
 { printf 'DATA_KEY='; openssl rand -base64 32; } | fly secrets import --stage
 fly machine run alpine:3 --entrypoint /bin/sh -r sjc -v <volume id>:/data --restart no --rm -- -c "chown 1000:1000 /data"
 fly ips allocate-v4 --shared && fly ips allocate-v6
-fly certs add community.amalmehta.com      # prints the A and AAAA records to add
+fly certs add communityfinder.app      # prints the A and AAAA records to add
 ```
 
 The `chown` matters: a new disk belongs to root and the app does not run as
@@ -96,9 +96,9 @@ bought for you.
 | Service | For | Cost (Dec 2026, check before signing up) |
 |---|---|---|
 | A VPS (Hetzner, DigitalOcean…) | The app. 1 vCPU, 1–2 GB, Ubuntu 24.04 is plenty | About $5–6 a month |
-| DNS for `amalmehta.com` | An `A` record, `community` → the VPS's IPv4 address. No `AAAA` record: Docker's default network is IPv4, so every IPv6 visitor would reach the app from one internal address and share one set of rate limits | Free |
-| [Resend](https://resend.com) | Verification email. Add the domain `mail.amalmehta.com`, add the DNS records it shows (SPF, DKIM), make an API key with **sending access** only | Free up to 3,000 a month, 100 a day |
-| [LinkedIn developer app](https://developer.linkedin.com) | Buddy vetting. Add the product *Sign In with LinkedIn using OpenID Connect*; authorized redirect URL `https://community.amalmehta.com/api/vetting/linkedin/callback` | Free |
+| DNS for `communityfinder.app` | An `A` record at the root → the VPS's IPv4 address. No `AAAA` record: Docker's default network is IPv4, so every IPv6 visitor would reach the app from one internal address and share one set of rate limits | Free |
+| [Resend](https://resend.com) | Verification email. Add the domain `mail.communityfinder.app`, add the DNS records it shows (SPF, DKIM), make an API key with **sending access** only | Free up to 3,000 a month, 100 a day |
+| [LinkedIn developer app](https://developer.linkedin.com) | Buddy vetting. Add the product *Sign In with LinkedIn using OpenID Connect*; authorized redirect URL `https://communityfinder.app/api/vetting/linkedin/callback` | Free |
 | A bucket: [Backblaze B2](https://www.backblaze.com/cloud-storage) or [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) | Off-site backups, encrypted before they leave | Cents a month at this size |
 | [UptimeRobot](https://uptimerobot.com) or similar | An email when the site stops answering | Free tier |
 
@@ -187,12 +187,13 @@ so a deployment cannot quietly run half-configured.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `PUBLIC_URL` | unset | Scheme and host people reach the app at, e.g. `https://community.amalmehta.com`. Verification links and the LinkedIn redirect are built from it, never from the request's `Host` header (which the caller writes). Caddy gets its certificate for this host. Required with `SECURE=1` |
+| `PUBLIC_URL` | unset | Scheme and host people reach the app at, e.g. `https://communityfinder.app`. Verification links and the LinkedIn redirect are built from it, never from the request's `Host` header (which the caller writes). Caddy gets its certificate for this host. Required with `SECURE=1` |
 | `PORT` | `4000` | Port to listen on |
 | `TRUST_PROXY` | `0` | Number of reverse proxies in front of this process. Leave at `0` when nothing is, or the rate limits can be sidestepped with a header. The compose file sets `1` |
 | `SECURE` | unset | Set to `1` **only** behind TLS. Marks the session cookie `Secure`, sends HSTS, and turns on the preflight at startup. The compose file sets it |
 | `MAIL_TRANSPORT` | `file` | `file` writes verification emails to `server/data/outbox/` and the log, for development. `resend` sends them through Resend |
-| `RESEND_API_KEY`, `MAIL_FROM` | unset | For `resend`: a sending-only key, and a sender on a domain verified in Resend, e.g. `Community Finder <hello@mail.amalmehta.com>` |
+| `RESEND_API_KEY`, `MAIL_FROM` | unset | For `resend`: a sending-only key, and a sender on a domain verified in Resend, e.g. `Community Finder <hello@mail.communityfinder.app>` |
+| `REPORT_TO` | unset | The inbox for "this listing is wrong". Keep it a secret (`fly secrets`), not in `fly.toml`. Unset, the app takes no reports |
 | `DB` | `server/data/community.db` | Used by the backup and moderation tools |
 | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy |
 | `LINKEDIN_REDIRECT_URI` | `PUBLIC_URL` + `/api/vetting/linkedin/callback` | Only if it has to differ, which in production it cannot |
@@ -255,7 +256,7 @@ as above.
 
 ### Watching it
 
-- **Uptime**: an HTTP(S) monitor on `https://community.amalmehta.com/api/health`,
+- **Uptime**: an HTTP(S) monitor on `https://communityfinder.app/api/health`,
   every 5 minutes, alerting by email. It answers 200 with `db: "ok"`, or 503
   if the database stops answering. It shows nothing private.
 - **Logs**: `docker compose -f deploy/compose.yaml logs --tail 100 app`. A

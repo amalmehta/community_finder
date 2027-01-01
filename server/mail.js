@@ -109,6 +109,15 @@ function createMailer({ env = process.env, transport = env.MAIL_TRANSPORT || 'fi
           'The link is good for 24 hours. If you did not ask for this, ignore it — ' +
           'nothing happens until the link is used.\n'
       });
+    },
+    /** Somebody says a listing is wrong. To the operator, and about the
+     *  listing only: nothing here says who sent it. */
+    async sendListingReport({ to, listing, url, text }) {
+      return t.send({
+        to,
+        subject: `Listing: ${listing}`,
+        text: `${text}\n\n---\nListing: ${listing}\n${url ? `Link: ${url}\n` : ''}`
+      });
     }
   };
 }

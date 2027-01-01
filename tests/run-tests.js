@@ -2651,7 +2651,12 @@ group('the README is about this repository', function () {
      'and its city count');
   // The host that actually serves it. github.io answers 301 and sends
   // everything to the custom domain, so a link to it is a link to a redirect.
-  ok(readme.indexOf('amalmehta.com/community_finder/') !== -1, 'it links to the host that serves it');
+  ok(readme.indexOf('https://communityfinder.app/') !== -1, 'it links to the host that serves it');
+  // One address everywhere (2026-12-31), and it carries nobody's name.
+  ['index.html', 'sitemap.xml', 'robots.txt', 'privacy.html', 'terms.html', 'fly.toml'].forEach(function (f) {
+    ok(!/amalmehta/.test(read(f).replace(/^# ?.*$/gm, '')), f + ' names the app, not a person');
+  });
+  ok(read('index.html').indexOf('<link rel="canonical" href="https://communityfinder.app/">') !== -1, 'the page says which copy is the app');
   ok(readme.indexOf('amalmehta.github.io') === -1, 'and not to the one that redirects');
 });
 
@@ -4237,16 +4242,15 @@ group('something specific, in their own words (2026-12-28)', function () {
   ok(!/\.wish\b|fyc\.tweaks/.test(read('src/social.js') + read('src/circles.js') + read('src/buddies.js') + read('server/app.js')), 'nothing that talks to the server touches it');
 });
 
-group('reporting a listing that has closed or changed (2026-12-28)', function () {
-  var app = require('fs').readFileSync(path.join(root, 'src/app.js'), 'utf8');
-  var org = FYC.allOrgs()[0], url = new URL(FYC.reportUrl(org));
-  eq(url.origin + url.pathname, 'https://github.com/amalmehta/community_finder/issues/new', 'opens a new issue on the repo');
-  eq(url.searchParams.get('title'), 'Listing: ' + org.name, 'named after the listing');
-  ok(url.searchParams.get('body').indexOf(org.id) !== -1 && url.searchParams.get('body').indexOf(org.url) !== -1, 'with its id and link');
-  FYC.buildUniversal('Zzyzxville', Object.keys(FYC.INTERESTS)).forEach(function (o) {
-    ok(decodeURIComponent(FYC.reportUrl(o)).indexOf('Zzyzxville') === -1, o.id + ': the city someone typed is not put in a public issue');
-  });
-  ok(/href: FYC\.reportUrl\(org\), target: '_blank', rel: 'noopener noreferrer'/.test(app), 'every place has the link, in its own tab');
+group('reporting a listing that has closed or changed (private since 2026-12-31)', function () {
+  var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
+  var app = read('src/app.js');
+  ok(!/github\.com/.test(app + read('src/data/core.js') + read('privacy.html')), 'nothing in the app points at a person\u2019s GitHub');
+  ok(/\['Report it'\]/.test(app), 'every place has Report it');
+  ok(/'\/api\/listing-reports', \{ listing: org\.id, text: text\.value\.trim\(\) \}/.test(app),
+     'it sends the listing\u2019s id and what was typed, and nothing else');
+  ok(/if \(!window\.FYC_REPORTS\)/.test(app), 'a copy with no server says where to go instead');
+  ok(/Report it<\/b>/.test(read('privacy.html')), 'the privacy page says what it sends');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

@@ -579,3 +579,18 @@ certificates and links that lead to another domain.
 Led to: "How many of you?" at the top of People (a buddy, a small circle of 3 or
 4, a full circle of 5 or 6); a size picked when starting a circle; and six as
 the most any circle can hold, down from eight.
+
+---
+## 2026-12-31 — an address of its own
+
+> it should just be called "communityfinder.com" nothing w my name
+
+`communityfinder.com` belongs to another business, so: `communityfinder.app`.
+
+Led to: that address in the page, the sitemap, the server and its emails, and
+no more "Source" link on You.
+
+> Where should reports about bad listings go? — Email me privately
+
+Led to: "Report it" on a place is a box that emails the operator, in place of
+the public GitHub issue that showed whose repository it is.

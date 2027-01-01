@@ -210,6 +210,7 @@ after the day one outcome and an optional line. Both people see both sides.
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
 | Rate-limit counters | `actions` | Nobody; pruned after seven days. |
 | An email address you asked to verify, and the one email with its link | Resend, the mail service, for as long as it keeps delivery logs | Resend, to deliver it. Only with `MAIL_TRANSPORT=resend`; the privacy page names it. |
+| A report that a listing is wrong: the listing and what was typed | Nowhere on the server; an email through Resend | The operator, at `REPORT_TO`. It does not say who sent it. |
 | Snapshots of the whole database | `deploy/data/backups/` (the last 14), and an off-site bucket through an rclone crypt remote (30 days, by the bucket's lifecycle rule) | Whoever runs the server. Encrypted before it leaves the machine; the photo key is never stored with them. |
 
 One SQLite file, WAL mode, foreign keys on. `tools/backup.js` takes a
@@ -1501,8 +1502,9 @@ world moves on.
   The address check on 2026-12-19 found several of each, two redirecting
   to gambling sites.
   Since 2026-12-28 it also lists links that lead to another domain, and each
-  place has **Report it on GitHub**. That needs a GitHub account, which most
-  people who would notice do not have.
+  place has **Report it**: since 2026-12-31 a private email to the operator
+  (`POST /api/listing-reports`, `REPORT_TO`), no account needed, five a day
+  from one address and thirty in all. A static copy has no server to send it.
 - **No password reset**, because no email is collected at signup. A forgotten
   password means a new account.
 - **No horizontal scaling, and no analytics anywhere**, both deliberate.
