@@ -672,8 +672,8 @@ group('circles: the chat-first wiring', function () {
   ok(social.indexOf("window.FYC_CIRCLES.render()") !== -1, 'social.js routes the circles tab');
   // Circles used to be hidden until you had an account, which meant the only
   // mention of circles was behind a sign-up asking you to join one.
-  ok(/function segBar\(active, action\) \{\n\s*if \(!S\.user\) return null;/.test(social),
-     'Chats and Everyone wait for an account');
+  ok(/function segBar\(active, action\) \{\n\s*if \(!member\(\)\) return null;/.test(social),
+     'Chats and Everyone wait until you have joined');
   ok(!/\['circles', 'messages'\]/.test(social), 'and circles no longer waits with them');
   ok(/tab\.hidden = false;/.test(circles), 'the circles tab shows for anyone with a server to talk to');
   ok(appjs.indexOf('FYC_CIRCLES.resultsStrip') !== -1,
@@ -1439,7 +1439,7 @@ group('the pass over the whole thing: the interface', function () {
 
   // 14. Everyone on People has a face; the card where you set yours up was
   //     the only one without one.
-  ok(social.indexOf("art().avatar('person-' + u.id)") !== -1, 'your own profile card carries your face');
+  ok(social.indexOf("D.face(u.id, 'lg')") !== -1, 'your own profile card carries your face');
   ok(css.indexOf('.who-head') !== -1, 'and the row it sits in is styled');
 
   // 16. Four ticks is the whole point of a saved item.
@@ -1459,7 +1459,7 @@ group('the pass over the whole thing: the interface', function () {
 
   // 19. A circle is a particular set of people. The header named it and
   //     showed none of them — and only the real member list is ever drawn.
-  ok(circles.indexOf('art().avatarStack(d.members.map') !== -1, 'the circle header shows its members');
+  ok(/d\.members\.slice\(0, 6\)\.map\(function \(m\) \{ return D\.face\(m\.id/.test(circles), 'the circle header shows its members');
   ok(circles.indexOf('if (art() && d.members && d.members.length)') !== -1,
      'and nothing at all where there is no member list');
 
@@ -2999,7 +2999,8 @@ group('the front door: no wall, and three fields behind it', function () {
   ok(card.length > 200, 'there is a card to read');
   var ids = (card.match(/id: 'au-[a-z]+'/g) || []).map(function (m) { return m.slice(5, -1); }).sort();
   eq(ids.join(' '), 'au-age au-email au-pass au-user', 'a username, a password, an email, and whether you are eighteen');
-  ok(/authField\('Email \(optional\)'/.test(card) && !/id: 'au-email'[^}]*required/.test(card), 'and the email can be left blank');
+  ok(/authField\('Email'/.test(card) && /id: 'au-email'[^}]*required/.test(card), 'and the email is needed: nobody joins without one');
+  ok(/Nobody else sees it/.test(card), 'and the username is said to be private');
   ['au-display', 'au-city', 'au-bio'].forEach(function (gone) {
     ok(card.indexOf(gone) === -1, 'it no longer asks for ' + gone.slice(3));
   });
@@ -3023,7 +3024,7 @@ group('the front door: no wall, and three fields behind it', function () {
   // Circles is how anyone finds out circles exist, so it is not behind the
   // account it is asking for.
   ok(/tab\.hidden = false;/.test(circles), 'the circles tab shows without an account');
-  ok(/if \(!S\.user\) return invitation\(host\);/.test(circles),
+  ok(/if \(!joined\(\)\) return invitation\(host\);/.test(circles),
      'and the list shows what a circle is rather than asking the server');
   ok(/function invitation\(host\)/.test(circles), 'there is something to show them');
   ok(/social\.authCard\(\{/.test(circles), 'with the way in underneath it');
@@ -3031,13 +3032,13 @@ group('the front door: no wall, and three fields behind it', function () {
      'and it says the finder needs none of it');
 
   // The inbox has nothing in it without an account, so it still waits.
-  ok(/if \(!S\.user\) return null;/.test(social), 'Chats and Everyone wait for one');
+  ok(/if \(!member\(\)\) return null;/.test(social), 'Chats and Everyone wait for one');
   ok(/id="tab-people"[^>]*hidden/.test(html),
      'and People starts hidden, until there is a server to talk to');
 
   // Signing out leaves the app standing, so whatever is on screen has to be
   // repainted — it used to be covered by the gate instead.
-  ok(/S\.user = null;[\s\S]{0,1200}window\.FYC_VIEWS\.you\(\)/.test(social),
+  ok(/forget\(\);\s*\n\s*S\.left = true;[\s\S]{0,1200}window\.FYC_VIEWS\.you\(\)/.test(social),
      'signing out repaints the You tab');
   // And takes everything that was running for that person with it. circles.js
   // keeps its own poller, which only show() ever stopped — and signing out
@@ -3363,7 +3364,7 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
   ok(/plan: 'Up next'/.test(app) && /messages: 'Chats'/.test(app), 'and the title bar says so');
   ok(/function tabButton\(which\)/.test(app) && /PEOPLE_VIEWS\[which\] \? '#tab-people'/.test(app),
      'Circles, Chats and Everyone all light the one People tab');
-  ok(/if \(which === 'people-tab'\) which = S\.user \? peopleSeg : 'circles';/.test(social),
+  ok(/if \(which === 'people-tab'\) which = member\(\) \? peopleSeg : 'circles';/.test(social),
      'which reopens on whichever of them was open last');
 
   // 2. A dot, never a number, and the dot is the blue of "here", not a red.
@@ -3458,7 +3459,7 @@ group('field notes: a Home, four sections, a quieter look (2026-12-15)', functio
 
   // 10. From the fresh review. Signed out, Back could land on Chats, because
   //     the guard in app.js asks whether the tab is hidden and People is not.
-  ok(/if \(!S\.user && \(which === 'messages' \|\| which === 'people'\)\) which = 'circles';/.test(social),
+  ok(/if \(!member\(\) && \(which === 'messages' \|\| which === 'people'\)\) which = 'circles';/.test(social),
      'signed out, Chats and Everyone fall back to Circles');
   ok(/peopleTab\.setAttribute\('aria-controls', 'view-' \+ which\)/.test(social), 'People controls the view it shows');
   // One filled button across every pact on Home, not one per card.
@@ -4308,6 +4309,28 @@ group('reporting a listing that has closed or changed (private since 2026-12-31)
      'it sends the listing\u2019s id and what was typed, and nothing else');
   ok(/if \(!window\.FYC_REPORTS\)/.test(app), 'a copy with no server says where to go instead');
   ok(/Report it<\/b>/.test(read('privacy.html')), 'the privacy page says what it sends');
+});
+
+group('joining: one question to a screen, and people only after it (2027-01-01)', function () {
+  var read = function (p) { return require('fs').readFileSync(path.join(root, p), 'utf8'); };
+  var html = read('index.html'), join = read('src/joining.js'), social = read('src/social.js');
+  var circles = read('src/circles.js'), buddies = read('src/buddies.js'), priv = read('privacy.html');
+  ok(html.indexOf('src/vetting.js"') < html.indexOf('src/joining.js"') && html.indexOf('src/joining.js"') < html.indexOf('src/buddies.js"'),
+     'it loads after the LinkedIn messages it borrows');
+  ok(read('sw.js').indexOf("'src/joining.js'") !== -1, 'and is in the offline copy');
+  ok(/role: 'progressbar'/.test(join) && /'aria-valuetext'/.test(join), 'how far along you are is said in words too');
+  ok(!/innerHTML = [^']/.test(join), 'and nothing typed reaches the page as markup');
+  ok(!/@' \+|other_username|\.username \+ '\)/.test(social + circles + buddies), 'no screen prints a username beside a name');
+  ok(!/\bbio\b/.test(social.slice(social.indexOf('function renderPeople'))), 'the answers took the place of the bio');
+  ok(/D\.forgetFaces\(\)/.test(social) && /FYC_JOINING\.reset\(\)/.test(social), 'signing out forgets photos and half-written answers');
+  ok(/if \(!member\(\)\) return;/.test(social) && /if \(!joined\(\) \|\|/.test(circles) && /!B\.user\.joined\) return Promise/.test(buddies),
+     'nothing about people is asked for before you have joined');
+  ok(/Members see your first name and your photo/.test(priv) && /never see your last name/.test(priv), 'and the privacy page says what members see');
+
+  // The server's rules for an answer, which the screens only repeat.
+  var rules = require(path.join(root, 'server/joining.js'));
+  ok(rules.QUESTIONS.every(function (q) { return !rules.answerProblem(q.hint); }), 'every example given would itself be accepted');
+  ok(rules.answerProblem('friends') && rules.answerProblem(new Array(20).join('hello ')), 'a word, or one word repeated, is not');
 });
 
 console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');

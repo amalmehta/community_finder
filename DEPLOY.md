@@ -50,7 +50,7 @@ read -s "K?Resend key: " && printf 'RESEND_API_KEY=%s' "$K" | fly secrets import
 ```
 
 The same for `LINKEDIN_CLIENT_ID` and `LINKEDIN_CLIENT_SECRET`. Without those
-two the app runs with buddies off. Keep a copy of `DATA_KEY` in your password
+two nobody can join, so the app is only the places. Keep a copy of `DATA_KEY` in your password
 manager: `fly ssh console -C "printenv DATA_KEY"`.
 
 **Deploy, and every update after:** `deploy/fly.sh`. The app is down for a few
@@ -100,7 +100,7 @@ bought for you.
 | A VPS (Hetzner, DigitalOcean…) | The app. 1 vCPU, 1–2 GB, Ubuntu 24.04 is plenty | About $5–6 a month |
 | DNS for `communityfinder.app` | An `A` record at the root → the VPS's IPv4 address. No `AAAA` record: Docker's default network is IPv4, so every IPv6 visitor would reach the app from one internal address and share one set of rate limits | Free |
 | [Resend](https://resend.com) | Verification email. Add the domain `mail.communityfinder.app`, add the DNS records it shows (SPF, DKIM), make an API key with **sending access** only | Free up to 3,000 a month, 100 a day |
-| [LinkedIn developer app](https://developer.linkedin.com) | Buddy vetting. Add the product *Sign In with LinkedIn using OpenID Connect*; authorized redirect URL `https://communityfinder.app/api/vetting/linkedin/callback` | Free |
+| [LinkedIn developer app](https://developer.linkedin.com) | Joining. Add the product *Sign In with LinkedIn using OpenID Connect*; authorized redirect URL `https://communityfinder.app/api/vetting/linkedin/callback` | Free |
 | A bucket: [Backblaze B2](https://www.backblaze.com/cloud-storage) or [Cloudflare R2](https://www.cloudflare.com/developer-platform/r2/) | Off-site backups, encrypted before they leave | Cents a month at this size |
 | [UptimeRobot](https://uptimerobot.com) or similar | An email when the site stops answering | Free tier |
 
@@ -167,7 +167,7 @@ leave the deployment broken or unsafe. Those are: `SECURE` off, `PUBLIC_URL`
 missing, not `https://` or carrying a path, mail still going to a folder, a
 Resend key or sender missing, a `DATA_KEY` that is not 32 bytes, a LinkedIn
 redirect that is not `PUBLIC_URL`'s, or `LINKEDIN_FAKE` left on. It warns
-about what only switches a part off: no LinkedIn (no buddies), no `DATA_KEY`
+about what only switches a part off: no LinkedIn (nobody can join), no `DATA_KEY`
 (the key is a file in `deploy/data/`), or `TRUST_PROXY=0`. The server runs the
 same check whenever it starts with `SECURE=1` and will not start on an error,
 so a deployment cannot quietly run half-configured.
@@ -197,7 +197,7 @@ so a deployment cannot quietly run half-configured.
 | `RESEND_API_KEY`, `MAIL_FROM` | unset | For `resend`: a sending-only key, and a sender on a domain verified in Resend, e.g. `Community Finder <hello@mail.communityfinder.app>` |
 | `REPORT_TO` | unset | The inbox for "this listing is wrong", for feedback, and for word that a person has been reported. Keep it a secret (`fly secrets`), not in `fly.toml`. Unset, the app takes neither, and reports of people wait unannounced |
 | `DB` | `server/data/community.db` | Used by the backup and moderation tools |
-| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | unset | LinkedIn sign-in for vetting buddies (see server/README.md, Vetting). Without them nobody can have a buddy |
+| `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | unset | LinkedIn sign-in, which joining needs (see server/README.md, Joining). Without them nobody can become a member |
 | `LINKEDIN_REDIRECT_URI` | `PUBLIC_URL` + `/api/vetting/linkedin/callback` | Only if it has to differ, which in production it cannot |
 | `DATA_KEY` | unset | 32 bytes, base64 (`openssl rand -base64 32`). Encrypts selfies and LinkedIn photos at rest. Unset, `server/data/data.key` is created on first run |
 | `LINKEDIN_FAKE` | unset | `1` on a developer's machine only. Refused with `SECURE=1` |
@@ -280,7 +280,7 @@ log rotation and restarts are then yours to arrange.
       link. Check it did not land in spam. If it did, Resend's domain page
       shows which DNS record is missing. Verification is what unlocks
       messaging, so the social half of the app is inert without it
-- [ ] **LinkedIn sign-in works end to end**, or buddies stay off for everyone
+- [ ] **LinkedIn sign-in works end to end**, or nobody can join
 - [ ] **`DATA_KEY`, the rclone crypt passwords and `deploy/.env` are in your
       password manager**, and the key is not beside the backups
 - [ ] **Backups scheduled and one restored.** `npm run backup` runs inside

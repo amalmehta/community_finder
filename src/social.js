@@ -134,10 +134,9 @@
   }
 
   /**
-   * The whole of making an account: a username, a password, and whether you
-   * are eighteen. An email is offered beside them and can be left blank: it
-   * is what resets a forgotten password, and asking later meant most of a
-   * paragraph here explaining that it would be asked for later.
+   * The whole of making an account: a username to sign in with, a password,
+   * an email and whether you are eighteen. Everything that makes someone a
+   * member comes after, one screen at a time (joining.js).
    *
    * This used to be a wall across the front door, and it asked for a display
    * name, a city, two sentences about yourself and a pick from thirty-two
@@ -145,9 +144,7 @@
    * runs entirely in the browser and needs no account at all. Everything
    * past those here is either already known or not needed yet:
    * the city and the interests are the answers just given to the finder and
-   * go up silently, the display name defaults to the username, and the bio
-   * is asked for where it is used — by the trust tier on the You tab, and by
-   * the written answer every circle application already requires.
+   * go up silently, and the name people see comes from LinkedIn.
    *
    * @param {{mode?:string, lead?:string, onDone?:Function}} opts
    *   mode  'signup' (default, unless you have just signed out) or 'login'
@@ -172,16 +169,16 @@
     user.value = opts.username || '';
     var pass = el('input', { type: 'password', id: 'au-pass', name: 'password', required: true,
       autocomplete: signup ? 'new-password' : 'current-password' });
-    var email = el('input', { type: 'email', id: 'au-email', name: 'email', autocomplete: 'email' });
+    var email = el('input', { type: 'email', id: 'au-email', name: 'email', required: true, autocomplete: 'email' });
     var age = el('input', { type: 'checkbox', id: 'au-age', required: true });
     var peek = peekButton(pass);
 
     var fUser = authField('Username', user, signup
-      ? 'Other people see it. Letters, numbers, underscores.' : '');
+      ? 'For signing in. Nobody else sees it.' : '');
     var fPass = authField('Password', pass, signup ? 'At least 8 characters.' : '',
       el('span', { class: 'pw-wrap' }, [pass, peek]));
-    var fEmail = authField('Email (optional)', email,
-      'To reset your password and message people. Kept private.');
+    var fEmail = authField('Email', email,
+      'We send one link to check it is yours. Kept private.');
     var ageErr = errLine();
     age.setAttribute('aria-describedby', ageErr.id = 'au-age-note');
     age.addEventListener('change', function () { ageErr.hidden = true; });
@@ -197,7 +194,7 @@
           : name.length < 3 || name.length > 20 ? 'Use 3 to 20 characters.'
             : 'Use only letters, numbers and underscores.');
         need(pass.value.length >= 8, fPass, 'Use at least 8 characters.');
-        need(email.validity.valid, fEmail, 'That does not look like an email address.');
+        need(email.value.trim() && email.validity.valid, fEmail, email.value.trim() ? 'That does not look like an email address.' : 'Enter your email.');
         if (!age.checked) {
           showErr(ageErr, 'You need to be 18 or over to have an account.');
           bad.push(age);
@@ -252,9 +249,10 @@
         paintAccountTabs();
         refreshCounts();
         if (opts.onDone) opts.onDone(S.user);
-        if (signup && email.value.trim()) sayAbove(el('div', { class: 'notice' }, S.mailErr
-          ? [el('b', { text: 'Your account is ready, but the email did not send. ' }), S.mailErr + ' You can try again under Email on You.']
-          : [el('b', { text: 'Your account is ready. ' }), 'Open the link we sent to ' + email.value.trim() + ' to confirm your email. Look in spam too.']));
+        // The first joining screen says where the link went. Only a failure
+        // needs saying here.
+        if (signup && S.mailErr) sayAbove(el('div', { class: 'notice' }, [
+          el('b', { text: 'Your account is ready, but the email did not send. ' }), S.mailErr + ' You can send it again below.']));
       } catch (e2) {
         if (signup && /^That username/.test(e2.message)) { fUser.say(e2.message + ' Try another.'); user.focus(); }
         else showErr(err, e2);
@@ -316,8 +314,25 @@
     if (window.FYC_BUDDIES) window.FYC_BUDDIES.enable(S);
   }
 
+  /** Signed in and finished joining: the server refuses everything about
+   *  other people until then, so nothing here asks for it. */
+  function member() { return !!(S.user && S.user.joined); }
+
+  /** Joining finished (or an answer changed who you are): every screen that
+   *  holds a copy of you gets the new one. */
+  function setUser(u) {
+    S.user = u;
+    paintAccountTabs();
+    refreshCounts();
+  }
+
+  /** Where an account alone is not enough: the joining screens. */
+  function joinCard(lead, onDone) {
+    return window.FYC_JOINING.card({ lead: lead, onDone: onDone });
+  }
+
   async function refreshCounts() {
-    if (!S.user) return;
+    if (!member()) return;
     try {
       var r = await api('GET', '/api/requests');
       var n = r.incoming.length;
@@ -466,12 +481,12 @@
     reset();
     S.people = data.people;
 
-    if (!data.meVerified) {
-      host.appendChild(el('div', { class: 'notice' }, [
-        el('b', { text: 'Verify your email to message people. ' }),
-        'Add an address on the You tab.'
-      ]));
-    }
+    // What you have left to start with, said before you write anything.
+    var full = data.talking >= data.maxTalking;
+    host.appendChild(el('p', { class: 'hint room', text: full
+      ? 'You have ' + data.talking + ' conversations open, which is the most at once. Close one in Chats to start another.'
+      : data.introsLeft ? data.introsLeft + (data.introsLeft === 1 ? ' introduction' : ' introductions') + ' left this week. A few, so each one counts.'
+        : 'No introductions left this week. Give the ones you sent a few days.' }));
 
     // The overlap picture is a nice thing to look at once, not something to
     // scroll past every time. Folded away; the list is the page.
@@ -498,9 +513,8 @@
     if (!S.people.length) {
       host.appendChild(el('div', { class: 'card empty' }, [
         sceneFor('welcome'),
-        el('h2', { text: 'Nobody yet.' }),
-        el('p', { text: 'Show a few more interests on the You tab.' })
-      ]));
+        el('h2', { text: 'Nobody yet.' })
+      ].concat(nobodyYet())));
       return;
     }
 
@@ -509,13 +523,13 @@
       var statusText = !c ? null
         : c.status === 'pending' ? (c.mine ? 'Introduction sent — waiting for a reply' : 'They have sent you an introduction')
         : c.status === 'accepted' ? 'You are connected'
+        : p.canIntroduce ? null
+        : c.status === 'closed' ? 'Your conversation closed'
+        : c.status === 'expired' ? (c.mine ? 'Your introduction closed without an answer' : 'Their introduction closed before you answered')
         : 'Not connected';
 
-      var direct = !c && p.canDirect;
-      var intro = el('textarea', {
-        class: 'intro-box', hidden: true, maxlength: direct ? '2000' : '300',
-        placeholder: direct ? 'Message' : 'Say hello in 300 characters'
-      });
+      var direct = p.canIntroduce && p.canDirect;
+      var hello = el('div', { class: 'hello', hidden: true });
       var err = errLine();
 
       var card = el('article', { class: 'card person', id: 'person-' + p.id }, [
@@ -525,7 +539,7 @@
           el('span', { class: 'badge', text: p.shared + ' shared' })
         ]),
         el('p', { class: 'where', text: [p.city, 'active ' + ago(p.lastSeen)].filter(Boolean).join(' · ') }),
-        p.bio ? el('p', { class: 'blurb', text: p.bio }) : null,
+        window.FYC_JOINING.answers(p.answers),
         el('div', { class: 'badges' }, p.interests.slice(0, 6).map(function (i) {
           var A = art();
           return el('span', { class: 'badge' }, [
@@ -533,28 +547,12 @@
           ]);
         })),
         statusText ? el('p', { class: 'hint', text: statusText }) : null,
-        intro, err,
+        hello, err,
         el('div', { class: 'actions' }, [
-          (!c) ? el('button', { class: 'btn sm', type: 'button', onclick: async function (ev) {
-            var btn = ev.currentTarget;
-            if (intro.hidden) {
-              intro.hidden = false;
-              intro.focus();
-              btn.textContent = direct ? 'Send message' : 'Send introduction';
-              return;
-            }
-            err.hidden = true;
-            try {
-              if (direct) {
-                await api('POST', '/api/direct', { toUserId: p.id, body: intro.value });
-              } else {
-                await api('POST', '/api/requests', { toUserId: p.id, intro: intro.value });
-              }
-              btn.disabled = true;
-              btn.textContent = 'Sent ✓';
-              intro.hidden = true;
-            } catch (e2) { err.textContent = e2.message; err.hidden = false; }
-          } }, [direct ? 'Message directly' : 'Say hello']) : null,
+          p.canIntroduce && !full && data.introsLeft ? el('button', { class: 'btn sm', type: 'button', onclick: function (ev) {
+            ev.currentTarget.hidden = true;
+            helloForm(hello, p, direct, data.introMin);
+          } }, ['Say hello']) : null,
           // Block and report are safety valves, not things you do to five
           // people a day. One button per card, and these as quiet text.
           el('span', { class: 'quiet-acts' }, [
@@ -575,6 +573,85 @@
       ]);
       host.appendChild(card);
     });
+  }
+
+  /** Why Everyone is empty, and the way on. People are found through shared
+   *  interests, so an account with none finds nobody, ever: those come from
+   *  the questions on Explore, which someone may have skipped. */
+  function nobodyYet() {
+    var mine = S.user.interests || [];
+    if (mine.some(function (i) { return i.visible !== false; })) {
+      return [el('p', { text: 'Nobody near you shares your interests yet. Circles might have room.' })];
+    }
+    if (mine.length) return [el('p', { text: 'Your interests are all hidden. Show a few on the You tab.' })];
+    var saved = null;
+    try { saved = JSON.parse(localStorage.getItem('fyc.profile.v1') || 'null'); } catch (e) { saved = null; }
+    var known = (saved && saved.interests || []).map(function (id) { return { id: id, visible: true }; });
+    var err = errLine();
+    return [
+      el('p', { text: known.length ? 'People are found through shared interests. Use the ones from your answers on Explore?'
+        : 'People are found through shared interests. Answer the few questions on Explore, then come back.' }),
+      err,
+      el('div', { class: 'actions' }, [known.length
+        ? el('button', { class: 'btn', type: 'button', onclick: guard(err, async function () {
+            S.user = (await api('PATCH', '/api/me', { interests: known })).user;
+            renderPeople();
+          }) }, ['Use them'])
+        : el('button', { class: 'btn', type: 'button', onclick: function () {
+            if (window.FYC_PLAN) window.FYC_PLAN.showTab('find');
+          } }, ['Go to Explore'])])
+    ];
+  }
+
+  /** Saying hello: pick the line of theirs you are replying to, then reply. */
+  function helloForm(host, p, direct, min) {
+    var about = p.answers ? null : '';
+    var err = errLine();
+    var text = el('textarea', { class: 'intro-box', rows: '4', maxlength: direct ? '2000' : '300',
+      'aria-label': 'Your introduction to ' + p.display });
+    var count = el('span', { class: 'field-note' });
+    function paint() {
+      var n = text.value.trim().length;
+      count.textContent = n < min ? (min - n) + ' more characters to go' : 'Good length';
+    }
+    text.addEventListener('input', paint);
+    paint();
+    var quotes = el('div', { class: 'quotes', role: 'group', 'aria-label': 'What are you replying to?' },
+      (p.answers ? ['hoping', 'bring'] : []).map(function (id) {
+        return el('button', { class: 'choice', type: 'button', 'aria-pressed': 'false', onclick: function (ev) {
+          about = id;
+          Array.prototype.forEach.call(quotes.children, function (b) { b.setAttribute('aria-pressed', b === ev.currentTarget ? 'true' : 'false'); });
+          text.focus();
+        } }, [el('span', { text: '“' + p.answers[id] + '”' })]);
+      }));
+    host.hidden = false;
+    [
+      p.answers ? el('p', { class: 'hello-ask', text: 'Which of these are you replying to?' }) : null,
+      quotes,
+      el('label', { class: 'field' }, [el('span', { text: 'What would you say to them?' }), text, count]),
+      el('p', { class: 'hint', text: direct ? 'You have a lot in common, so this starts a conversation straight away.'
+        : 'They have a week to answer. If they don’t get to it, it closes by itself.' }),
+      err,
+      el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function (ev) {
+          if (about === null) throw new Error('Pick one of their lines first.');
+          if (direct) await api('POST', '/api/direct', { toUserId: p.id, body: text.value, about: about || undefined });
+          else await api('POST', '/api/requests', { toUserId: p.id, intro: text.value, about: about || undefined });
+          host.innerHTML = '';
+          var sent = el('p', { class: 'hint', role: 'status', tabindex: '-1', text: direct ? 'Sent. It is in Chats.'
+            : 'Sent. You will see it in Chats while it waits.' });
+          host.appendChild(sent);
+          sent.focus();
+        }) }, ['Send'])
+      ])
+    ].forEach(function (n) { if (n) host.appendChild(n); });
+    var first = host.querySelector('.choice') || text;
+    first.focus();
+  }
+
+  function byDay(ms) { return new Date(ms).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }); }
+  function introHead(r, where) {
+    return el('div', { class: 'who' }, [D.face(where === 'to' ? r.to_id : r.from_id), el('h3', { class: 'who-name', text: r.other_name })]);
   }
 
   // ---------- Messages ----------
@@ -610,19 +687,21 @@
         // was, which is also what it does when nothing is wrong.
         var reqErr = errLine();
         host.appendChild(el('article', { class: 'card' }, [
-          el('h3', { text: r.other_name }),
+          introHead(r, 'from'),
           el('p', { class: 'where', text: [r.other_city, ago(r.created_at)].filter(Boolean).join(' · ') }),
+          r.about_text ? el('p', { class: 'quoted', text: 'You wrote: “' + r.about_text + '”' }) : null,
           el('p', { class: 'intro-text', text: r.intro }),
+          el('p', { class: 'hint', text: 'Answer by ' + byDay(r.answer_by) + '. After that it closes by itself.' }),
           reqErr,
           el('div', { class: 'actions' }, [
             el('button', { class: 'btn sm', type: 'button', onclick: guard(reqErr, async function () {
               await api('POST', '/api/requests/' + r.id + '/accept');
               renderMessages(); refreshCounts();
-            }) }, ['Accept']),
+            }) }, ['Talk to them']),
             el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(reqErr, async function () {
               await api('POST', '/api/requests/' + r.id + '/decline');
               renderMessages(); refreshCounts();
-            }) }, ['Decline']),
+            }) }, ['Pass']),
             el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(reqErr, async function () {
               await api('POST', '/api/blocks', { userId: r.from_id });
               renderMessages(); refreshCounts();
@@ -636,12 +715,18 @@
       host.appendChild(el('div', { class: 'results-head' }, [el('h2', { text: 'Waiting on a reply' })]));
       reqs.outgoing.forEach(function (r) {
         host.appendChild(el('article', { class: 'card' }, [
-          el('h3', { text: r.other_name }),
-          el('p', { class: 'where', text: 'Sent ' + ago(r.created_at) }),
+          introHead(r, 'to'),
+          el('p', { class: 'where', text: 'Sent ' + ago(r.created_at) + '. Open until ' + byDay(r.answer_by) + '.' }),
           el('p', { class: 'intro-text', text: r.intro })
         ]));
       });
     }
+    reqs.unanswered.forEach(function (r) {
+      host.appendChild(el('article', { class: 'card quiet' }, [
+        introHead(r, 'to'),
+        el('p', { class: 'hint', text: r.other_name + ' did not get to your introduction, so it has closed. People get busy. It is not about you.' })
+      ]));
+    });
 
     if (reqs.incoming.length || reqs.outgoing.length) {
       host.appendChild(el('div', { class: 'results-head' }, [el('h2', { text: 'Conversations' })]));
@@ -655,12 +740,13 @@
       return;
     }
 
+    host.appendChild(el('p', { class: 'hint room', text: reqs.talking + ' of ' + reqs.maxTalking + ' open, counting introductions you are waiting on.' }));
     threads.forEach(function (t) {
       host.appendChild(el('article', {
         // Same as a circle card: the button is named for the person, and the
         // last message, the time and the unread count stay as content rather
         // than being read out as part of its name.
-        class: 'card thread', role: 'button', tabindex: '0',
+        class: 'card thread' + (t.closed ? ' quiet' : ''), role: 'button', tabindex: '0',
         'aria-label': 'Conversation with ' + t.other_name,
         onclick: function () { openThread(t); },
         onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openThread(t); } }
@@ -669,7 +755,7 @@
           faceFor('person-' + (t.other_id || t.other_name)),
           el('h3', { class: 'who-name', text: t.other_name })
         ]),
-        el('p', { class: 'where', text: [t.other_city, t.last_at ? ago(t.last_at) : 'no messages yet'].filter(Boolean).join(' · ') }),
+        el('p', { class: 'where', text: [t.other_city, t.closed ? 'closed' : t.last_at ? ago(t.last_at) : 'no messages yet'].filter(Boolean).join(' · ') }),
         t.last_body ? el('p', { class: 'blurb', text: t.last_body }) : null
       ]));
     });
@@ -677,7 +763,7 @@
 
   /* The drawn half, guarded: a missing drawing is null and el() drops it. */
   function art() { return window.FYC_ART || null; }
-  function faceFor(id) { var A = art(); return A ? A.avatar(id) : null; }
+  function faceFor(id) { return D.face(String(id).replace('person-', '')); }
   function sceneFor(n) { var A = art(); return A ? A.scene(n) : null; }
 
   function stopPolling() {
@@ -792,6 +878,11 @@
     // still open in front of them.
     host.appendChild(el('div', { class: 'actions' }, [
       el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { stopPolling(); renderMessages(); } }, ['← All conversations']),
+      t.closed ? null : el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
+        if (!confirm('Close this conversation? ' + t.other_name + ' gets a kind note, with no reason given. You two can start again in a month.')) return;
+        await api('POST', '/api/threads/' + t.id + '/close');
+        stopPolling(); renderMessages();
+      }) }, ['Close it']),
       el('button', { class: 'btn ghost sm', type: 'button', onclick: guard(err, async function () {
         if (!confirm('Block ' + t.other_name + '? This ends the conversation.')) return;
         await api('POST', '/api/blocks', { userId: t.other_id });
@@ -808,7 +899,10 @@
     host.appendChild(el('article', { class: 'card' }, [
       el('div', { class: 'chat-wrap' }, [list, toLatest]),
       err,
-      el('div', { class: 'composer' }, [
+      t.closed ? el('p', { class: 'notice', text: t.closed_by_me
+        ? 'You closed this to make room. ' + t.other_name + ' has been told, kindly. It stays here for two weeks.'
+        : t.other_name + ' has closed this conversation to make room for others. People here keep only a few at once, so it is not about you. It stays here for two weeks.' })
+      : el('div', { class: 'composer' }, [
         input,
         el('button', { class: 'btn sm', type: 'button', onclick: send }, ['Send'])
       ])
@@ -819,6 +913,7 @@
     });
 
     await pull();
+    if (t.closed) return;                 // nothing more will arrive
     // Backed out of while it was loading: the list this would paint into is
     // already detached, and S.poll belongs to whatever is on screen now.
     if (!views.current(mine)) return;
@@ -843,14 +938,16 @@
       ]);
     }
     var u = S.user;
-    // Everyone else on People has a face; the card where you set yours up
-    // was the only one without one.
-    var me = art() ? art().avatar('person-' + u.id) : null;
-    if (me) me.classList.add('lg');
+    if (!u.joined) {
+      var joining = document.createDocumentFragment();
+      joining.appendChild(joinCard('A few short steps, about four minutes, before you meet other members. ' +
+        'Exploring places never needs them.', redrawYou));
+      dataAndSignOut(u).forEach(function (n) { joining.appendChild(n); });
+      return joining;
+    }
+    var me = D.face(u.id, 'lg');
     var city = el('input', { type: 'text', value: u.city || '', placeholder: 'Your city',
       autocomplete: 'address-level2', autocapitalize: 'words' });
-    var bio = el('textarea', { maxlength: '280', rows: '2', placeholder: 'A sentence about what you are looking for (optional)' });
-    bio.value = u.bio || '';
     var disc = el('input', { type: 'checkbox' });
     disc.checked = u.discoverable !== false;
     var saved = el('span', { class: 'copied', hidden: true, text: 'Saved' });
@@ -933,11 +1030,10 @@
         me,
         el('div', {}, [
           el('h3', { text: 'Your profile' }),
-          el('p', { class: 'hint', text: 'Signed in as ' + u.display + ' (@' + u.username + ').' })
+          el('p', { class: 'hint', text: 'Members see you as ' + u.display + ', from LinkedIn. You sign in as ' + u.username + ', which nobody else sees.' })
         ])
       ]),
       el('label', { class: 'field' }, [el('span', { text: 'City' }), city]),
-      el('label', { class: 'field' }, [el('span', { text: 'About you' }), bio]),
       el('label', { class: 'check' }, [disc, el('span', { text: 'Let people with shared interests find me' })]),
       u.interests.length ? el('div', { class: 'field' }, [
         el('span', { text: 'Visible to others' }),
@@ -949,7 +1045,7 @@
         // rejected the promise, skipped the "Saved" line and showed nothing
         // at all. A click that fails in exactly the same way as a click that
         // does nothing is the worst of both: the person walks away believing
-        // their city and bio are stored.
+        // their city and interests are stored.
         el('button', { class: 'btn sm', type: 'button', onclick: async function (ev) {
           var btn = ev.currentTarget;
           var interests = Array.prototype.slice.call(rows.querySelectorAll('[data-vis]')).map(function (cb) {
@@ -959,11 +1055,12 @@
           profileErr.hidden = true;
           try {
             var out = await api('PATCH', '/api/me', {
-              city: city.value, bio: bio.value, discoverable: disc.checked,
+              city: city.value, discoverable: disc.checked,
               openToDirect: directCb.checked,
               interests: interests.length ? interests : undefined
             });
             S.user = out.user;
+            if (!S.user.joined) return redrawYou();   // the city was cleared
             // Buddies hold their own copy of who you are; a new city changes
             // where you welcome newcomers, and whether you still do.
             if (window.FYC_BUDDIES && window.FYC_BUDDIES.enable) window.FYC_BUDDIES.enable(S);
@@ -979,14 +1076,34 @@
       ])
     ]);
 
+    var wrap = document.createDocumentFragment();
+    wrap.appendChild(profile);
+    wrap.appendChild(window.FYC_JOINING.editCard());
+    wrap.appendChild(emailCard);
+    dataAndSignOut(u).forEach(function (n) { wrap.appendChild(n); });
+    return wrap;
+  }
+
+  function redrawYou() { if (window.FYC_VIEWS && window.FYC_VIEWS.you) window.FYC_VIEWS.you(); }
+
+  /** Nothing of the last person is left behind for the next one. */
+  function forget() {
+    S.user = null;
+    D.forgetFaces();
+    if (window.FYC_JOINING) window.FYC_JOINING.reset();
+    sayAbove(null);
+    stopPolling();
+    stopCounts();
+  }
+
+  /** Your data on this server, and the way out: for members and for anyone
+   *  part way through joining alike. */
+  function dataAndSignOut(u) {
     var account = el('div', { class: 'actions signout-row' }, [
       el('button', { class: 'btn ghost sm', type: 'button', onclick: async function () {
         await api('POST', '/api/logout');
-        S.user = null;
+        forget();
         S.left = true;
-        sayAbove(null);
-        stopPolling();
-        stopCounts();
         // stopPolling() is this file's own loop. circles.js has another, and
         // the only thing that ever stopped it was show() — which signing out
         // does not call. So a circle left open went on asking the server for
@@ -1027,10 +1144,7 @@
           if (!delPw.value) { delPw.focus(); return; }
           var out = await api('DELETE', '/api/me', { password: delPw.value });
           delPw.value = '';
-          S.user = null;
-          sayAbove(null);
-          stopPolling();
-          stopCounts();
+          forget();
           if (window.FYC_CIRCLES) {
             window.FYC_CIRCLES.stop();
             window.FYC_CIRCLES.clearBadge();
@@ -1086,12 +1200,7 @@
       delBox
     ]);
 
-    var wrap = document.createDocumentFragment();
-    wrap.appendChild(profile);
-    wrap.appendChild(emailCard);
-    wrap.appendChild(account2);
-    wrap.appendChild(account);
-    return wrap;
+    return [account2, account];
   }
 
   // ---------- boot ----------
@@ -1105,7 +1214,7 @@
       var token = new URLSearchParams(location.search).get('token');
       try {
         await api('GET', '/api/verify?token=' + encodeURIComponent(token || ''));
-        verifyNote = { ok: true, text: 'Email verified. You can contact people now, and choose on You whether to get emails.' };
+        verifyNote = { ok: true, text: 'Email confirmed.' };
       } catch (e) {
         verifyNote = { ok: false, text: e.message };
       }
@@ -1154,14 +1263,18 @@
     // through show() before this existed. Either way a reload on You came up
     // with no sign-in card and no profile — the tab's whole reason — until
     // you left it and came back.
-    window.FYC_SOCIAL = { authCard: authCard, profileCard: profileCard, state: S };
+    window.FYC_SOCIAL = { authCard: authCard, profileCard: profileCard, joinCard: joinCard, setUser: setUser, state: S };
     closeGate();
     if (S.user) {
       // The tab you were last on is worth reopening. app.js remembers it;
       // show() is this file's, the one that knows about accounts.
       var last = window.FYC_LAST_TAB ? window.FYC_LAST_TAB() : 'find';
       var lastBtn = window.FYC_TAB_BUTTON ? window.FYC_TAB_BUTTON(last) : null;
-      if (last !== 'find' && lastBtn) show(last);
+      // Back from LinkedIn, or from the link in the email, part way through.
+      var fromLinkedin = !S.user.joined && window.FYC_VETTING.takeMessage();
+      window.FYC_JOINING.cameBack(fromLinkedin);
+      if (!S.user.joined && (window.FYC_JOINING.returned() || fromLinkedin || verifyNote)) show('you');
+      else if (last !== 'find' && lastBtn) show(last);
     } else {
       // Signed out, nothing above redraws You, and it was drawn without us.
       var youView = document.getElementById('view-you');
@@ -1171,11 +1284,19 @@
       if (window.FYC_LAST_TAB && PEOPLE[window.FYC_LAST_TAB()]) show('circles');
     }
 
+    // The last step was finished somewhere else: LinkedIn's page, or the
+    // link in the email. It gets the same welcome as finishing it here.
+    if (member() && window.FYC_JOINING.justFinished()) {
+      show('you');
+      verifyNote = { ok: true, head: 'You’re in. ', text: 'You can see members near you, write to them and apply to circles, all under People. ' +
+        'Before you meet anyone there are two more checks, below.' };
+    }
+
     if (resetToken !== null) resetSheet(resetToken);
 
     if (verifyNote) {
       var banner = el('div', { class: 'notice' + (verifyNote.ok ? '' : ' bad') }, [
-        el('b', { text: verifyNote.ok ? 'Done. ' : 'That did not work. ' }),
+        el('b', { text: verifyNote.head || (verifyNote.ok ? 'Done. ' : 'That did not work. ') }),
         verifyNote.text
       ]);
       // Above the views, not in one. It went in Explore, where nobody whose
@@ -1201,11 +1322,11 @@
     // Field notes (2026-12-15): Circles, Chats and Everyone are three views
     // behind one People tab. Each has its own panel, so each keeps its own
     // DOM; the bar at the top of each switches between them.
-    if (which === 'people-tab') which = S.user ? peopleSeg : 'circles';
+    if (which === 'people-tab') which = member() ? peopleSeg : 'circles';
     // Chats and Everyone need an account. Back or a stale ?tab= could still
     // name them after signing out, and the People tab no longer hides, so
     // the guard in app.js does not catch it: Circles explains itself instead.
-    if (!S.user && (which === 'messages' || which === 'people')) which = 'circles';
+    if (!member() && (which === 'messages' || which === 'people')) which = 'circles';
     var inPeople = !!PEOPLE[which];
     if (inPeople) peopleSeg = which;
     ['find', 'plan', 'you', 'circles', 'messages', 'people'].forEach(function (name) {
@@ -1239,7 +1360,7 @@
   var segFocus = null;
   var SEG_HOST = { circles: '#circles-body', chats: '#messages-body', people: '#people-body' };
   function segBar(active, action) {
-    if (!S.user) return null;
+    if (!member()) return null;
     var seg = el('div', { class: 'seg people-seg', role: 'tablist', 'aria-label': 'People' }, [
       ['circles', 'Circles'], ['chats', 'Chats'], ['people', 'Everyone']
     ].map(function (pair) {

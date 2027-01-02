@@ -38,6 +38,9 @@ jobs:
       - name: Run the server suite
         run: node tests/run-server-tests.js
 
+      - name: Run the joining suite
+        run: node tests/run-join-tests.js
+
   links:
     # Only on the schedule and by hand: it makes a few hundred outbound
     # requests, which is not something to do on every push.

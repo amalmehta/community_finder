@@ -64,7 +64,8 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | `src/social.js` | 1069 | Accounts, discovery, the overlap graph, one-to-one messaging, the profile card, and the People bar (Circles, Chats, Everyone). Inert with no backend. |
 | `src/circles.js` | 1550 | Circles: applying, vetting, the group chat, the readiness gate, the hours ledger, meetups and RSVPs. |
 | `src/buddies.js` | 1256 | Accountability buddies, drawn onto Up next as a hero card per pact with a line on why you two: the "Who comes with you?" sheet for starting one three ways, the checks asked for while a match waits, answering an ask or an invite link, check-ins, a new day after a miss, who your buddy is, the private question after the day. Inert with no backend. |
-| `src/vetting.js` | 430 | The checks before a buddy: LinkedIn sign-in, a live selfie in a server-picked pose, the twenty Big Five questions (optional) in four parts, or the ones answered at the start, sent with one tap. Drawn once at the top of Up next. |
+| `src/joining.js` | 455 | Becoming a member, one question to a screen; a member's answers as others see them; editing yours; the note about missed meetups. |
+| `src/vetting.js` | 440 | The checks before meeting: a live selfie in a server-picked pose, the twenty Big Five questions in four parts, or the ones answered at the start, sent with one tap. Drawn at the top of Up next and inside a circle's plan. |
 | `src/personality.js` | 250 | The twenty Mini-IPIP statements, their scores, what they add up to (the answer that drove each trait, how sure), the four letters worked out from them, and how someone would fit a circle's mix. Pure; the server requires it too, so both score the same way. |
 
 ### Which file to open
@@ -83,6 +84,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | The circle gate's numbers | `server/app.js` (`READY_RULE`) — the client only draws it |
 | A buddy rule: how many at once, how long a link lasts | `server/app.js` (`BUDDY`) |
 | What vetting asks: the poses, the twenty questions, how long a selfie lasts, what pauses someone | `server/app.js` (`VET`, `POSES`, `BIG_FIVE`) |
+| What joining asks, and what counts as an answer | `server/joining.js` |
 | An API route, auth, or a rate limit | `server/app.js` |
 | A table or a query | `server/db.js` |
 
@@ -102,6 +104,7 @@ rsvg-convert -w 1200 -h 630 assets/social.svg -o assets/social.png
 | Path | Lines | What it is |
 |---|---:|---|
 | `tests/run-tests.js` | 3646 | ~9,800 assertions: data integrity for curated listings *and* fallback recipes, city lookup, the matcher, the intake, the preference tracker, the service worker run for real in a VM, and a contrast check of every text token against every surface in both palettes. |
+| `tests/run-join-tests.js` | 400 | The door and the contact rules: every route on the server tried by someone who has not joined, then each rule at its real limit. |
 | `tests/run-server-tests.js` | 3043 | ~800 assertions against a real HTTP server on a throwaway database, including a group pinning defects that were reproduced before they were fixed. |
 
 ## `tools/` — the things an operator runs

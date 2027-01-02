@@ -51,8 +51,12 @@ it did before, with no account and no network calls.
 - **Nobody can message you until you accept.** A first contact is one
   introduction, capped at 300 characters. Nothing else can be sent until the
   recipient accepts it.
-- **New accounts get 3 introductions a day**, established ones 10 a day and 3
-  an hour. This is where mass-messaging starts, so it is where the limit is.
+- **Nothing about people is open to non-members.** The dispatcher refuses every
+  `/api/` route that is not in `OPEN_API` until `store.isMember` is true, so a
+  new route is closed unless someone opens it. See [Joining](#joining).
+- **3 introductions a week**, at least 80 characters, each naming which of the
+  other person's answers it replies to. Five conversations open at once. An
+  introduction nobody answers closes after 7 days.
 - **Hidden interests are never used for discovery.** An interest can shape your
   own results while being invisible to everyone else — which matters for the
   support and LGBTQ+ categories.
@@ -86,7 +90,7 @@ are local — applying requires the same city as the circle.
 |---|---|---|
 | 0 | New here | an account, and nothing else |
 | 1 | Verified | a confirmed email address |
-| 2 | Introduced | tier 1, plus a city, three interests and a bio of 40+ characters |
+| 2 | Introduced | tier 1, plus a city, three interests and the written answers from joining |
 | 3 | Vouched for | tier 2, plus two people who have talked with you in a circle |
 
 Starting a circle needs tier 2. A vouch is only possible between members of the
@@ -329,18 +333,37 @@ POST   /api/buddies/:id/end            step back, call it off, or dismiss
 `GET /api/unread` carries `buddies`: asks waiting on you, and your own days gone
 with no answer. A buddy checking in is not counted.
 
+### Joining
+
+```
+GET    /api/join                       what is left (needs, meetNeeds) and what has been answered
+POST   /api/join                       any of { hoping, bring, free: [ids], agree: true }
+POST   /api/threads/:id/close          close a conversation; readable for 14 days
+POST   /api/occurrences/:id/attended   { attended, missing: [user ids] }
+GET    /api/people/:id/photo           a member's photo, or 204
+```
+
+A member has a confirmed email, a linked LinkedIn account, a city, the three
+answers and the ground rules. It is worked out from those each time (`MEMBER`
+in `db.js`), never stored, so unlinking LinkedIn ends it at once. Everyone else
+gets 403 `{ needs, stage: 'join' }`. Saying yes to a meetup, proposing one and
+having a buddy also need the selfie and the personality answers: 403
+`{ needs, stage: 'meet' }`. Two missed meetups in 90 days rest both for 30:
+403 `{ restUntil }`. The questions and what counts as an answer are in
+`joining.js`; the numbers are `LIMITS` and `TURNING_UP` in `app.js`.
+
 ### Vetting
 
 Every pact asks the same of everyone in it, friends answering a link included:
-a LinkedIn account linked through LinkedIn's sign-in, and a selfie taken live
-in a pose this server picked, under 30 days old. An invite or a circle ask
+a LinkedIn account linked through LinkedIn's sign-in, a selfie taken live
+in a pose this server picked, under 30 days old, and the twenty Mini-IPIP
+answers. An invite or a circle ask
 needs them before it starts. A match does not: it is created waiting, and is
 only paired once both sides are vetted, either by the other side's search or
 by `pairWaiting`, which runs when a selfie is saved and when LinkedIn comes
-back linked. `GET /api/vetting` says what is left as `needs.pair`. The twenty
-Mini-IPIP answers are optional; with them a match goes to the fitting waiter
-whose Big Five is nearest, without them (or on a tie) to the oldest. A
-confirmed email is still asked of everyone but a friend answering a link.
+back linked. `GET /api/vetting` says what is left as `needs.pair`. A match
+goes to the fitting waiter whose Big Five is nearest, and on a tie to the
+oldest.
 Refusals are 403 with `needs: [...]`. A waiting pact of yours carries
 `nearby`: 1 if a vetted person fits it now, else 0. Never how many, never who.
 `GET /api/buddies` retries pairing your waiting matches on every load. Once paired, each sees
@@ -421,6 +444,7 @@ unseen, and sends counts only, at most once a day until they come back.
 
 ```bash
 node tests/run-server-tests.js
+node tests/run-join-tests.js
 ```
 
 Around 680 assertions covering signup and sign-in, session isolation, interest

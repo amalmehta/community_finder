@@ -65,17 +65,23 @@ worth your Saturday.
   split work-team research supports. Fit only breaks ties, so shared
   interests still come first, and nobody sees anyone's scores.
   [How it is worked out](docs/SYSTEM-DESIGN.md#personality-at-the-start-and-circles-that-mix-2026-12-20).
+- **Members, not strangers.** Places need no account. Seeing or writing to
+  people takes about four minutes first: a confirmed email, LinkedIn, a city,
+  three answers in your own words and the ground rules. Members see a first
+  name, a photo and those answers. Three introductions a week, each replying
+  to something the other person wrote; five open conversations at most; and a
+  yes to a meetup is a promise.
+  [Why, and the exact rules](docs/SYSTEM-DESIGN.md#joining-and-contact-that-carries-weight-2027-01-01).
 - **And accountability buddies**: one other person who holds you to the first
   step of a place you saved. You each name a place, a day and how you will get
   there; after the day, each of you says once whether you went. Matched with
   someone in your city who wants something similar, a link sent to a friend,
   or someone you have both spoken with in a circle. No streaks, no scores.
-  Everyone is vetted before they are paired, friends included: LinkedIn
-  linked through LinkedIn's own sign-in, and a live selfie in a pose the app
-  picks, which your buddy sees beside the LinkedIn photo once you are paired.
-  For a match you join the queue first and do the checks while you wait,
-  about a minute. Twenty Big Five questions, if you answer them, pick who
-  among the people nearby you are matched with. After the day, each of you is
+  Everyone is checked before they are paired, friends included: a live selfie
+  in a pose the app picks, which your buddy sees beside your LinkedIn photo,
+  and twenty Big Five questions, which pick who among the people nearby you
+  are matched with. For a match you join the queue first and do them while you
+  wait. After the day, each of you is
   asked privately whether anything felt off, and only a moderator sees the
   answer.
   [Why it works that way](docs/SYSTEM-DESIGN.md#accountability-buddies).

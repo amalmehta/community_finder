@@ -142,10 +142,10 @@ const TRUST_LABELS = ['New here', 'Verified', 'Introduced', 'Vouched for'];
 function trustOf(u, store) {
   const verified = !!u.email_verified;
   const interests = store.interestsOf(u.id).length;
-  const bio = String(u.bio || '').trim();
+  const wrote = String(u.bio || '').trim().length >= 40 || !!store.joiningOf(u.id).hoping;
   const city = String(u.city || '').trim();
   const vouches = store.vouchCount(u.id);
-  const complete = verified && city.length >= 2 && bio.length >= 40 && interests >= 3;
+  const complete = verified && city.length >= 2 && wrote && interests >= 3;
 
   let tier = 0;
   if (verified) tier = 1;
@@ -155,7 +155,7 @@ function trustOf(u, store) {
   const missing = [];
   if (!verified) missing.push('Verify your email address.');
   if (city.length < 2) missing.push('Add your city.');
-  if (bio.length < 40) missing.push('Write a couple of sentences about yourself (40 characters or more).');
+  if (!wrote) missing.push('Write a couple of sentences about yourself (40 characters or more).');
   if (interests < 3) missing.push('Pick at least three interests.');
   if (vouches < 2) missing.push('Be vouched for by two people you have talked to in a circle.');
 
@@ -304,6 +304,7 @@ const BUDDY_VIA = ['match', 'invite', 'circle', 'local'];
 // until a moderator has looked.
 const VET = {
   selfieFreshDays: 30,        // how old a selfie may be to start a pact with
+  selfieKeptDays: 180,        // how long having taken one counts for a circle
   selfieMinBytes: 2 * 1024,
   selfieMaxBytes: 200 * 1024, // the client sends a 480px JPEG, about 40 KB
   poseMinutes: 10,            // a pose is good for one photo, taken soon
@@ -610,6 +611,7 @@ const publicUser = (u, store) => ({
   id: u.id, username: u.username, display: u.display, city: u.city, bio: u.bio,
   discoverable: !!u.discoverable, createdAt: u.created_at,
   welcomer: !!u.welcomer,
+  joined: store.isMember(u.id),
   email: u.email || '', emailVerified: !!u.email_verified,
   openToDirect: !!u.open_to_direct, notify: !!u.notify,
   interests: store.interestsOf(u.id).map((r) => ({ id: r.interest, visible: !!r.visible }))
@@ -626,10 +628,13 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const DEFAULT_LIMITS = {
   signupsPerIpPerHour: 5,
   loginsPerIpPer15Min: 10,
-  requestsPerDayNewAccount: 3,
-  requestsPerDay: 10,
+  // Introductions are few so that each is worth reading, and so are the
+  // conversations they turn into.
+  introsPerWeek: 3,
+  introMin: 80,
+  openConversations: 5,
+  joinTriesPerDay: 40,
   localChecksPerHour: 30,
-  requestsPerHour: 3,
   messagesPerHour: 60,
   reportsPerDay: 10,
   // Listing reports need no account, and each one is an email. The ceiling for
@@ -661,11 +666,33 @@ const DEFAULT_LIMITS = {
 };
 
 const VERSION = require('../package.json').version;
+const JOIN = require('./joining.js');
+
+// Turning up. A yes can be taken back until a day before; later than that, or
+// not coming at all, is a miss. Two misses in the window rest someone from
+// new meetups and buddies for a while, and nobody but them is told.
+const TURNING_UP = { noticeMs: DAY, windowDays: 90, misses: 2, restDays: 30 };
+
+// What needs no membership. Everything else under /api/ is refused to anyone
+// who has not finished joining, in the dispatcher, so a route added later is
+// closed until somebody decides otherwise here. Three kinds are open: having
+// an account and joining; the finder's own forms; and the ways out (blocking,
+// reporting, ending, leaving), which must work even for someone whose
+// membership has lapsed.
+const OPEN_API = new RegExp('^/api/(?:' + [
+  'signup', 'login', 'logout', 'me(?:/export)?', 'email', 'verify', 'reset(?:/.*)?', 'unsubscribe', 'join',
+  'vetting(?:/.*)?', 'health', 'feedback', 'listing-reports',
+  'blocks(?:/\\d+)?', 'reports', 'buddies/invite', 'buddies/\\d+/(?:end|decline|check)', 'circles/\\d+/leave',
+  'threads/\\d+/close', 'requests/\\d+/decline'
+].join('|') + ')$');
 
 function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure = false,
                     limits = {}, mailer = null, baseUrl = null, log = null, ready = {},
                     drift = {}, disclosure = {}, quiet = {}, trustProxy: hops = 0,
-                    linkedin = null, dataKey = null, reportTo = null, waiting = {} } = {}) {
+                    linkedin = null, dataKey = null, reportTo = null, waiting = {},
+                    // Tests of everything behind the door turn the door off.
+                    // Not read from the environment, so no deployment can.
+                    membersOnly = true } = {}) {
   const L = Object.assign({}, DEFAULT_LIMITS, limits);
   // A whole number of proxies, or none. Eight is far more than anyone has,
   // and a nonsense value must not quietly mean "trust the header".
@@ -1121,7 +1148,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('GET', /^\/api\/graph$/, async (req, res) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
-    const people = store.discover(u.id, {});
+    const people = store.discover(u.id, { membersOnly });
     const mineVisible = store.interestsOf(u.id).filter((r) => r.visible).map((r) => r.interest);
 
     const used = new Set();
@@ -1157,7 +1184,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!u) return fail(res, 401, 'Sign in first.');
     const body = await readJson(req);
     const other = store.userById(Number(body.toUserId));
-    if (!other || other.id === u.id) return fail(res, 400, 'No such person.');
+    if (!reachable(other) || other.id === u.id) return fail(res, 400, 'No such person.');
     if (store.isBlocked(u.id, other.id)) return fail(res, 403, 'You cannot contact this person.');
 
     // Asked of the pair, not of the discovery list. discover() returns the 40
@@ -1170,10 +1197,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const verdict = directAllowed(u, other, shared);
     if (!verdict.ok) return fail(res, 403, verdict.why);
 
-    // Same limits as introductions; alignment removes the wait, not the cap.
-    if (store.countSince('u:' + u.id, 'request', DAY) >= L.requestsPerDay) {
-      return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
-    }
     // The hourly message cap belongs here too. This route checked the
     // introduction budget and recorded against it only when it created the
     // connection — so once a thread existed, every further message through
@@ -1189,15 +1212,17 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (text.length > MAX_MESSAGE) return fail(res, 400, 'That message is too long.');
 
     let conn = store.connectionBetween(u.id, other.id);
-    if (!conn) {
-      const id = store.createAccepted(u.id, other.id);
+    if (store.canIntroduce(conn)) {
+      // Same limits as an introduction; alignment removes the wait, not them.
+      const no = introProblem(u, other, text, body.about) || roomProblem(u, other);
+      if (no) return fail(res, no[0], no[1]);
+      const id = store.createAccepted(u.id, other.id, text, body.about);
       conn = { id };
       store.note('u:' + u.id, 'request');
     } else if (conn.status === 'pending') {
       return fail(res, 409, 'There is already a pending request with this person.');
     } else if (conn.status !== 'accepted') {
-      // Declined. It said "pending", which is a different thing and not true.
-      return fail(res, 409, 'That introduction was already answered.');
+      return fail(res, 409, overText(conn));
     }
     store.addMessage(conn.id, u.id, text);
     store.note('u:' + u.id, 'message');
@@ -1211,7 +1236,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const url = new URL(req.url, 'http://x');
     const people = store.discover(u.id, {
       city: url.searchParams.get('city') || '',
-      interest: url.searchParams.get('interest') || ''
+      interest: url.searchParams.get('interest') || '', membersOnly
     });
     // Annotate with any existing connection so the UI knows what to offer.
     send(res, 200, {
@@ -1219,12 +1244,81 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         const c = store.connectionBetween(u.id, p.id);
         const d = directAllowed(u, { open_to_direct: p.openToDirect, email_verified: p.verified, city: p.city }, p.shared);
         return Object.assign({}, p, {
+          answers: answersOf(p.id), canIntroduce: store.canIntroduce(c),
           connection: c ? { id: c.id, status: c.status, mine: c.from_id === u.id } : null,
           canDirect: d.ok, directBlockedBecause: d.why || null
         });
       }),
-      meVerified: !!u.email_verified
+      meVerified: !!u.email_verified,
+      talking: store.talking(u.id), maxTalking: L.openConversations,
+      introsLeft: Math.max(0, L.introsPerWeek - store.countSince('u:' + u.id, 'request', 7 * DAY)),
+      introMin: L.introMin
     });
+  });
+
+  // ---- what an introduction has to be ----
+  const ABOUT = JOIN.QUESTIONS.map((x) => x.id);
+
+  /** Somebody there is to write to: a member, and not suspended. */
+  const reachable = (x) => !!x && !x.suspended && (!membersOnly || store.isMember(x.id));
+
+  /** What someone wrote when they joined, for other members to read. */
+  function answersOf(userId) {
+    const j = store.joiningOf(userId);
+    if (!j.hoping) return null;
+    const ids = j.free.split(',');
+    return {
+      hoping: j.hoping, bring: j.bring,
+      free: JOIN.FREE_TIMES.filter((t) => ids.indexOf(t.id) !== -1).map((t) => t.label)
+    };
+  }
+
+  /** Why this cannot be sent as a first message to them, as [status, words]. */
+  function introProblem(u, other, text, about) {
+    if (store.countSince('u:' + u.id, 'request', 7 * DAY) >= L.introsPerWeek) {
+      return [429, `You can introduce yourself to ${L.introsPerWeek} people a week, so each one counts. Give these a few days.`];
+    }
+    if (store.joiningOf(other.id).hoping && ABOUT.indexOf(about) === -1) {
+      return [400, 'Pick something they wrote, and reply to that.'];
+    }
+    if (text.length < L.introMin) {
+      return [400, `Write ${L.introMin} characters or more. Say what caught your eye, and something about you.`];
+    }
+    if (store.introsBy(u.id).some((was) => JOIN.sameText(was, text.slice(0, 300)))) {
+      return [400, 'You have sent this same introduction to someone else. Write this one for them.'];
+    }
+    return null;
+  }
+
+  /** Nobody can hold a dozen conversations well. Asked of whoever is about to
+   *  have one more, and of the other person when they are not asked first. */
+  function roomProblem(u, other) {
+    if (store.talking(u.id) >= L.openConversations) {
+      return [409, `You have ${L.openConversations} conversations open, counting introductions you are waiting on. Close one to make room.`];
+    }
+    if (other && store.talking(other.id) >= L.openConversations) {
+      return [409, `${other.display} has as many conversations open as they can. Send an introduction, and they can answer when there is room.`];
+    }
+    return null;
+  }
+
+  const overText = (conn) => conn.status === 'closed' ? 'That conversation was closed. You can start again a month after it closed.'
+    : conn.status === 'expired' ? 'An introduction between you closed without an answer. You can try again a month later.'
+    : 'That introduction was already answered.';
+
+  /** A member's face, for other members: LinkedIn's photo, or the live selfie
+   *  when LinkedIn has none. 204 when there is nothing to show. */
+  route('GET', /^\/api\/people\/(\d+)\/photo$/, async (req, res, m) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const id = Number(m[1]);
+    const none = () => send(res, 204, '');
+    if (id !== u.id && (!reachable(store.userById(id)) || store.isBlocked(u.id, id) || !store.canSee(u.id, id))) return none();
+    const li = store.linkedinOf(id);
+    if (!li) return none();
+    if (li.photo) return sendImage(res, li.photo, li.photo_type);
+    const s = store.selfieOf(id);
+    return s ? sendImage(res, s.image, 'image/jpeg') : none();
   });
 
   // ---- connection requests ----
@@ -1234,27 +1328,20 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const body = await readJson(req);
     const toId = Number(body.toUserId);
     const other = store.userById(toId);
-    if (!other || other.id === u.id) return fail(res, 400, 'No such person.');
+    if (!reachable(other) || other.id === u.id) return fail(res, 400, 'No such person.');
     if (store.isBlocked(u.id, other.id)) return fail(res, 403, 'You cannot contact this person.');
-    if (store.connectionBetween(u.id, other.id)) return fail(res, 409, 'There is already a conversation or request with this person.');
+    store.lapseIntros();
+    const conn = store.connectionBetween(u.id, other.id);
+    if (!store.canIntroduce(conn)) {
+      return fail(res, 409, conn.status === 'closed' || conn.status === 'expired' ? overText(conn)
+        : 'There is already a conversation or request with this person.');
+    }
     if (!u.email_verified) return fail(res, 403, 'Verify your email before contacting people.');
-
-    // New accounts are limited harder: this is where mass-messaging starts.
-    const fresh = Date.now() - u.created_at < DAY;
-    const perDay = fresh ? L.requestsPerDayNewAccount : L.requestsPerDay;
-    if (store.countSince('u:' + u.id, 'request', DAY) >= perDay) {
-      return fail(res, 429, fresh
-        ? `New accounts can send ${L.requestsPerDayNewAccount} introductions a day. This keeps the place calm.`
-        : `That is ${L.requestsPerDay} introductions today. Try again tomorrow.`);
-    }
-    if (store.countSince('u:' + u.id, 'request', HOUR) >= L.requestsPerHour) {
-      return fail(res, 429, `${L.requestsPerHour} introductions an hour is the limit. Give people a chance to reply.`);
-    }
-
     const intro = String(body.intro || '').trim();
-    if (intro.length < 10) return fail(res, 400, 'Write at least a sentence — it makes a reply far more likely.');
+    const no = introProblem(u, other, intro, body.about) || roomProblem(u);
+    if (no) return fail(res, no[0], no[1]);
 
-    const id = store.createRequest(u.id, other.id, intro);
+    const id = store.createRequest(u.id, other.id, intro, ABOUT.indexOf(body.about) === -1 ? '' : body.about);
     store.note('u:' + u.id, 'request');
     send(res, 201, { id });
   });
@@ -1262,14 +1349,24 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('GET', /^\/api\/requests$/, async (req, res) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
-    send(res, 200, store.requestsFor(u.id));
+    send(res, 200, Object.assign(store.requestsFor(u.id), {
+      talking: store.talking(u.id), maxTalking: L.openConversations
+    }));
   });
 
   route('POST', /^\/api\/requests\/(\d+)\/(accept|decline)$/, async (req, res, m) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
+    const asked = store.requestById(Number(m[1]), u.id);
+    if (asked && m[2] === 'accept') {
+      const no = roomProblem(u);
+      if (no) return fail(res, no[0], no[1]);
+    }
     const updated = store.decideRequest(Number(m[1]), u.id, m[2] === 'accept' ? 'accepted' : 'declined');
     if (!updated) return fail(res, 404, 'No pending request with that id.');
+    // What they wrote is how the conversation opens: without it the two met
+    // on an empty page, and the words that earned the yes were gone.
+    if (updated.status === 'accepted' && asked.intro) store.addMessage(updated.id, asked.from_id, asked.intro);
     send(res, 200, { status: updated.status, id: updated.id });
   });
 
@@ -1283,7 +1380,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('GET', /^\/api\/threads\/(\d+)\/messages$/, async (req, res, m) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
-    const conn = store.connectionForUser(Number(m[1]), u.id);
+    const conn = store.threadFor(Number(m[1]), u.id);
     if (!conn) return fail(res, 404, 'No such conversation.');
     const url = new URL(req.url, 'http://x');
     send(res, 200, { messages: store.messages(conn.id, Number(url.searchParams.get('since') || 0)) });
@@ -1292,8 +1389,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('POST', /^\/api\/threads\/(\d+)\/messages$/, async (req, res, m) => {
     const u = currentUser(req);
     if (!u) return fail(res, 401, 'Sign in first.');
-    const conn = store.connectionForUser(Number(m[1]), u.id);
+    const conn = store.threadFor(Number(m[1]), u.id);
     if (!conn) return fail(res, 404, 'No such conversation.');
+    if (conn.status === 'closed') return fail(res, 409, 'This conversation has closed.');
     const otherId = conn.from_id === u.id ? conn.to_id : conn.from_id;
     if (store.isBlocked(u.id, otherId)) return fail(res, 403, 'This conversation is closed.');
     if (store.countSince('u:' + u.id, 'message', HOUR) >= L.messagesPerHour) {
@@ -1306,6 +1404,20 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const id = store.addMessage(conn.id, u.id, text);
     store.note('u:' + u.id, 'message');
     send(res, 201, { id });
+  });
+
+  /** Making room. The other person sees that it closed, kindly and with no
+   *  reason asked for or given. */
+  route('POST', /^\/api\/threads\/(\d+)\/close$/, async (req, res, m) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    const conn = store.connectionForUser(Number(m[1]), u.id);
+    if (!conn) return fail(res, 404, 'No such conversation.');
+    if (store.activePairBetween(conn.from_id, conn.to_id)) {
+      return fail(res, 409, 'You two are buddies, and this is how you reach each other. End that first.');
+    }
+    store.closeConnection(conn.id, u.id);
+    send(res, 200, { ok: true, talking: store.talking(u.id) });
   });
 
   // ---- safety ----
@@ -1408,6 +1520,9 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (conn && conn.status === 'declined') {
       return no('That introduction was already answered.');
     }
+    if (!store.canIntroduce(conn)) return no(overText(conn));
+    const full = roomProblem(me, them);
+    if (full) return no(full[1]);
     if (!them.open_to_direct) return no(them.display + ' only takes introductions.');
     if (BOND.bothSpoken && !store.saidIn(circleId, me.id)) {
       return no('Say something to the circle first.');
@@ -1591,7 +1706,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     open.forEach((v) => { delete v.fitScore; });
 
     send(res, 200, {
-      mine, circles: open, trust, rule: R, capRange: CAP_RANGE,
+      mine, circles: open, trust, rule: R, capRange: CAP_RANGE, turningUp: turningUp(u.id),
       // Whether this person's personality answers are on the server, so the
       // page can offer to send the ones kept in the browser.
       personality: { sent: !!myTraits, takenAt: myTraits ? myTraits.taken_at : null, minMembers: PERSONALITY.MIN_MEMBERS },
@@ -1657,7 +1772,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     }
 
     const members = store.circleMembers(c.id).map((p) => Object.assign({
-      id: p.id, display: p.display, city: p.city, bio: p.bio,
+      id: p.id, display: p.display, city: p.city, answers: answersOf(p.id),
       role: p.role, joinedAt: p.joined_at, said: p.said, vouches: p.vouches,
       verified: !!p.email_verified, hours: Math.round(store.hoursOf(p.id, c.id) * 10) / 10,
       iVouched: store.hasVouched(c.id, u.id, p.id),
@@ -1697,11 +1812,16 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         id: o.id, title: o.title, startsAt: o.starts_at, hours: o.hours, attended: o.attended
       })),
       confirm: store.unconfirmedFor(c.id, u.id).map((o) => ({
-        id: o.id, title: o.title, startsAt: o.starts_at, hours: o.hours
+        id: o.id, title: o.title, startsAt: o.starts_at, hours: o.hours,
+        // The others who said yes and have not said they were there.
+        others: store.expectedAt(o.id).filter((p) => p.user_id !== u.id && p.attended === null)
+          .map((p) => ({ id: p.user_id, display: p.display }))
       })),
+      meetNeeds: meetNeeds(u), turningUp: turningUp(u.id),
       safety: globalThis.FYC.MEETUP_SAFETY,
       applications: v.myRole === 'host' || members.length > 2 ? store.applicationsFor(c.id).map((a) => ({
-        id: a.id, display: a.display, city: a.city, bio: a.bio, answer: a.answer,
+        id: a.id, userId: a.user_id, answers: answersOf(a.user_id),
+        display: a.display, city: a.city, answer: a.answer,
         // How they would round out the members' mix, as one line. Never
         // their answers or scores.
         fit: (() => {
@@ -1815,6 +1935,8 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (got.mem.role === 'host' && store.memberCount(got.c.id) > 1) {
       return fail(res, 409, 'Hand the circle on or close it before leaving — people are relying on it.');
     }
+    rollCircle(got.c.id);
+    store.yesesIn(got.c.id, got.u.id).forEach((k) => dropOut(got.u, k));
     store.removeMember(got.c.id, got.u.id);
     if (store.memberCount(got.c.id) === 0) store.closeCircle(got.c.id);
     else store.addCircleMessage(got.c.id, null, `${got.u.display} left the circle.`, 'system');
@@ -1961,9 +2083,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
 
     const gate = sideThread(got.c.id, got.u, them);
     if (!gate.canMessage) return fail(res, 403, gate.whyNot || 'You cannot message this person.');
-    if (store.countSince('u:' + got.u.id, 'request', DAY) >= L.requestsPerDay) {
-      return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
-    }
     // The hourly message cap, which this route never applied: it charged the
     // introduction budget and only on the first message, so every message
     // after that through this door was uncapped and unrecorded.
@@ -1977,7 +2096,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     let threadId = gate.threadId;
     if (!threadId) {
       threadId = store.createAccepted(got.u.id, them.id);
-      store.note('u:' + got.u.id, 'request');
     }
     store.addMessage(threadId, got.u.id, text);
     store.note('u:' + got.u.id, 'message');
@@ -1998,6 +2116,52 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     send(res, 201, { vouches: store.vouchCount(target) });
   });
 
+  // ---- turning up ----
+  /** Someone's own misses, and until when they rest, if they do. */
+  function turningUp(userId) {
+    const list = store.noShows(userId, Date.now() - TURNING_UP.windowDays * DAY);
+    const until = list.length >= TURNING_UP.misses ? list[0].at + TURNING_UP.restDays * DAY : 0;
+    return {
+      misses: list.map((n) => ({ meetupId: n.meetup_id, title: n.title, circle: n.circle, startsAt: n.starts_at,
+        late: n.kind === 'late', occurrenceId: n.occurrence_id || null })),
+      restUntil: until > Date.now() ? until : null
+    };
+  }
+  const resting = (userId) => turningUp(userId).restUntil;
+  const restText = (until) => 'You said yes twice and it did not happen, so new meetups and buddies are resting until ' +
+    new Date(until).toISOString().slice(0, 10) + '. Only you can see this. If you were there, say so under People.';
+
+  /** What meeting in person still takes, on top of being a member. */
+  function meetNeeds(u) {
+    if (!membersOnly) return [];
+    const out = [];
+    if (u.selfie_at < Date.now() - VET.selfieKeptDays * DAY) out.push('selfie');
+    if (!store.bigFiveOf(u.id)) out.push('bigFive');
+    return out;
+  }
+  /** Answers the request and returns true if they cannot promise to come. */
+  function meetBlocks(res, u) {
+    const until = resting(u.id);
+    if (until) { send(res, 403, { error: restText(until), restUntil: until }); return true; }
+    const need = meetNeeds(u);
+    if (!need.length) return false;
+    send(res, 403, { error: 'Before you meet: ' + need.map((k) => NEED_TEXT[k]).join(', and ') + '. Once, in about four minutes.',
+      needs: need, stage: 'meet' });
+    return true;
+  }
+  const isLate = (k) => k.status === 'on' && !!k.starts_at && k.starts_at - Date.now() < TURNING_UP.noticeMs;
+  /** Taking back a yes. Late, it is a miss of theirs, and the circle is told
+   *  they are not coming, since people are about to set off. */
+  function dropOut(u, k) {
+    if (!isLate(k)) return;
+    store.addNoShow(u.id, k.id, k.starts_at, 'late');
+    // Said once for each date: back in and out again is not news to anyone.
+    const said = `late-${k.id}-${k.starts_at}`;
+    if (store.countSince('u:' + u.id, said, 7 * DAY)) return;
+    store.note('u:' + u.id, said);
+    store.addCircleMessage(k.circle_id, null, `${u.display} can’t make ${k.title} after all.`, 'system');
+  }
+
   // ---- meetups: only after the circle has actually talked ----
   route('POST', /^\/api\/circles\/(\d+)\/meetups$/, async (req, res, m) => {
     const got = requireMember(req, res, Number(m[1]));
@@ -2009,6 +2173,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         .map((c) => `${c.need - c.have} more ${c.label}`).join(', ');
       return fail(res, 409, 'Not yet — this circle still needs ' + short + '. Talk first.');
     }
+    if (meetBlocks(res, got.u)) return;
     if (store.countSince('u:' + got.u.id, 'meetup', DAY) >= L.meetupsPerDay) {
       return fail(res, 429, 'That is enough proposals for one day.');
     }
@@ -2069,6 +2234,20 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     // which is exactly the intention an if-then plan is for.
     const plan = String(body.plan || '').trim();
     if (answer === 'yes' && plan.length < INTENTION.minChars) return fail(res, 400, PLAN_ASK);
+    const was = store.myRsvp(k.id, u.id);
+    const wasYes = !!was && was.answer === 'yes';
+    // One that has been and gone is settled by who was there, not by this.
+    if (k.status === 'done' || (k.starts_at && k.starts_at < Date.now())) {
+      // A late yes must not switch on one that never reached its number.
+      return fail(res, 409, k.status === 'proposed' ? 'That time has passed, and not enough people had said yes. Propose another.'
+        : 'This has already started. Say whether you were there once it is over.');
+    }
+    if (answer === 'yes' && !wasYes) {
+      if (meetBlocks(res, u)) return;
+      // Back in after dropping out late: nothing was missed after all.
+      if (k.starts_at) store.clearNoShow(u.id, k.id, k.starts_at);
+    }
+    if (answer !== 'yes' && wasYes) dropOut(u, k);
     store.rsvp(k.id, u.id, answer, answer === 'yes' ? plan : '');
     const yes = store.yesCount(k.id);
     if (yes >= k.quorum && k.status === 'proposed') {
@@ -2100,10 +2279,28 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!u) return fail(res, 401, 'Sign in first.');
     const o = store.occurrenceById(Number(m[1]));
     if (!o) return fail(res, 404, 'No such meetup.');
-    if (!store.memberOf(o.circle_id, u.id)) return fail(res, 403, 'Members only.');
-    if (Date.now() - o.starts_at > 30 * DAY) return fail(res, 409, 'Too long ago to log.');
+    // Someone marked as missing can always answer, even having left since.
+    const marked = store.noShows(u.id, 0).some((n) => n.occurrence_id === o.id);
+    if (!marked && !store.memberOf(o.circle_id, u.id)) return fail(res, 403, 'Members only.');
+    if (!marked && Date.now() - o.starts_at > 30 * DAY) return fail(res, 409, 'Too long ago to log.');
     const body = await readJson(req);
-    store.setAttendance(o.id, u.id, body.attended !== false);
+    const there = body.attended !== false;
+    const expected = store.expectedAt(o.id);
+    const before = expected.filter((p) => p.user_id === u.id)[0];
+    store.setAttendance(o.id, u.id, there);
+    if (there) {
+      // Their word settles it, over anyone else's.
+      store.clearNoShow(u.id, o.meetup_id, o.starts_at);
+      // And who else said they would be, and was not. Only someone who was
+      // there can say, only of people who had promised, and never over
+      // somebody who has said they were.
+      (Array.isArray(body.missing) ? body.missing : []).map(Number).forEach((id) => {
+        const p = expected.filter((x) => x.user_id === id)[0];
+        if (before && p && id !== u.id && p.attended !== 1) store.addNoShow(id, o.meetup_id, o.starts_at, 'absent');
+      });
+    } else if (before) {
+      store.addNoShow(u.id, o.meetup_id, o.starts_at, 'absent');
+    }
     send(res, 200, {
       hours: hallLadder(store.hoursOf(u.id, o.circle_id)),
       circleHours: Math.round(store.circleHours(o.circle_id) * 10) / 10
@@ -2113,16 +2310,88 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   // ------------------------------------------------------------------ buddies
   const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 
+  // ------------------------------------------------------------------ joining
+  const JOIN_TEXT = {
+    email: 'confirm your email', linkedin: 'link your LinkedIn', city: 'add your city',
+    answers: 'answer three questions', rules: 'agree to the ground rules'
+  };
+  /** What is left of joining, in the order the screens ask for it. */
+  function joinNeeds(u) {
+    if (!membersOnly) return [];
+    const j = store.joiningOf(u.id), out = [];
+    if (!u.email_verified) out.push('email');
+    if (!store.linkedinOf(u.id)) out.push('linkedin');
+    if (!String(u.city || '').trim()) out.push('city');
+    if (!j.hoping || !j.bring || !j.free) out.push('answers');
+    if (!j.agreed_at) out.push('rules');
+    return out;
+  }
+
+  function joinState(u) {
+    const j = store.joiningOf(u.id), li = store.linkedinOf(u.id);
+    return {
+      needs: joinNeeds(u), meetNeeds: meetNeeds(u),
+      email: u.email || '', emailVerified: !!u.email_verified,
+      linkedin: li ? { first: u.display, photo: !!li.photo } : null, linkedinReady: liReady,
+      city: u.city || '', hoping: j.hoping, bring: j.bring, free: j.free.split(',').filter(Boolean),
+      agreed: !!j.agreed_at,
+      questions: JOIN.QUESTIONS, freeTimes: JOIN.FREE_TIMES, rules: JOIN.GROUND_RULES,
+      answerMin: JOIN.ANSWER.min, answerMax: JOIN.ANSWER.max, turningUp: turningUp(u.id)
+    };
+  }
+
+  route('GET', /^\/api\/join$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    send(res, 200, joinState(u));
+  });
+
+  /** One screen at a time: whatever is sent is checked and kept, so stopping
+   *  half way loses nothing. The city goes through PATCH /api/me. */
+  route('POST', /^\/api\/join$/, async (req, res) => {
+    const u = currentUser(req);
+    if (!u) return fail(res, 401, 'Sign in first.');
+    if (store.countSince('u:' + u.id, 'join', DAY) >= L.joinTriesPerDay) {
+      return fail(res, 429, 'That is a lot of tries in one day. What you have saved is kept; carry on tomorrow.');
+    }
+    const body = await readJson(req);
+    store.note('u:' + u.id, 'join');
+    const was = store.joiningOf(u.id), next = {};
+    const others = store.otherAnswers(u.id);
+    for (const { id } of JOIN.QUESTIONS) {
+      if (body[id] === undefined) continue;
+      const text = String(body[id] || '').trim();
+      const otherId = id === 'hoping' ? 'bring' : 'hoping';
+      const problem = JOIN.answerProblem(text, {
+        other: body[otherId] === undefined ? was[otherId] : String(body[otherId] || ''),
+        others: others.map((o) => o[id])
+      });
+      if (problem) return send(res, 400, { error: problem, field: id });
+      next[id] = text;
+    }
+    if (body.free !== undefined) {
+      const picked = Array.isArray(body.free) ? body.free : [];
+      const ids = JOIN.FREE_TIMES.map((t) => t.id).filter((id) => picked.indexOf(id) !== -1);
+      if (!ids.length) return send(res, 400, { error: 'Pick at least one time you are usually free.', field: 'free' });
+      next.free = ids.join(',');
+    }
+    next.agreed = body.agree === true;
+    store.saveJoining(u.id, next);
+    send(res, 200, joinState(store.userById(u.id)));
+  });
+
   // ------------------------------------------------------------------ vetting
   const poseText = (id) => (POSES.filter((p) => p.id === id)[0] || { text: '' }).text;
   const redirect = (res, to) => send(res, 302, '', { Location: to });
-  const back = (what) => '/?tab=plan#vetting=' + what;
+  // Back to wherever they set off from: the joining screens, or the checks.
+  const back = (what, u) => (membersOnly && u && !store.isMember(u.id) ? '/#joining=' : '/?tab=plan#vetting=') + what;
   const paused = (userId) => store.openBuddyConcerns(userId) >= VET.concernPause;
   /** LinkedIn linked and a selfie young enough to start a pact with: asked
    *  of the person on the other side too, at the moment of pairing. */
   const vetted = (userId) => {
     const s = store.selfieOf(userId);
-    return !!(store.linkedinOf(userId) && s && s.taken_at > Date.now() - VET.selfieFreshDays * DAY);
+    return !!(store.linkedinOf(userId) && s && s.taken_at > Date.now() - VET.selfieFreshDays * DAY &&
+      store.bigFiveOf(userId) && (!membersOnly || store.isMember(userId)));
   };
 
   /** What this person has done towards having a buddy, and what each way
@@ -2141,21 +2410,21 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       } : null,
       bigFive: bf ? { takenAt: bf.taken_at, scores: { e: bf.e, a: bf.a, c: bf.c, n: bf.n, o: bf.o } } : null,
       paused: paused(u.id),
+      turningUp: turningUp(u.id),
+      meetNeeds: meetNeeds(u),
       needs: {}
     };
     ['match', 'invite', 'circle', 'local', 'welcome', 'join', 'accept'].forEach((via) => {
       const out = [];
-      // A friend answering your link has never needed a confirmed email:
-      // you vouched for them by sending it. Everything else, everyone does.
-      if (via !== 'join' && !st.email) out.push('email');
+      if (!st.email) out.push('email');
       // Asking to be matched needs only an email (Dec 15, "one outing"):
       // the checks are asked for once you are waiting, and nobody is paired
       // until they are done, so no one does them for a match that never
-      // comes and no one is shown to someone unchecked. The Big Five only
-      // sharpens who among the people who fit you are paired with.
+      // comes and no one is shown to someone unchecked.
       if (via !== 'match') {
         if (!st.selfie || !st.selfie.fresh) out.push('selfie');
         if (!st.linkedin) out.push('linkedin');
+        if (!st.bigFive) out.push('bigFive');
       }
       st.needs[via] = out;
     });
@@ -2163,13 +2432,15 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     st.needs.pair = [];
     if (!st.selfie || !st.selfie.fresh) st.needs.pair.push('selfie');
     if (!st.linkedin) st.needs.pair.push('linkedin');
+    if (!st.bigFive) st.needs.pair.push('bigFive');
     return st;
   }
 
   const NEED_TEXT = {
     email: 'confirm an email address on the You tab',
     selfie: 'take a live selfie',
-    linkedin: 'link your LinkedIn account'
+    linkedin: 'link your LinkedIn account',
+    bigFive: 'answer the twenty personality questions'
   };
 
   /** Answers the request and returns true if this person cannot go on. */
@@ -2178,6 +2449,10 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (st.paused) {
       send(res, 403, { error: 'Buddies are paused on this account until a moderator has looked at ' +
         'something raised after a meeting. Who raised it is not shared.', paused: true });
+      return true;
+    }
+    if (st.turningUp.restUntil) {
+      send(res, 403, { error: restText(st.turningUp.restUntil), restUntil: st.turningUp.restUntil });
       return true;
     }
     const need = st.needs[via];
@@ -2285,6 +2560,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     }
     store.saveBigFive(u.id, answers, scores);
     store.note('u:' + u.id, 'bigfive');
+    pairWaiting(u);
     send(res, 200, vetStatus(u));
   });
 
@@ -2315,8 +2591,8 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   route('GET', /^\/api\/vetting\/linkedin\/start$/, async (req, res) => {
     const u = currentUser(req);
     if (!u) return redirect(res, back('signin'));
-    if (!liReady) return redirect(res, back('linkedin-off'));
-    if (store.countSince('u:' + u.id, 'linkedin', HOUR) >= 10) return redirect(res, back('linkedin-slow'));
+    if (!liReady) return redirect(res, back('linkedin-off', u));
+    if (store.countSince('u:' + u.id, 'linkedin', HOUR) >= 10) return redirect(res, back('linkedin-slow', u));
     store.note('u:' + u.id, 'linkedin');
     const state = crypto.randomBytes(24).toString('base64url');
     const browser = crypto.randomBytes(24).toString('base64url');
@@ -2343,7 +2619,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   async function linkedinIdentity(code, redirectUri) {
     if (LI.fake) {
       if (!/^fake-[A-Za-z0-9_-]{8,}$/.test(code)) throw new Error('not a fake code');
-      return { sub: code, name: 'Test Person ' + code.slice(5, 9).toUpperCase(), picture: null };
+      return { sub: code, name: 'Test Person ' + code.slice(5, 9).toUpperCase(), first: 'Test', picture: null };
     }
     const tok = await LI.fetch(LI.tokenUrl, {
       method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -2364,7 +2640,10 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const p = await info.json();
     const name = String((p && p.name) || [p && p.given_name, p && p.family_name].filter(Boolean).join(' ')).trim();
     if (!p || !p.sub || !name) throw new Error('no identity in userinfo');
-    return { sub: String(p.sub), name, picture: typeof p.picture === 'string' ? p.picture : null };
+    // "Mary Ann" stays whole when LinkedIn says so; without given_name, the
+    // first word of the name is the best there is.
+    const first = String(p.given_name || name.split(/\s+/)[0]).trim();
+    return { sub: String(p.sub), name, first, picture: typeof p.picture === 'string' ? p.picture : null };
   }
 
   /** LinkedIn's photo of them, fetched once. Only from LinkedIn's own image
@@ -2391,39 +2670,44 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const row = store.takeOauthState(sha(qs.get('state') || ''));
     const browser = cookies(req)[FLOW_COOKIE];
     if (!row || row.expires_at < Date.now() || !browser || sha(browser) !== row.browser) {
-      return redirect(res, back('linkedin-expired'));
+      return redirect(res, back('linkedin-expired', row && store.userById(row.user_id)));
     }
-    if (qs.get('error') || !qs.get('code')) return redirect(res, back('linkedin-cancelled'));
     const u = store.userById(row.user_id);
     if (!u || u.suspended) return redirect(res, back('linkedin-expired'));
+    // Worked out now, while they have not been joined by this.
+    const home = back('', u);
+    if (qs.get('error') || !qs.get('code')) return redirect(res, home + 'linkedin-cancelled');
     let who;
     try {
       who = await linkedinIdentity(qs.get('code'), redirectUriFor(req));
     } catch (e) {
       if (log) log(`${new Date().toISOString()} linkedin sign-in failed: ${e && e.message}`);
-      return redirect(res, back('linkedin-failed'));
+      return redirect(res, home + 'linkedin-failed');
     }
     const subHash = sha('linkedin:' + who.sub);
     const taken = () => {
       const t = store.linkedinBySub(subHash);
       return (t && t.user_id !== u.id) || store.linkedinHeld(subHash, u.id);
     };
-    if (taken()) return redirect(res, back('linkedin-taken'));
+    if (taken()) return redirect(res, home + 'linkedin-taken');
     const photo = await linkedinPhoto(who.picture);
     // Asked again after the fetch: another account may have linked the same
     // LinkedIn while it ran. The UNIQUE index is the last word either way.
-    if (taken()) return redirect(res, back('linkedin-taken'));
+    if (taken()) return redirect(res, home + 'linkedin-taken');
     try {
       store.linkLinkedin(u.id, {
         subHash, name: who.name,
         photo: photo ? sealer.seal(photo.bytes) : null, photoType: photo ? photo.type : ''
       });
     } catch (e) {
-      if (/UNIQUE/.test(String(e && e.message))) return redirect(res, back('linkedin-taken'));
+      if (/UNIQUE/.test(String(e && e.message))) return redirect(res, home + 'linkedin-taken');
       throw e;
     }
+    // The name other members see. One somebody typed is what made this place
+    // feel anonymous, so it is LinkedIn's first name and cannot be edited.
+    store.setDisplay(u.id, who.first);
     pairWaiting(u);
-    redirect(res, back('linkedin-linked'));
+    redirect(res, home + 'linkedin-linked');
   });
 
   /** One side of a pact, read from a request body: the place, the day, the
@@ -2467,7 +2751,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
    *  door gives: a block or an answered introduction is not overturned here. */
   function pairable(a, b) {
     if (!a || !b || a.id === b.id || a.suspended || b.suspended) return false;
-    if (paused(a.id) || paused(b.id)) return false;
+    if (paused(a.id) || paused(b.id) || resting(a.id) || resting(b.id)) return false;
     if (store.isBlocked(a.id, b.id)) return false;
     const conn = store.connectionBetween(a.id, b.id);
     if (conn && conn.status === 'declined') return false;
@@ -2478,10 +2762,17 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
   /** Two buddies need a way to say more than one line. This is the circle
    *  side thread's answer: an ordinary accepted conversation in the inbox,
    *  under the same blocking, reporting and rate limits as every other. A
-   *  pending introduction between them is left for its recipient to answer. */
+   *  pending introduction between them has its answer now: they are meeting.
+   *  Left pending it would close in a week, and shut their line for a month. */
   function openLine(a, b) {
     const conn = store.connectionBetween(a, b);
-    if (conn) return conn.status === 'accepted' ? conn.id : null;
+    if (conn && conn.status === 'accepted') return conn.id;
+    if (conn && conn.status === 'pending') {
+      store.decideRequest(conn.id, conn.to_id, 'accepted');
+      if (conn.intro) store.addMessage(conn.id, conn.from_id, conn.intro);
+      return conn.id;
+    }
+    if (conn && conn.status !== 'closed' && conn.status !== 'expired') return null;
     return store.createAccepted(a, b);
   }
 
@@ -2518,7 +2809,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     const s = store.selfieOf(userId);
     return {
       selfie: s ? { takenAt: s.taken_at, pose: poseText(s.pose) } : null,
-      linkedin: li ? { name: li.name, photo: !!li.photo, linkedAt: li.linked_at } : null
+      linkedin: li ? { name: store.userById(userId).display, photo: !!li.photo, linkedAt: li.linked_at } : null
     };
   }
 
@@ -2597,7 +2888,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
    *  waiting on them. Their waiting pact folds into the other person's, the
    *  same shape a match found at the moment of asking has. */
   function pairWaiting(u) {
-    if (!vetted(u.id) || paused(u.id)) return;
+    if (!vetted(u.id) || paused(u.id) || resting(u.id)) return;
     store.buddiesFor(u.id).filter((b) => b.status === 'waiting' && b.a_id === u.id).forEach((p) => {
       const s = store.buddySides(p.id).filter((x) => x.user_id === u.id)[0];
       const w = partnersFor(u, p.city, p.interests.split(',').filter(Boolean), s && s.goal)[0];
@@ -2780,9 +3071,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (via === 'local') {
       const city = norm(side.cityName);
       if (!city) return fail(res, 400, 'This place has no city to find a local in. Invite a friend instead.');
-      if (store.countSince('u:' + u.id, 'request', DAY) >= L.requestsPerDay) {
-        return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
-      }
       const w = welcomerFor(u, city, side.interests);
       if (!w) {
         return send(res, 409, { error: 'Nobody is free to welcome someone in ' + side.cityName +
@@ -2794,7 +3082,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       });
       store.addBuddySide(id, u.id, side);
       store.note('u:' + u.id, 'buddy');
-      store.note('u:' + u.id, 'request');
       return send(res, 201, { id, status: 'asked' });
     }
 
@@ -2804,9 +3091,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     if (!option) {
       return fail(res, 403, 'You can ask someone you have both spoken with in one of your circles.');
     }
-    if (store.countSince('u:' + u.id, 'request', DAY) >= L.requestsPerDay) {
-      return fail(res, 429, `That is ${L.requestsPerDay} new conversations today.`);
-    }
     const id = store.createBuddy({
       via, status: 'asked', aId: u.id, bId: them.id, city: norm(side.cityName),
       interests: side.interests, circleId: option.circleId,
@@ -2814,7 +3098,6 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     });
     store.addBuddySide(id, u.id, side);
     store.note('u:' + u.id, 'buddy');
-    store.note('u:' + u.id, 'request');
     send(res, 201, { id, status: 'asked' });
   });
 
@@ -2843,15 +3126,14 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
       return fail(res, 404, 'That invitation has been used, has run out, or was never sent.');
     }
     if (b.a_id === u.id) return fail(res, 400, 'That is your own invitation. Send it to someone.');
+    // What is theirs to put right comes first, with its reason.
+    // A friend is vetted like anyone else, and joins like anyone else.
+    if (vetBlocks(res, u, 'join')) return;
     const from = store.userById(b.a_id);
     if (!pairable(from, u)) return fail(res, 403, 'This invitation cannot be accepted.');
     if (!vetted(b.a_id)) {
       return fail(res, 409, 'Whoever sent this has not finished their own checks yet. Ask them to, then open the link again.');
     }
-    // A friend is vetted like anyone else: LinkedIn and a live selfie. Only
-    // the confirmed email is not asked of them, since you vouched for them
-    // by sending the link.
-    if (vetBlocks(res, u, 'join')) return;
     const r = readSide(body);
     if (r.error) return fail(res, 400, r.error);
     if (store.liveBuddies(u.id) >= BUDDY.maxLive) {
@@ -2873,7 +3155,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     // Checked again here, not only when asked: a week is long enough for one
     // of them to have been suspended or for a block to have gone the other way.
     const asker = store.userById(b.a_id);
-    if (!asker || asker.suspended || paused(asker.id) || store.isBlocked(asker.id, u.id)) {
+    if (!asker || asker.suspended || paused(asker.id) || resting(asker.id) || store.isBlocked(asker.id, u.id)) {
       return fail(res, 409, 'This can no longer be accepted.');
     }
     if (!vetted(asker.id)) {
@@ -3113,7 +3395,17 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
         if (req.method !== 'GET' && !sameOrigin(req)) return fail(res, 403, 'Cross-origin requests are not allowed.');
         for (const r of routes) {
           const m = pathname.match(r.pattern);
-          if (m && r.method === req.method) return await r.handler(req, res, m);
+          if (!m || r.method !== req.method) continue;
+          if (membersOnly && !OPEN_API.test(pathname)) {
+            const u = currentUser(req);
+            if (!u) return fail(res, 401, 'Sign in first.');
+            const needs = joinNeeds(u);
+            if (needs.length) {
+              return send(res, 403, { error: 'Finish joining first: ' + needs.map((k) => JOIN_TEXT[k]).join(', ') + '.',
+                needs, stage: 'join' });
+            }
+          }
+          return await r.handler(req, res, m);
         }
         return fail(res, 404, 'No such endpoint.');
       }
@@ -3163,7 +3455,7 @@ function createApp({ file = path.join(__dirname, 'data', 'community.db'), secure
     setTimeout(() => process.exit(0), 8000).unref();
   }
 
-  return { server, store, shutdown, sweepWaiting };
+  return { server, store, shutdown, sweepWaiting, routes };
 }
 
 module.exports = { createApp, hashPassword, verifyPassword, DEFAULT_LIMITS };

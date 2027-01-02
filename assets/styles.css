@@ -2365,7 +2365,8 @@ main { overflow-x: clip; }
   #you-body > *, #circles-body > .card, #circles-body > .fold, #circles-body > .intro-head { max-width: 860px; }
 }
 .people-head .screen-head { margin-bottom: var(--s4); }
-#circles-body > .card + .card { margin-top: var(--s4); }
+#circles-body > .card + .card, [id^="circle-pane-"] > .card + .card, #people-body > .card + .card, #messages-body > .card + .card,
+#messages-body > .actions + .card { margin-top: var(--s4); }
 @media (max-width: 899px) {
   #you-body > .card + .card { margin-top: var(--s4); }
   /* A form inside a card is not a second card. */
@@ -2378,3 +2379,46 @@ main { overflow-x: clip; }
 /* What a link from an email did, above whichever view is open. */
 .link-note { padding-bottom: var(--s5); }
 .link-note .notice { margin: 0; }
+
+/* =====================================================================
+   Joining (2027-01-01): one question to a screen, and what it leads to.
+   ===================================================================== */
+.join-card { max-width: 520px; margin: 0 0 var(--s5); padding: var(--s5); }
+.join-bar { display: flex; gap: 5px; margin: 0 0 var(--s5); }
+.join-bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-sunk); }
+.join-bar i.done { background: var(--mark); }
+.join-bar i.now { background: color-mix(in srgb, var(--mark) 45%, var(--bg-sunk)); }
+.join-title { margin: 0 0 var(--s2); font-size: var(--t-h2); letter-spacing: -.02em; }
+.join-title:focus { outline: none; }
+.join-lead { margin: 0 0 var(--s4); color: var(--ink-soft); }
+.join-card .field input, .join-card .field textarea { min-height: 46px; font-size: 16px; }
+.join-card .pills { margin: 0 0 var(--s4); }
+.join-rules { margin: 0 0 var(--s4); padding-left: 1.3em; display: grid; gap: var(--s2); font-size: var(--t-lead); }
+.join-go { width: 100%; min-height: 48px; margin-top: var(--s2); text-align: center; }
+.join-quiet { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--s1) var(--s4); margin-top: var(--s3); }
+.join-quiet .linkish { padding: var(--s2) 0; min-height: 40px; }
+
+/* A member's face: the photo, over the drawn one until it arrives. */
+.face { display: inline-flex; flex: none; }
+.face img.av { display: block; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; background: var(--bg-sunk); }
+.face.lg .av { width: 64px; height: 64px; }
+.av-stack .face .av { width: 26px; height: 26px; }
+.pact-faces .face + .face { margin-left: -12px; }
+.person-top > .face { flex: 0 0 auto; }
+
+/* What someone wrote when they joined: the label small, the words plain. */
+.answers { margin: var(--s3) 0; }
+.answers dt { font-size: var(--t-small); color: var(--ink-faint); }
+.answers dd { margin: 0 0 var(--s2); overflow-wrap: anywhere; }
+
+.hello { margin: var(--s3) 0; }
+.hello-ask { margin: 0 0 var(--s2); font-weight: 600; font-size: var(--t-meta); }
+.quotes { display: grid; gap: var(--s2); margin: 0 0 var(--s3); }
+.quotes .choice span:not(.key) { font-size: var(--t-meta); text-align: left; }
+.card.quiet { background: none; }
+.card.quiet .hint { margin-bottom: 0; }
+.notice.missed p { margin: var(--s1) 0 var(--s2); }
+.missed-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-top: var(--s2); }
+.who-else { margin-top: var(--s2); }
+.who-else p { margin: 0 0 var(--s1); }
+.signout-row { margin-bottom: var(--s5); }

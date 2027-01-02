@@ -120,7 +120,7 @@ function checkProduction(env) {
       errors.push(`LINKEDIN_REDIRECT_URI is ${JSON.stringify(redirect)}, but LinkedIn has to send people back to ${base + CALLBACK_PATH}. Leave it unset to use that.`);
     }
   } else {
-    warnings.push('LinkedIn sign-in is not set up (LINKEDIN_CLIENT_ID), so nobody can have a buddy.');
+    warnings.push('LinkedIn sign-in is not set up (LINKEDIN_CLIENT_ID), so nobody can join or see other members.');
   }
 
   const hops = Number(env.TRUST_PROXY) || 0;

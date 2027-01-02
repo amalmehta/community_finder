@@ -1,13 +1,13 @@
-/* community_finder — vetting a buddy.
+/* community_finder — the checks before meeting someone.
  *
- * Before two people hold each other to meeting somewhere, each shows the
- * other that they are a real person: a LinkedIn account linked through
- * LinkedIn's own sign-in, and a selfie taken here, live, in a pose the
- * server picked. Being matched with a stranger also takes the twenty Big
- * Five questions, which decide who among the people nearby you are matched
- * with and are shown to nobody. The rules are in server/app.js (VET).
+ * A member has already linked LinkedIn (joining.js). Before a buddy or a
+ * circle meetup there are two more: a selfie taken here, live, in a pose the
+ * server picked, and the twenty Big Five questions, which decide who among
+ * the people nearby you are matched with and are shown to nobody. The rules
+ * are in server/app.js (VET, meetNeeds).
  *
- * Drawn once, near the top of the Saved tab, by buddies.js. The camera's
+ * Drawn near the top of the Saved tab by buddies.js, and inside a circle's
+ * plan by circles.js (inline). The camera's
  * <video> is made once and moved between redraws, because the Saved tab
  * redraws on every change and a stream does not survive being rebuilt.
  */
@@ -216,10 +216,12 @@
     var err = errLine();
     if (st.linkedin) {
       return step(true, n, 'LinkedIn', [
-        el('p', { class: 'hint', text: 'Linked as ' + st.linkedin.name + ', ' + dayText(st.linkedin.linkedAt) + '.' }),
+        el('p', { class: 'hint', text: 'Linked as ' + st.linkedin.name + ', ' + dayText(st.linkedin.linkedAt) + '. Members see your first name.' }),
         err,
         el('div', { class: 'actions' }, [el('button', { class: 'linkish', type: 'button', onclick: guard(err, async function () {
-          changed(await api('POST', '/api/vetting/linkedin/unlink'));
+          if (!confirm('Unlink LinkedIn? You stop being a member until you link it again: only people already in your circles and chats still see you, and all of it closes to you.')) return;
+          await api('POST', '/api/vetting/linkedin/unlink');
+          location.reload();                // who you are changed everywhere
         }) }, ['Unlink'])])
       ]);
     }
@@ -229,8 +231,8 @@
     }
     return step(false, n, 'Link your LinkedIn', [
       el('p', { class: 'hint', text: 'LinkedIn asks you to sign in there and shows what it shares: your name and ' +
-        'profile photo. Not your email, your connections or your posts. Your buddy sees the name and photo once ' +
-        'you are paired, beside your selfie. It shows a real account carries that name; it does not prove who anyone is.' }),
+        'profile photo. Not your email, your connections or your posts. Members see your first name and photo. ' +
+        'It shows a real account carries that name; it does not prove who anyone is.' }),
       el('div', { class: 'actions' }, [el('a', { class: 'btn sm', href: D.apiUrl('/api/vetting/linkedin/start') }, ['Link LinkedIn'])])
     ]);
   }
@@ -249,12 +251,15 @@
         el('img', { class: 'vet-thumb', src: D.apiUrl('/api/vetting/photo/selfie') + '?v=' + s.takenAt,
           alt: 'Your selfie', onerror: function (e) { e.currentTarget.hidden = true; } }),
         el('p', { class: 'hint', text: 'Taken ' + dayText(s.takenAt) + '. Asked to: ' + s.pose.toLowerCase() + '. ' +
-          'Deleted when the last pact it was shown in ends.' })
+          (st.linkedin && !st.linkedin.photo ? 'Members see it, since your LinkedIn has no photo.'
+            : 'Deleted when the last pact it was shown in ends.') })
       ]));
     } else {
       kids.push(el('p', { class: 'hint', text: (s ? 'Your last one is too old to start a pact with. ' : '') +
         'The camera opens here and asks for a pose, so the photo has to be taken now: one from your library ' +
-        'cannot do what it asks. Your buddy sees it once you are paired, and nobody else does.' }));
+        'cannot do what it asks. ' + (st.linkedin && !st.linkedin.photo
+          ? 'Your LinkedIn has no photo, so this is the face other members see.'
+          : 'A buddy sees it once you are paired, and nobody else does.') }));
     }
     kids.push(err);
     kids.push(el('div', { class: 'actions' }, [
@@ -270,7 +275,7 @@
     return step(!!current, n, 'A live selfie', kids);
   }
 
-  function bigFiveStep(st, n, needed) {
+  function bigFiveStep(st, n) {
     var err = errLine();
     if (st.bigFive && !V.redoBigFive) {
       return step(true, n, 'Twenty personality questions', [
@@ -289,8 +294,7 @@
     var local = window.FYC_PERSONALITY ? window.FYC_PERSONALITY.answers() : null;
     if (local && !V.redoBigFive) {
       return step(false, n, 'Twenty personality questions', [
-        el('p', { class: 'hint', text: (needed ? 'For being matched with someone new. ' : 'Only for being matched with someone new. ') +
-          'You answered these at the start, and they are on this device. Sending them lets them choose who among the people ' +
+        el('p', { class: 'hint', text: 'You answered these at the start, and they are on this device. Sending them lets them choose who among the people ' +
           'nearby you are matched with, and order circles by how you would fit in. Nobody sees them, your buddy included.' }),
         err,
         el('div', { class: 'actions' }, [
@@ -303,8 +307,7 @@
         ])
       ]);
     }
-    var kids = [el('p', { class: 'hint', text: (needed ? 'For being matched with someone new. ' : 'Only for being matched with someone new. ') +
-      'How well does each describe you as you generally are now? Your answers choose who among the people nearby ' +
+    var kids = [el('p', { class: 'hint', text: 'How well does each describe you as you generally are now? Your answers choose who among the people nearby ' +
       'you are matched with. Nobody sees them, your buddy included. From the public-domain IPIP (the Mini-IPIP).' })];
     if (!V.items) {
       kids.push(el('p', { class: 'hint', text: 'Loading the questions…' }));
@@ -388,14 +391,13 @@
     var n = 0;
     var steps = el('ol', { class: 'vet-steps' });
     if (!st.email) steps.appendChild(emailStep(st, ++n));
-    steps.appendChild(linkedinStep(st, ++n));
+    if (!opts.short || !st.linkedin) steps.appendChild(linkedinStep(st, ++n));
     steps.appendChild(selfieStep(st, ++n));
-    steps.appendChild(bigFiveStep(st, ++n, !!opts.forMatch));
-    var card = el('article', { class: 'card vet', id: 'buddy-checks' }, [
-      el('h3', { text: opts.title || 'Before a buddy' }),
-      el('p', { class: 'hint', text: 'Someone you are about to meet should be who they say they are. Everyone with ' +
-        'a buddy here has done these, friends included. Your buddy sees your LinkedIn name and photo and your ' +
-        'selfie once you are paired, and not before.' }),
+    steps.appendChild(bigFiveStep(st, ++n));
+    var card = el('article', { class: 'card vet', id: opts.short ? null : 'buddy-checks' }, [
+      el('h3', { text: 'Before you meet anyone' }),
+      el('p', { class: 'hint', text: 'Someone you are about to meet should be who they say they are, so everyone ' +
+        'who meets here has done these. About four minutes, once.' }),
       st.paused ? el('p', { class: 'notice bad', role: 'status', text: 'Buddies are paused on this account until a ' +
         'moderator has looked at something raised after a meeting. Who raised it is not shared.' }) : null,
       V.msg ? el('p', { class: 'notice ' + (V.msg[0] === 'ok' ? 'ok' : V.msg[0] === 'bad' ? 'bad' : ''), role: 'status',
@@ -408,6 +410,20 @@
       ])
     ]);
     return card;
+  }
+
+  /** The same checks, drawn where they were asked for. */
+  function inline(opts) {
+    var host = el('div'), st = null;
+    function draw(next) {
+      st = next || st;
+      if (next && !next.meetNeeds.length && !V.redoBigFive) return opts.onDone();
+      host.innerHTML = '';
+      host.appendChild(panel(st, { short: true, onChange: draw }));
+    }
+    api('GET', '/api/vetting').then(function (r) { V.items = r.bigFiveItems; draw(r); },
+      function (e) { host.appendChild(el('p', { class: 'err', role: 'alert', text: e.message })); });
+    return host;
   }
 
   function want() {
@@ -427,6 +443,9 @@
 
   window.FYC_VETTING = {
     panel: panel,
+    inline: inline,
+    back: BACK,
+    takeMessage: function () { var m = V.msg; V.msg = null; V.wanted = false; return m; },
     want: want,
     wanted: function () { return V.wanted || !!(V.cam && (V.cam.stream || V.cam.shot)); },
     busy: function () { return !!(V.cam && (V.cam.stream || V.cam.shot)); },

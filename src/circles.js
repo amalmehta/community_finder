@@ -42,7 +42,8 @@
   function icon(id) { return (FYC.INTERESTS[id] || {}).icon || ''; }
   /* The drawn half, guarded: a missing drawing is null and el() drops it. */
   function art() { return window.FYC_ART || null; }
-  function faceFor(id) { var A = art(); return A ? A.avatar(id) : null; }
+  function faceFor(id) { return D.face(String(id).replace('person-', '')); }
+  function joined() { return !!(S.user && S.user.joined); }
   /* The emoji stays as the fallback, so a chip is never label-only. */
   function pic(id) {
     var A = art();
@@ -287,7 +288,7 @@
 
   /** @param {Object} [given] an /api/unread payload the caller already has. */
   async function refreshBadge(given) {
-    if (!document.getElementById('people-dot')) return;
+    if (!joined() || !document.getElementById('people-dot')) return;
     try {
       // renderList has just fetched this to build the list. Asking again is a
       // third request per render, identical to the second.
@@ -724,7 +725,10 @@
     ]));
 
     var social = window.FYC_SOCIAL;
-    if (social && social.authCard) {
+    if (social && S.user) {
+      host.appendChild(social.joinCard('Circles are people, so there are a few short steps first. About four minutes.',
+        function () { renderList(); }));
+    } else if (social && social.authCard) {
       host.appendChild(social.authCard({
         lead: 'Circles need an account, because other people are in them.',
         onDone: function () { renderList(); }
@@ -754,7 +758,7 @@
     var host = $('#circles-body');
     // Signed out: say what this is and offer the way in, rather than asking
     // the server a question it will answer with 401.
-    if (!S.user) return invitation(host);
+    if (!joined()) return invitation(host);
     host.innerHTML = '';
     host.appendChild(loading('Looking for circles near you…'));
 
@@ -805,6 +809,8 @@
       startBtn
     ]));
     host.appendChild(slot);
+    var missed = window.FYC_JOINING.missedNote(data.turningUp, renderList);
+    if (missed) host.appendChild(missed);
     host.appendChild(modePicker(function () { drawOpen(); }));
 
     if (data.mine.length) {
@@ -875,13 +881,15 @@
     if (!views.current(mine)) return;
     host.innerHTML = '';
     S.safety = d.safety || [];
+    S.meetNeeds = d.meetNeeds || [];
+    S.turningUp = d.turningUp || null;
     if (d.planAsk) S.planAsk = d.planAsk;
     if (d.wants) S.wantsRule = d.wants;
     var c = d.circle;
 
     var faces = null;
     if (art() && d.members && d.members.length) {
-      faces = art().avatarStack(d.members.map(function (m) { return 'person-' + m.id; }));
+      faces = el('span', { class: 'av-stack' }, d.members.slice(0, 6).map(function (m) { return D.face(m.id, 26); }));
     }
     host.appendChild(el('div', { class: 'detail-head' }, [
       el('button', { class: 'back-btn', type: 'button', 'aria-label': 'All circles',
@@ -1020,24 +1028,42 @@
   }
 
   function confirmCard(host, c, list) {
-    var err = errLine();
     host.appendChild(el('article', { class: 'card' }, [
       el('h3', { text: list.length === 1 ? 'Were you there?' : 'Were you at these?' }),
-      el('p', { class: 'hint', text: 'Only what you confirm counts towards your hours.' }),
-      err
+      el('p', { class: 'hint', text: 'Only what you confirm counts towards your hours.' })
     ].concat(list.map(function (o) {
-      function mark(yes, text, ghost) {
-        return el('button', { class: 'btn sm' + (ghost ? ' ghost' : ''), type: 'button', onclick: async function (ev) {
-          err.hidden = true;
-          ev.currentTarget.disabled = true;
-          try { await api('POST', '/api/occurrences/' + o.id + '/attended', { attended: yes }); openCircle(c.id); }
-          catch (e) { showErr(err, e); ev.currentTarget.disabled = false; }
-        } }, [text]);
+      var err = errLine();
+      async function answer(body) {
+        await api('POST', '/api/occurrences/' + o.id + '/attended', body);
+        openCircle(c.id);
+      }
+      var acts = el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: guard(err, async function () {
+          if (!o.others.length) return answer({ attended: true });
+          acts.replaceWith(whoElse());
+        }) }, ['I was there']),
+        el('button', { class: 'btn sm ghost', type: 'button', onclick: guard(err, function () { return answer({ attended: false }); }) }, ['I missed it'])
+      ]);
+      // Asked of someone who was there, about people who had promised to be.
+      function whoElse() {
+        var boxes = o.others.map(function (p) { return { id: p.id, cb: el('input', { type: 'checkbox' }), name: p.display }; });
+        var box = el('div', { class: 'who-else' }, [
+          el('p', { tabindex: '-1' }, [el('b', { text: 'Did anyone who said yes not come?' })]),
+          el('p', { class: 'hint', text: 'Leave these empty if everyone was there, or you are not sure. Only they are told, not by whom, and they can say otherwise.' })
+        ].concat(boxes.map(function (b) {
+          return el('label', { class: 'check' }, [b.cb, el('span', { text: b.name + ' did not come' })]);
+        }), [el('div', { class: 'actions' }, [
+          el('button', { class: 'btn sm', type: 'button', onclick: guard(err, function () {
+            return answer({ attended: true, missing: boxes.filter(function (b) { return b.cb.checked; }).map(function (b) { return b.id; }) });
+          }) }, ['Done'])
+        ])]));
+        setTimeout(function () { box.firstChild.focus(); }, 0);
+        return box;
       }
       return el('div', { class: 'meetup' }, [
         el('h4', { text: o.title }),
         el('p', { class: 'where', text: whenText(o.startsAt) + ' · ' + hoursText(o.hours) }),
-        el('div', { class: 'actions' }, [mark(true, 'I was there'), mark(false, 'I missed it', true)])
+        err, acts
       ]);
     }))));
   }
@@ -1258,6 +1284,13 @@
     ]);
   }
 
+  /** What stands between this person and promising to come, or null. */
+  function meetFirst(c) {
+    if (S.turningUp && S.turningUp.restUntil) return window.FYC_JOINING.missedNote(S.turningUp, function () { openCircle(c.id); });
+    if (S.meetNeeds && S.meetNeeds.length) return window.FYC_VETTING.inline({ onDone: function () { openCircle(c.id); } });
+    return null;
+  }
+
   function meetupCard(host, c, meetups, occurrences, cadences) {
     var body = [el('h3', { text: 'Doing something' })];
 
@@ -1287,6 +1320,9 @@
        * to doing, with a medium-to-large effect. A yes here is exactly a bare
        * intention, and the quorum means other people are counting on it. */
       function planForm() {
+        // Not yet checked for meeting, or resting: that comes before a plan.
+        var first = meetFirst(c);
+        if (first && k.myRsvp !== 'yes') return first;
         var field = el('input', {
           type: 'text', maxlength: '200', value: k.myPlan || '',
           placeholder: 'e.g. leaving work at 6:15, the 14 bus, there by 6:40'
@@ -1294,7 +1330,7 @@
         var box = el('div', { class: 'planbox' }, [
           el('p', { class: 'hint', text: S.planAsk }),
           el('label', { class: 'field' }, [el('span', { text: 'How you will get there' }), field]),
-          el('p', { class: 'hint', text: 'Only you see this.' }),
+          el('p', { class: 'hint', text: 'Only you see this. A yes is a promise: you can take it back until the day before.' }),
           el('div', { class: 'actions' }, [
             el('button', { class: 'btn sm', type: 'button', onclick: function () {
               answer('yes', field.value);
@@ -1311,7 +1347,11 @@
         return el('button', {
           class: 'btn sm' + (k.myRsvp === ans ? '' : ' ghost'), type: 'button',
           onclick: function (ev) {
-            if (ans !== 'yes') return answer(ans);
+            if (ans !== 'yes') {
+              if (k.myRsvp === 'yes' && k.status === 'on' && k.startsAt - Date.now() < 86400000 &&
+                  !confirm('It is less than a day away, so this counts as one you missed. The circle is told you can’t make it. Go ahead?')) return;
+              return answer(ans);
+            }
             // Yes is the only answer that costs a sentence.
             planSlot.innerHTML = '';
             planSlot.appendChild(planForm());
@@ -1372,7 +1412,7 @@
       body.push(el('div', { class: 'actions' }, [
         el('button', { class: 'btn sm', type: 'button', onclick: function (ev) {
           ev.currentTarget.hidden = true;
-          slot.appendChild(proposeForm(c, cadences));
+          slot.appendChild(meetFirst(c) || proposeForm(c, cadences));
         } }, ['Propose something'])
       ]));
       body.push(slot);
@@ -1490,13 +1530,14 @@
       }
       return el('div', { class: 'applicant' }, [
         el('div', { class: 'person-top' }, [
+          D.face(a.userId),
           el('h4', { text: a.display }),
           el('span', { class: 'badge', text: (a.status === 'waitlisted' ? 'waiting list · ' : '') + a.seconds + ' seconded' })
         ]),
         el('p', { class: 'where', text: [a.city, a.verified ? 'email verified' : 'not verified',
           a.vouches ? (a.vouches === 1 ? '1 person vouches for them' : a.vouches + ' people vouch for them') : 'nobody vouches yet',
           'applied ' + ago(a.at)].join(' · ') }),
-        a.bio ? el('p', { class: 'blurb', text: a.bio }) : null,
+        window.FYC_JOINING.answers(a.answers),
         a.interests.length ? interestBadges(a.interests.slice(0, 6), c.interests) : null,
         a.fit ? el('p', { class: 'circle-fit', text: 'With them in it: ' + lower(a.fit) }) : null,
         el('p', { class: 'quoted', text: c.question }),
@@ -1532,11 +1573,11 @@
             await api('POST', '/api/circles/' + c.id + '/threads', { userId: p.id, body: text.value });
             text.hidden = true;
             btn.hidden = true;
-            done.textContent = 'Sent. It is in Messages now.';
+            done.textContent = 'Sent. It is in Chats now.';
             done.hidden = false;
           } catch (e) { showErr(err, e); btn.disabled = false; }
         } }, ['Send it']),
-        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { show('messages'); } }, ['Open Messages'])
+        el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { show('messages'); } }, ['Open Chats'])
       ])
     ]);
     return box;
@@ -1555,7 +1596,7 @@
           el('h4', { text: p.display + (p.role === 'host' ? ' · host' : '') }),
           el('span', { class: 'badge', text: p.said === 1 ? '1 message' : p.said + ' messages' })
         ]),
-        p.bio ? el('p', { class: 'blurb', text: p.bio }) : null,
+        window.FYC_JOINING.answers(p.answers),
         // Zeroes are not facts worth a slot. A line that always reads
         // "0 vouches · 0 hours together" teaches people to skip the line.
         el('p', { class: 'where', text: [
@@ -1642,7 +1683,7 @@
   /** Finder results are places to go alone. This offers the other door: a
    *  group that is already talking about the same things, in the same city. */
   async function resultsStrip(host, profile) {
-    if (!S.user) return;
+    if (!joined()) return;
     var qs = '?city=' + encodeURIComponent(profile.location || '') +
              '&interests=' + encodeURIComponent((profile.interests || []).join(','));
     var data;
@@ -1684,7 +1725,7 @@
       tab.dataset.wired = '1';
       tab.addEventListener('click', function () { show('people-tab'); });
     }
-    if (state.user) refreshBadge();
+    if (joined()) refreshBadge();
     else clearBadge();
   }
 

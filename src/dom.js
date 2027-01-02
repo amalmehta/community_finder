@@ -314,7 +314,42 @@
     else tab.removeAttribute('aria-label');
   }
 
+  // ---------- faces ----------
+  // A member's photo over the drawn face, which stays when there is none.
+  // Each is fetched once and kept in this page only: the server lets nothing
+  // it sends be cached, and signing out forgets them.
+  var faces = Object.create(null);
+  function photoOf(id) {
+    if (!faces[id]) {
+      faces[id] = fetch(apiUrl('/api/people/' + id + '/photo'), { credentials: 'same-origin' }).then(function (r) {
+        return r.status === 200 ? r.blob() : null;
+      }).then(function (blob) {
+        return blob && new Promise(function (ok) {
+          var fr = new FileReader();
+          fr.onload = function () { ok(fr.result); };
+          fr.onerror = function () { ok(null); };
+          fr.readAsDataURL(blob);
+        });
+      }).catch(function () { delete faces[id]; return null; });
+    }
+    return faces[id];
+  }
+  function face(id, size) {
+    var wrap = el('span', { class: 'face' + (size === 'lg' ? ' lg' : ''), 'aria-hidden': 'true' });
+    var drawn = g.FYC_ART ? g.FYC_ART.avatar('person-' + id, typeof size === 'number' ? size : null) : null;
+    if (drawn) wrap.appendChild(drawn);
+    photoOf(id).then(function (url) {
+      if (!url) return;
+      wrap.replaceChildren(el('img', { src: url, alt: '', class: 'av' }));
+      if (typeof size === 'number') wrap.firstChild.style.width = wrap.firstChild.style.height = size + 'px';
+    });
+    return wrap;
+  }
+  function forgetFaces() { faces = Object.create(null); }
+
   g.FYC_DOM = {
+    face: face,
+    forgetFaces: forgetFaces,
     $: $, $$: $$, el: el, svg: svg,
     api: api, apiUrl: apiUrl, API_TIMEOUT: TIMEOUT,
     wireTablist: wireTablist, every: every, turnstile: turnstile,
