@@ -5,9 +5,10 @@
   "private": true,
   "scripts": {
     "start": "node server/app.js",
-    "test": "node tests/run-tests.js && node tests/run-server-tests.js",
+    "test": "node tests/run-tests.js && node tests/run-server-tests.js && node tests/run-join-tests.js",
     "test:app": "node tests/run-tests.js",
     "test:server": "node tests/run-server-tests.js",
+    "test:join": "node tests/run-join-tests.js",
     "links": "node tools/check-links.js",
     "stamp": "node tools/stamp.js",
     "mac": "./mac/build.sh",

@@ -620,3 +620,21 @@ anyone can ask for an email when something is waiting for them.
 Led to: creating an account and signing in sit side by side on one short card,
 with each rule under its field, mistakes said where they are, and the email
 offered at sign-up rather than afterwards.
+
+> it should not feel like a reddit or x where anonymous accounts meet by
+> chance. the user needs to do enough onboarding stuff for the app to vet if
+> they are serious etc
+
+> there needs to be enough vetting so its not random, but not so much they dont
+> want to sign up
+
+> / for the interactions to carry weight
+
+> Yes, build it
+
+Led to: places stay open to anyone, and people do not. Seeing or writing to
+members takes a confirmed email, LinkedIn, a city, three answers and the ground
+rules; meeting takes a live selfie and the personality questions. Members see a
+first name, a photo and those answers. Introductions are three a week and reply
+to something the other person wrote, conversations are five at a time, and a
+yes to a meetup is a promise.

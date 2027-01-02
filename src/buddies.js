@@ -55,7 +55,7 @@
 
   var NEED_WORDS = {
     email: 'a confirmed email',
-    selfie: 'a live selfie', linkedin: 'LinkedIn'
+    selfie: 'a live selfie', linkedin: 'LinkedIn', bigFive: 'twenty personality questions'
   };
   function needText(needs) {
     var w = needs.map(function (k) { return NEED_WORDS[k] || k; });
@@ -138,7 +138,7 @@
   }
 
   function load(force) {
-    if (!B.on || !B.user) return Promise.resolve(null);
+    if (!B.on || !B.user || !B.user.joined) return Promise.resolve(null);
     if (B.loading) return B.loading;
     if (!force && Date.now() - B.loadedAt < 5000) return Promise.resolve(B.data);
     B.loading = api('GET', '/api/buddies').then(function (data) {
@@ -295,7 +295,18 @@
    *  copy would carry the same field ids. */
   function needAccount(box, why, inline) {
     var social = window.FYC_SOCIAL;
-    if (B.user) return false;
+    if (B.user && B.user.joined) return false;
+    if (B.user) {
+      box.appendChild(el('p', { class: 'hint', text: why + ' A buddy is a real person, so there are a few short steps first.' }));
+      if (inline && social) box.appendChild(social.joinCard('', function () { reload(); }));
+      else box.appendChild(el('div', { class: 'actions' }, [
+        el('button', { class: 'btn sm', type: 'button', onclick: function () {
+          closeSheet();
+          if (plan()) plan().showTab('you');
+        } }, ['Finish joining'])
+      ]));
+      return true;
+    }
     box.appendChild(el('p', { class: 'hint', text: why + ' A buddy is a real person, so this needs an account.' }));
     if (inline && social && social.authCard) {
       box.appendChild(social.authCard({ lead: 'You need an account to answer a buddy.', onDone: function () { reload(); } }));
@@ -316,7 +327,12 @@
     return true;
   }
   function pausedLine(box) {
-    if (!vetting() || !vetting().paused) return false;
+    if (!vetting()) return false;
+    if (vetting().turningUp && vetting().turningUp.restUntil) {
+      box.appendChild(window.FYC_JOINING.missedNote(vetting().turningUp, reload));
+      return true;
+    }
+    if (!vetting().paused) return false;
     box.appendChild(el('p', { class: 'hint', text: 'Buddies are paused on this account until a moderator has ' +
       'looked at something raised after a meeting. Who raised it is not shared.' }));
     return true;
@@ -894,8 +910,8 @@
     var P = plan();
     var item = P ? P.items().filter(function (it) { return it.id === b.mine.orgId; })[0] : null;
     var faces = el('span', { class: 'pact-faces', 'aria-hidden': 'true' }, [
-      A && B.user ? A.avatar('person-' + B.user.id, 40) : null,
-      A && b.them ? A.avatar('person-' + b.them.id, 40) : null
+      A && B.user ? D.face(B.user.id, 40) : null,
+      A && b.them ? D.face(b.them.id, 40) : null
     ]);
     var org = !item && P && P.live ? P.live(b.mine.orgId) : null;
     var banner = P && P.heroArt ? P.heroArt(item || { attrs: { interests: (org && org.interests) || [] } }) : null;
@@ -1125,7 +1141,7 @@
    * are for, so this says where each stands and takes you there.
    */
   function checksSummary() {
-    if (!B.on || !B.user) return null;
+    if (!B.on || !B.user || !B.user.joined) return null;
     var st = vetting();
     if (!st) { load(false); return null; }
     var rows = [
@@ -1137,7 +1153,7 @@
     ];
     var all = rows.every(function (r) { return r[2]; });
     return el('article', { class: 'card you-checks' }, [
-      el('h3', { text: 'Buddy checks' }),
+      el('h3', { text: 'Checks before meeting' }),
       el('ul', { class: 'check-rows' }, rows.map(function (r) {
         return el('li', { class: r[2] ? 'ok' : '' }, [
           el('span', { class: 'tick', 'aria-hidden': 'true', text: r[2] ? '✓' : '·' }),

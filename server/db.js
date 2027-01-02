@@ -77,7 +77,7 @@ CREATE TABLE IF NOT EXISTS connections (
   id         INTEGER PRIMARY KEY,
   from_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   to_id      INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  status     TEXT NOT NULL DEFAULT 'pending',   -- pending | accepted | declined
+  status     TEXT NOT NULL DEFAULT 'pending',   -- pending | accepted | declined | closed | expired
   intro      TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   decided_at INTEGER,
@@ -418,7 +418,45 @@ CREATE TABLE IF NOT EXISTS buddy_checks (
   PRIMARY KEY (buddy_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_reports_about ON reports(reported_id, reason);
+
+-- What someone writes to join: the three answers other members read, and when
+-- they agreed to the ground rules. Being a member is worked out from this, a
+-- confirmed email, a city and a linked LinkedIn each time it is asked
+-- (MEMBER below), so unlinking LinkedIn ends it and linking again restores it.
+CREATE TABLE IF NOT EXISTS joining (
+  user_id    INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  hoping     TEXT NOT NULL DEFAULT '',
+  bring      TEXT NOT NULL DEFAULT '',
+  free       TEXT NOT NULL DEFAULT '',   -- ids from FREE_TIMES in app.js, comma-separated
+  agreed_at  INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+-- A yes to a meetup that was on, and did not come to anything: they were not
+-- there, or called it off later than the day before. Shown to that person and
+-- nobody else. Saying "I was there" removes the row.
+CREATE TABLE IF NOT EXISTS no_shows (
+  user_id   INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  meetup_id INTEGER NOT NULL REFERENCES meetups(id) ON DELETE CASCADE,
+  starts_at INTEGER NOT NULL,
+  kind      TEXT NOT NULL,              -- absent | late
+  at        INTEGER NOT NULL,
+  PRIMARY KEY (user_id, meetup_id, starts_at)
+);
+CREATE INDEX IF NOT EXISTS idx_conn_pending ON connections(status, created_at);
 `;
+
+// Someone who has finished joining, as a condition on a users row called u.
+const MEMBER = `(u.email_verified = 1 AND TRIM(u.city) != ''
+  AND EXISTS (SELECT 1 FROM linkedin_links l WHERE l.user_id = u.id)
+  AND EXISTS (SELECT 1 FROM joining j WHERE j.user_id = u.id
+    AND j.hoping != '' AND j.bring != '' AND j.free != '' AND j.agreed_at > 0))`;
+
+// How long an introduction waits for an answer, and how long after one has
+// closed, or a conversation has, before the same two can start again.
+const INTRO_MS = 7 * 86400000, AGAIN_MS = 30 * 86400000;
+// How long a conversation or introduction that closed stays on the page.
+const CLOSED_SHOWN_MS = 14 * 86400000;
 
 // A pact where both sides went is finished, whether or not anyone ended it.
 const BOTH_WENT_NOT = `NOT (b.status = 'active' AND
@@ -427,6 +465,8 @@ const BOTH_WENT_NOT = `NOT (b.status = 'active' AND
 // Columns added after the first release. Existing databases are migrated in
 // place rather than rebuilt, so nobody loses their messages to an upgrade.
 const ADDED_COLUMNS = [
+  // Had said yes before it happened (2027-01-01).
+  ['attendance', 'promised', 'INTEGER NOT NULL DEFAULT 0'],
   // A local welcomer (2026-12-15): when they offered to welcome people new to
   // their city, 0 when they are not offering. Self-declared a year or more.
   ['users', 'welcomer', 'INTEGER NOT NULL DEFAULT 0'],
@@ -464,6 +504,13 @@ const ADDED_COLUMNS = [
   // (2026-12-28): an id from src/goals.js, or empty. A buddy's is shown to
   // the other person only when it is their goal too.
   ['circles', 'goal', "TEXT NOT NULL DEFAULT ''"],
+  // Which of someone's answers an introduction is replying to, and who closed
+  // a conversation (2027-01-01).
+  ['connections', 'about', "TEXT NOT NULL DEFAULT ''"],
+  ['connections', 'closed_by', 'INTEGER'],
+  // When they last took a live selfie. Outlives the photo, which is deleted
+  // sooner: a circle needs to know the check was done, not to keep the face.
+  ['users', 'selfie_at', 'INTEGER NOT NULL DEFAULT 0'],
   ['buddy_sides', 'goal', "TEXT NOT NULL DEFAULT ''"]
 ];
 
@@ -564,6 +611,45 @@ function createStore(db) {
     userById(id) {
       return q('SELECT * FROM users WHERE id = ?').get(id);
     },
+    setDisplay(id, display) {
+      q('UPDATE users SET display = ? WHERE id = ?').run(String(display).slice(0, 30), id);
+    },
+
+    // ---- joining ----
+    isMember(userId) {
+      return !!q(`SELECT 1 FROM users u WHERE u.id = ? AND ${MEMBER}`).get(userId);
+    },
+    joiningOf(userId) {
+      return q('SELECT * FROM joining WHERE user_id = ?').get(userId) ||
+        { hoping: '', bring: '', free: '', agreed_at: 0 };
+    },
+    saveJoining(userId, { hoping, bring, free, agreed }) {
+      const was = S.joiningOf(userId);
+      q(`INSERT INTO joining (user_id, hoping, bring, free, agreed_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id) DO UPDATE SET hoping = excluded.hoping, bring = excluded.bring,
+           free = excluded.free, agreed_at = excluded.agreed_at, updated_at = excluded.updated_at`)
+        .run(userId, hoping === undefined ? was.hoping : hoping, bring === undefined ? was.bring : bring,
+          free === undefined ? was.free : free, was.agreed_at || (agreed ? now() : 0), now());
+    },
+    /** Everyone else's written answers: what a new one is checked against. */
+    otherAnswers(userId) {
+      return q(`SELECT hoping, bring FROM joining WHERE user_id != ? ORDER BY updated_at DESC LIMIT 5000`).all(userId);
+    },
+    /** Whether one member has a reason to see another's face: findable by
+     *  everyone, or already in a circle, a conversation or a pact together.
+     *  A local who has not said yes yet is still nobody to the newcomer. */
+    canSee(viewerId, otherId) {
+      return !!q(`SELECT 1 FROM users u WHERE u.id = ?2 AND u.suspended = 0 AND (u.discoverable = 1
+          OR EXISTS (SELECT 1 FROM circle_members a JOIN circle_members b ON b.circle_id = a.circle_id
+                     WHERE a.user_id = ?1 AND b.user_id = ?2)
+          OR EXISTS (SELECT 1 FROM connections c WHERE c.status IN ('pending', 'accepted', 'closed')
+                     AND ((c.from_id = ?1 AND c.to_id = ?2) OR (c.from_id = ?2 AND c.to_id = ?1)))
+          OR EXISTS (SELECT 1 FROM buddies b WHERE b.status IN ('asked', 'active')
+                     AND ((b.b_id = ?1 AND b.a_id = ?2) OR (b.a_id = ?1 AND b.b_id = ?2 AND b.paired_at IS NOT NULL)))
+          OR EXISTS (SELECT 1 FROM circle_applications ap JOIN circle_members m ON m.circle_id = ap.circle_id
+                     WHERE ap.user_id = ?2 AND m.user_id = ?1 AND ap.status IN ('pending', 'waitlisted')))`)
+        .get(viewerId, otherId);
+    },
     touch(id) {
       q('UPDATE users SET last_seen = ? WHERE id = ?').run(now(), id);
     },
@@ -620,7 +706,7 @@ function createStore(db) {
      * People sharing at least one *visible* interest, ranked by overlap.
      * Blocks apply in both directions, and only visible interests are returned.
      */
-    discover(userId, { city, interest, limit = 40 } = {}) {
+    discover(userId, { city, interest, limit = 40, membersOnly = false } = {}) {
       const mine = q('SELECT interest FROM user_interests WHERE user_id = ? AND visible = 1')
         .all(userId).map((r) => r.interest);
       if (!mine.length) return [];
@@ -629,7 +715,7 @@ function createStore(db) {
 
       const marks = wanted.map(() => '?').join(',');
       const rows = q(`
-        SELECT u.id, u.display, u.city, u.bio, u.last_seen,
+        SELECT u.id, u.display, u.city, u.last_seen,
                u.email_verified, u.open_to_direct,
                COUNT(*) AS shared,
                GROUP_CONCAT(ui.interest) AS interests
@@ -640,6 +726,7 @@ function createStore(db) {
           AND u.id != ?
           AND u.discoverable = 1
           AND u.suspended = 0
+          ${membersOnly ? 'AND ' + MEMBER : ''}
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = ? AND b.blocked_id = u.id)
           AND NOT EXISTS (SELECT 1 FROM blocks b WHERE b.blocker_id = u.id AND b.blocked_id = ?)
           ${city ? 'AND LOWER(u.city) = LOWER(?)' : ''}
@@ -649,7 +736,7 @@ function createStore(db) {
       `).all(...wanted, userId, userId, userId, ...(city ? [city] : []), limit);
 
       return rows.map((r) => ({
-        id: r.id, display: r.display, city: r.city, bio: r.bio,
+        id: r.id, display: r.display, city: r.city,
         shared: r.shared, lastSeen: r.last_seen,
         verified: !!r.email_verified, openToDirect: !!r.open_to_direct,
         interests: String(r.interests || '').split(',').filter(Boolean)
@@ -662,38 +749,96 @@ function createStore(db) {
                 WHERE (from_id = ? AND to_id = ?) OR (from_id = ? AND to_id = ?)`)
         .get(a, b, b, a);
     },
-    createRequest(fromId, toId, intro) {
-      const info = q(`INSERT INTO connections (from_id, to_id, status, intro, created_at)
-                      VALUES (?, ?, 'pending', ?, ?)`)
-        .run(fromId, toId, String(intro || '').slice(0, 300), now());
-      return Number(info.lastInsertRowid);
+    /** Whether these two may be introduced: never connected, or something
+     *  between them closed long enough ago. A no is for good. */
+    canIntroduce(conn) {
+      return !conn || ((conn.status === 'closed' || conn.status === 'expired') &&
+        conn.decided_at < now() - AGAIN_MS);
+    },
+    /** One row per pair, so starting again reuses the old one. */
+    connect(fromId, toId, { status, intro = '', about = '' }) {
+      const t = now(), old = S.connectionBetween(fromId, toId);
+      const at = status === 'accepted' ? t : null;
+      if (old) {
+        q(`UPDATE connections SET from_id = ?, to_id = ?, status = ?, intro = ?, about = ?,
+             created_at = ?, decided_at = ?, closed_by = NULL WHERE id = ?`)
+          .run(fromId, toId, status, intro, about, t, at, old.id);
+        return old.id;
+      }
+      return Number(q(`INSERT INTO connections (from_id, to_id, status, intro, about, created_at, decided_at)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(fromId, toId, status, intro, about, t, at).lastInsertRowid);
+    },
+    createRequest(fromId, toId, intro, about = '') {
+      return S.connect(fromId, toId, { status: 'pending', intro: String(intro || '').slice(0, 300), about });
+    },
+    /** An introduction nobody answered in a week closes by itself. Done on
+     *  read, like a lapsed buddy, and hourly by prune(). */
+    lapseIntros() {
+      const t = now();
+      q(`UPDATE connections SET status = 'expired', decided_at = ? WHERE status = 'pending' AND created_at < ?`)
+        .run(t, t - INTRO_MS);
+    },
+    introsBy(userId) {
+      return q(`SELECT intro FROM connections WHERE from_id = ? AND intro != ''`).all(userId).map((r) => r.intro);
+    },
+    /** Conversations this person is holding: open ones, and introductions of
+     *  theirs still waiting, each of which may become one. A buddy's line is
+     *  not counted while the pact is on. */
+    talking(userId) {
+      S.lapseIntros();
+      return q(`SELECT COUNT(*) AS n FROM connections c
+                WHERE ((c.status = 'accepted' AND (c.from_id = ?1 OR c.to_id = ?1))
+                    OR (c.status = 'pending' AND c.from_id = ?1))
+                  AND NOT EXISTS (SELECT 1 FROM buddies b WHERE b.status = 'active' AND ${BOTH_WENT_NOT}
+                    AND ((b.a_id = c.from_id AND b.b_id = c.to_id) OR (b.a_id = c.to_id AND b.b_id = c.from_id)))`)
+        .get(userId).n;
+    },
+    closeConnection(id, userId) {
+      return q(`UPDATE connections SET status = 'closed', closed_by = ?, decided_at = ? WHERE id = ? AND status = 'accepted'`)
+        .run(userId, now(), id).changes > 0;
+    },
+    requestById(id, userId) {
+      S.lapseIntros();
+      return q(`SELECT * FROM connections WHERE id = ? AND to_id = ? AND status = 'pending'`).get(id, userId) || null;
     },
     decideRequest(id, userId, status) {
-      const c = q('SELECT * FROM connections WHERE id = ?').get(id);
-      if (!c || c.to_id !== userId || c.status !== 'pending') return null;
+      if (!S.requestById(id, userId)) return null;
       q('UPDATE connections SET status = ?, decided_at = ? WHERE id = ?').run(status, now(), id);
       return q('SELECT * FROM connections WHERE id = ?').get(id);
     },
     requestsFor(userId) {
-      const incoming = q(`SELECT c.*, u.display AS other_name, u.city AS other_city
-                          FROM connections c JOIN users u ON u.id = c.from_id
-                          WHERE c.to_id = ? AND c.status = 'pending' ORDER BY c.created_at DESC`).all(userId);
-      const outgoing = q(`SELECT c.*, u.display AS other_name, u.city AS other_city
-                          FROM connections c JOIN users u ON u.id = c.to_id
-                          WHERE c.from_id = ? AND c.status = 'pending' ORDER BY c.created_at DESC`).all(userId);
-      return { incoming, outgoing };
+      S.lapseIntros();
+      const list = (mine, other, where, ...args) => q(`
+        SELECT c.*, c.created_at + ${INTRO_MS} AS answer_by, u.display AS other_name, u.city AS other_city,
+               CASE c.about WHEN 'hoping' THEN j.hoping WHEN 'bring' THEN j.bring ELSE NULL END AS about_text
+        FROM connections c JOIN users u ON u.id = c.${other} LEFT JOIN joining j ON j.user_id = c.to_id
+        WHERE c.${mine} = ? AND ${where} ORDER BY c.created_at DESC`).all(userId, ...args);
+      return {
+        incoming: list('to_id', 'from_id', `c.status = 'pending'`),
+        outgoing: list('from_id', 'to_id', `c.status = 'pending'`),
+        // Ones of yours that ran out, for a fortnight, so silence has an end.
+        unanswered: list('from_id', 'to_id', `c.status = 'expired' AND c.decided_at > ?`, now() - CLOSED_SHOWN_MS)
+      };
     },
     threadsFor(userId) {
       return q(`
-        SELECT c.id, c.from_id, c.to_id,
+        SELECT c.id, c.from_id, c.to_id, c.status = 'closed' AS closed, c.closed_by = ?1 AS closed_by_me,
                u.id AS other_id, u.display AS other_name, u.city AS other_city,
                (SELECT body FROM messages m WHERE m.connection_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_body,
                (SELECT created_at FROM messages m WHERE m.connection_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_at
         FROM connections c
-        JOIN users u ON u.id = CASE WHEN c.from_id = ? THEN c.to_id ELSE c.from_id END
-        WHERE (c.from_id = ? OR c.to_id = ?) AND c.status = 'accepted'
-        ORDER BY COALESCE(last_at, c.decided_at) DESC
-      `).all(userId, userId, userId);
+        JOIN users u ON u.id = CASE WHEN c.from_id = ?1 THEN c.to_id ELSE c.from_id END
+        WHERE (c.from_id = ?1 OR c.to_id = ?1)
+          AND (c.status = 'accepted' OR (c.status = 'closed' AND c.decided_at > ?2))
+        ORDER BY closed, COALESCE(last_at, c.decided_at) DESC
+      `).all(userId, now() - CLOSED_SHOWN_MS);
+    },
+    /** Readable while open, and for a while after it closes. */
+    threadFor(id, userId) {
+      return q(`SELECT * FROM connections WHERE id = ?1 AND (from_id = ?2 OR to_id = ?2)
+                AND (status = 'accepted' OR (status = 'closed' AND decided_at > ?3))`)
+        .get(id, userId, now() - CLOSED_SHOWN_MS);
     },
     connectionForUser(id, userId) {
       return q(`SELECT * FROM connections
@@ -890,11 +1035,8 @@ function createStore(db) {
     },
 
     // ---- connections created without a request ----
-    createAccepted(fromId, toId) {
-      const t = now();
-      const info = q(`INSERT INTO connections (from_id, to_id, status, intro, created_at, decided_at)
-                      VALUES (?, ?, 'accepted', '', ?, ?)`).run(fromId, toId, t, t);
-      return Number(info.lastInsertRowid);
+    createAccepted(fromId, toId, intro = '', about = '') {
+      return S.connect(fromId, toId, { status: 'accepted', intro: String(intro).slice(0, 300), about: about || '' });
     },
 
     // ---- moderation ----
@@ -1008,6 +1150,10 @@ function createStore(db) {
       // the trust tiers then count.
       tx(() => {
         q('DELETE FROM circle_members WHERE circle_id = ? AND user_id = ?').run(circleId, userId);
+        // Nor are they expected at anything still to come.
+        q(`DELETE FROM meetup_rsvps WHERE user_id = ? AND meetup_id IN
+             (SELECT id FROM meetups WHERE circle_id = ? AND (starts_at IS NULL OR starts_at > ?))`)
+          .run(userId, circleId, now());
         q('DELETE FROM vouches WHERE circle_id = ? AND (from_id = ? OR to_id = ?)')
           .run(circleId, userId, userId);
       });
@@ -1288,8 +1434,8 @@ function createStore(db) {
                        (SELECT COUNT(*) FROM meetup_rsvps r WHERE r.meetup_id = m.id AND r.answer = 'yes') AS yes,
                        (SELECT COUNT(*) FROM meetup_rsvps r WHERE r.meetup_id = m.id AND r.answer = 'maybe') AS maybe
                 FROM meetups m JOIN users u ON u.id = m.proposer_id
-                WHERE m.circle_id = ? AND m.status IN ('proposed', 'on')
-                ORDER BY COALESCE(m.starts_at, m.created_at) ASC`).all(circleId);
+                WHERE m.circle_id = ? AND (m.status = 'on' OR (m.status = 'proposed' AND (m.starts_at IS NULL OR m.starts_at > ?)))
+                ORDER BY COALESCE(m.starts_at, m.created_at) ASC`).all(circleId, now());
     },
     rsvp(meetupId, userId, answer, plan) {
       q(`INSERT INTO meetup_rsvps (meetup_id, user_id, answer, at, plan) VALUES (?, ?, ?, ?, ?)
@@ -1315,6 +1461,9 @@ function createStore(db) {
         .run(now(), id);
     },
     cancelMeetup(id) {
+      // Called off: whoever had dropped out late missed nothing.
+      q(`DELETE FROM no_shows WHERE meetup_id = ?1
+           AND starts_at = (SELECT starts_at FROM meetups WHERE id = ?1)`).run(id);
       q(`UPDATE meetups SET status = 'cancelled' WHERE id = ?`).run(id);
     },
 
@@ -1352,7 +1501,7 @@ function createStore(db) {
                       VALUES (?, ?, ?, ?, ?, ?)`)
         .run(m.id, m.circle_id, m.title, m.starts_at, m.hours, t);
       const id = Number(info.lastInsertRowid);
-      const ins = q('INSERT OR IGNORE INTO attendance (occurrence_id, user_id, attended, at) VALUES (?, ?, NULL, ?)');
+      const ins = q('INSERT OR IGNORE INTO attendance (occurrence_id, user_id, attended, at, promised) VALUES (?, ?, NULL, ?, 1)');
       q(`SELECT user_id FROM meetup_rsvps WHERE meetup_id = ? AND answer = 'yes'`)
         .all(m.id).forEach((r) => ins.run(id, r.user_id, t));
       return id;
@@ -1390,6 +1539,33 @@ function createStore(db) {
          ON CONFLICT (occurrence_id, user_id)
          DO UPDATE SET attended = excluded.attended, at = excluded.at`)
         .run(occurrenceId, userId, attended ? 1 : 0, now());
+    },
+
+    /** Who had said yes to one that has happened, and what they said since.
+     *  Anyone in the circle may say they were there; only these promised. */
+    expectedAt(occurrenceId) {
+      return q(`SELECT a.user_id, a.attended, u.display FROM attendance a JOIN users u ON u.id = a.user_id
+                WHERE a.occurrence_id = ? AND a.promised = 1`).all(occurrenceId);
+    },
+    /** Meetups this person has on in a circle: leaving drops them. */
+    yesesIn(circleId, userId) {
+      return q(`SELECT m.* FROM meetups m JOIN meetup_rsvps r ON r.meetup_id = m.id
+                WHERE m.circle_id = ? AND r.user_id = ? AND r.answer = 'yes' AND m.status = 'on'`).all(circleId, userId);
+    },
+    addNoShow(userId, meetupId, startsAt, kind) {
+      q('INSERT OR IGNORE INTO no_shows (user_id, meetup_id, starts_at, kind, at) VALUES (?, ?, ?, ?, ?)')
+        .run(userId, meetupId, startsAt, kind, now());
+    },
+    clearNoShow(userId, meetupId, startsAt) {
+      return q('DELETE FROM no_shows WHERE user_id = ? AND meetup_id = ? AND starts_at = ?')
+        .run(userId, meetupId, startsAt).changes > 0;
+    },
+    noShows(userId, since) {
+      return q(`SELECT n.meetup_id, n.starts_at, n.kind, n.at, m.title, c.name AS circle,
+                       (SELECT o.id FROM meetup_occurrences o
+                         WHERE o.meetup_id = n.meetup_id AND o.starts_at = n.starts_at) AS occurrence_id
+                FROM no_shows n JOIN meetups m ON m.id = n.meetup_id JOIN circles c ON c.id = m.circle_id
+                WHERE n.user_id = ? AND n.at > ? ORDER BY n.at DESC`).all(userId, since);
     },
 
     // ---- hours (Hall 2018: hours together, not messages, make a friend) ----
@@ -1507,6 +1683,11 @@ function createStore(db) {
                   AND ${BOTH_WENT_NOT}`).get(userId, orgId);
     },
     /** Two people already holding each other to something. */
+    /** Only once both have said yes: an ask is the asked person's to tell. */
+    activePairBetween(a, b) {
+      return !!q(`SELECT 1 FROM buddies b WHERE b.status = 'active' AND ${BOTH_WENT_NOT}
+                    AND ((b.a_id = ?1 AND b.b_id = ?2) OR (b.a_id = ?2 AND b.b_id = ?1))`).get(a, b);
+    },
     livePairBetween(a, b) {
       return q(`SELECT id FROM buddies b
                 WHERE b.status IN ('asked', 'active')
@@ -1635,6 +1816,7 @@ function createStore(db) {
         q(`INSERT INTO selfies (user_id, image, pose, taken_at, used) VALUES (?, ?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET image = excluded.image, pose = excluded.pose,
              taken_at = excluded.taken_at, used = excluded.used`).run(userId, image, pose, now(), used);
+        q('UPDATE users SET selfie_at = ? WHERE id = ?').run(now(), userId);
       });
     },
     /** Pacts with somebody else in them and still on: what a selfie is
@@ -1658,7 +1840,8 @@ function createStore(db) {
      * in it, still on. Past maxMs it goes even so, since a pact nobody ends
      * would otherwise keep it for ever. Otherwise it goes once it is older
      * than freshMs (too old to start a pact with, waiting or not), or once a
-     * buddy has seen it and nothing of this person's is live.
+     * buddy has seen it and nothing of this person's is live. Someone whose
+     * LinkedIn has no photo keeps theirs to maxMs: it is their member photo.
      */
     tidySelfies(userIds, freshMs = 30 * 86400000, maxMs = 180 * 86400000) {
       userIds.filter(Boolean).forEach((id) => {
@@ -1667,6 +1850,9 @@ function createStore(db) {
         const age = now() - s.taken_at;
         if (age > maxMs) return S.deleteSelfie(id);
         if (S.pairedBuddies(id) > 0) return;
+        // Without a LinkedIn photo this is the face other members see.
+        const li = S.linkedinOf(id);
+        if (li && !li.photo) return;
         if (age > freshMs || (s.used && S.liveBuddies(id) === 0)) S.deleteSelfie(id);
       });
     },
@@ -1777,14 +1963,17 @@ function createStore(db) {
           email: u.email || null, emailVerified: !!u.email_verified,
           emailsAboutWaiting: !!u.notify,
           discoverable: !!u.discoverable, openToDirect: !!u.open_to_direct,
+          lastSelfie: u.selfie_at ? new Date(u.selfie_at).toISOString() : null,
           welcomer: u.welcomer ? new Date(u.welcomer).toISOString() : null,
           welcomeFor: (u.welcome_for || '').split(',').filter(Boolean),
           createdAt: new Date(u.created_at).toISOString(),
           lastSeen: new Date(u.last_seen).toISOString()
         },
+        joining: all('SELECT hoping, bring, free, agreed_at, updated_at FROM joining WHERE user_id = ?', userId),
+        missedMeetups: all('SELECT meetup_id, starts_at, kind, at FROM no_shows WHERE user_id = ?', userId),
         interests: all('SELECT interest, visible FROM user_interests WHERE user_id = ?', userId),
         connections: all(`SELECT c.id, c.status, c.intro, c.created_at,
-                                 c.from_id = ? AS sentByMe, u.username AS other
+                                 c.about, c.from_id = ? AS sentByMe, u.display AS other
                           FROM connections c
                           JOIN users u ON u.id = CASE WHEN c.from_id = ? THEN c.to_id ELSE c.from_id END
                           WHERE c.from_id = ? OR c.to_id = ?`, userId, userId, userId, userId),
@@ -1807,7 +1996,7 @@ function createStore(db) {
                              -- A local you asked is not named until they say yes,
                              -- here any more than on the card.
                              CASE WHEN b.via = 'local' AND b.a_id = ? AND b.paired_at IS NULL
-                                  THEN NULL ELSE u.username END AS other
+                                  THEN NULL ELSE u.display END AS other
                       FROM buddies b
                       LEFT JOIN users u ON u.id = CASE WHEN b.a_id = ? THEN b.b_id ELSE b.a_id END
                       WHERE b.a_id = ? OR b.b_id = ?`, userId, userId, userId, userId, userId),
@@ -1889,6 +2078,8 @@ function createStore(db) {
       // a record of who once meant to go to a farm with whom.
       q(`DELETE FROM buddies WHERE status IN ('ended', 'declined', 'lapsed')
            AND COALESCE(ended_at, expires_at, created_at) < ?`).run(t - 365 * 86400000);
+      S.lapseIntros();
+      q('DELETE FROM no_shows WHERE at < ?').run(t - 90 * 86400000);
       q('DELETE FROM oauth_states WHERE expires_at < ?').run(t);
       q('DELETE FROM selfie_poses WHERE issued_at < ?').run(t - 86400000);
       q('DELETE FROM linkedin_released WHERE held = 0 AND released_at < ?').run(t - 30 * 86400000);

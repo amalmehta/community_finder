@@ -5,9 +5,18 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
-const { createApp } = require(path.join(__dirname, '..', 'server', 'app.js'));
+const { createApp: makeApp } = require(path.join(__dirname, '..', 'server', 'app.js'));
+// Everything up to "joining" below is about what members can do, so it runs
+// with the membership door off and the contact limits wide. The groups at the
+// end use makeApp itself: the door on and every limit at its real value.
+const createApp = (o = {}) => makeApp(Object.assign({ membersOnly: false }, o, {
+  limits: Object.assign({ introMin: 10, introsPerWeek: 50, openConversations: 50 }, o.limits)
+}));
 
 let pass = 0, fail = 0, failures = [];
+// A throw half way still says what had already failed, which is often why.
+process.on('exit', (code) => { if (code && !done) failures.forEach((f) => console.log('   ✗ ' + f)); });
+let done = false;
 const ok = (c, name) => { if (c) pass++; else { fail++; failures.push(name); } };
 const eq = (a, b, name) => ok(a === b, `${name} (got ${JSON.stringify(a)}, want ${JSON.stringify(b)})`);
 const group = (n, fn) => { console.log('\n— ' + n); return fn(); };
@@ -317,7 +326,7 @@ async function vet(call, name, answers) {
     const tid = threads.data.threads[0].id;
 
     eq((await ava('POST', `/api/threads/${tid}/messages`, { body: 'Hello!' })).status, 201, 'a message can be sent');
-    eq((await ben('GET', `/api/threads/${tid}/messages`)).data.messages.length, 1, 'and the other side sees it');
+    eq((await ben('GET', `/api/threads/${tid}/messages`)).data.messages.length, 2, 'and the other side sees it, under the introduction');
     eq((await ava('POST', `/api/threads/${tid}/messages`, { body: '   ' })).status, 400, 'empty messages are refused');
     // Capped at the same length as a circle message, and for the same
     // reason: this was the other body the server stored without a limit.
@@ -356,24 +365,10 @@ async function vet(call, name, answers) {
   });
 
   await group('rate limits', async () => {
-    // Enough people to exercise the cap rather than just run out of targets.
+    // How many introductions a week is in run-join-tests.js, at its real value.
     for (const name of ['filler1', 'filler2', 'filler3']) {
       await client()('POST', '/api/signup', { username: name, password: 'hunter2hunter', city: 'Boston', ageOk: true, interests: [{ id: 'outdoors' }] });
     }
-    const spammer = client();
-    await spammer('POST', '/api/signup', { username: 'spammer', password: 'hunter2hunter', city: 'Boston', ageOk: true, interests: [{ id: 'outdoors' }] });
-    await verifyEmail(spammer, 'spammer@example.com');
-    const targets = (await spammer('GET', '/api/people')).data.people;
-    ok(targets.length >= 5, 'there are enough people to attempt a spam run (' + targets.length + ')');
-
-    let sent = 0, blocked = 0;
-    for (const t of targets.slice(0, 5)) {
-      const r = await spammer('POST', '/api/requests', { toUserId: t.id, intro: 'Hello there, nice to meet you.' });
-      if (r.status === 201) sent++;
-      if (r.status === 429) blocked++;
-    }
-    eq(sent, 3, 'a brand new account gets exactly three introductions');
-    ok(blocked > 0, 'further attempts are refused');
   });
 
   await group('alignment, direct messages and the graph', async () => {
@@ -2006,9 +2001,9 @@ async function vet(call, name, answers) {
       await verifyEmail(c, n + '@example.com');
     }
     r = await pia('POST', '/api/buddies', Object.assign({ via: 'invite' }, farm));
-    eq(r.status, 403, 'and then, to invite someone, vetting: LinkedIn and a selfie');
+    eq(r.status, 403, 'and then, to invite someone, vetting');
     ok(r.data.needs && r.data.needs.indexOf('linkedin') !== -1 && r.data.needs.indexOf('selfie') !== -1 &&
-       r.data.needs.indexOf('bigfive') === -1 && r.data.needs.indexOf('email') === -1,
+       r.data.needs.indexOf('bigFive') !== -1 && r.data.needs.indexOf('email') === -1,
        'the refusal says what is still needed, and the email is no longer on it');
     for (const [c, n] of [[pia, 'pia'], [raf, 'raf'], [sol, 'sol'], [tam, 'tam'], [den, 'den']]) {
       await vet(c, n);
@@ -2048,7 +2043,7 @@ async function vet(call, name, answers) {
     let list = (await pia('GET', '/api/buddies')).data;
     const pact = list.buddies.filter((b) => b.id === piaPact)[0];
     eq(pact.status, 'active', 'the waiter sees the pact go live');
-    eq(pact.them.display, 'sol', 'with who it is');
+    eq(pact.them.display, 'Sol', 'with who it is');
     eq(pact.theirs.orgName, 'Learning Gardens', 'their place');
     ok(/14 bus/.test(pact.theirs.plan), 'and their plan: a promise one person can see is the point');
     eq(pact.mine.stage, 'before', 'nothing is due yet');
@@ -2097,7 +2092,7 @@ async function vet(call, name, answers) {
        'which is never stored as itself');
     const peek = await client()('POST', '/api/buddies/invite', { token });
     eq(peek.status, 200, 'the link says what it is before anyone signs in');
-    eq(peek.data.from, 'tam', 'who sent it');
+    eq(peek.data.from, 'Tam', 'who sent it');
     eq(peek.data.place.orgName, 'Portland Running Co', 'and for what');
     ok(!('plan' in peek.data.place), 'but not the sender’s plan, which is for their buddy');
     eq((await client()('POST', '/api/buddies/invite', { token: 'not-a-token' })).status, 404,
@@ -2107,12 +2102,11 @@ async function vet(call, name, answers) {
     const friend = await mk('friend', 'Portland');
     r = await friend('POST', '/api/buddies/join', Object.assign({ token }, place('pdx-run', 'Portland Running Co', ['running'])));
     eq(r.status, 403, 'a friend is vetted like anyone else');
-    ok(r.data.needs && r.data.needs.join(',') === 'selfie,linkedin',
-       'LinkedIn and a selfie, but not a confirmed email or the Big Five');
-    await linkLinkedIn(friend, 'friend');
-    await takeSelfie(friend);
+    eq(r.data.needs && r.data.needs.join(','), 'email,selfie,linkedin,bigFive', 'with everything that takes');
+    await verifyEmail(friend, 'friend@example.com');
+    await vet(friend, 'friend');
     r = await friend('POST', '/api/buddies/join', Object.assign({ token }, place('pdx-run', 'Portland Running Co', ['running'])));
-    eq(r.status, 200, 'and once vetted, can accept it without confirming an email');
+    eq(r.status, 200, 'and once vetted, can accept it');
     eq(r.data.id, invitePact, 'joining the pact it was made for');
     eq((await raf('POST', '/api/buddies/join', Object.assign({ token }, farm))).status, 404,
        'and the link is single-use');
@@ -2274,8 +2268,8 @@ async function vet(call, name, answers) {
     let r = await vic('GET', '/api/vetting');
     eq(r.status, 200, 'what vetting still needs can be read');
     eq(r.data.needs.match.join(), '', 'asking for a match needs nothing more once the email is confirmed');
-    eq(r.data.needs.pair.join(), 'selfie,linkedin', 'being paired needs the two that prove a person');
-    eq(r.data.needs.invite.join(), 'selfie,linkedin', 'an invite needs the two that prove a person');
+    eq(r.data.needs.pair.join(), 'selfie,linkedin,bigFive', 'being paired needs all three checks');
+    eq(r.data.needs.invite.join(), 'selfie,linkedin,bigFive', 'and so does an invite');
     eq(r.data.bigFiveItems.length, 20, 'and the twenty questions come with it');
     eq(r.data.linkedinReady, true, 'LinkedIn sign-in is set up on this server');
     const headers = (await got('/api/health')).headers;
@@ -2369,6 +2363,7 @@ async function vet(call, name, answers) {
     eq((await wes('POST', '/api/vetting/selfie', { pose: pose.id, image: shot() })).status, 409,
        'a pose is only good for ten minutes');
     await takeSelfie(wes);
+    await wes('POST', '/api/vetting/bigfive', { answers: new Array(20).fill(3) });
 
     // ---- the Big Five ----
     eq((await vic('POST', '/api/vetting/bigfive', { answers: [3, 3] })).status, 400, 'all twenty, or none');
@@ -2412,7 +2407,7 @@ async function vet(call, name, answers) {
 
     // ---- what a buddy sees ----
     const v4 = (await bo4('GET', '/api/buddies')).data.buddies.filter((b) => b.id === pact.id)[0];
-    eq(v4.vet.linkedin.name, 'Bo2 Example', 'a buddy sees the LinkedIn name');
+    eq(v4.vet.linkedin.name, 'Bo2', 'a buddy sees their first name, not their last');
     ok(v4.vet.selfie && v4.vet.selfie.pose, 'and that there is a selfie, and the pose it was asked for');
     ok(!('scores' in v4.vet) && !JSON.stringify(v4).includes('"e":'), 'but nothing of the Big Five');
     img = await bo4.raw('/api/buddies/' + pact.id + '/photo/selfie');
@@ -2653,7 +2648,7 @@ async function vet(call, name, answers) {
     let mine = (await una('GET', '/api/buddies')).data;
     eq(mine.buddies.filter((b) => b.id === unaPact)[0].nearby, 1, 'the one waiting is told somebody checked fits');
     ok(!mine.buddies.filter((b) => b.id === unaPact)[0].them, 'but not who');
-    eq(mine.vetting.needs.pair.join(), 'selfie,linkedin', 'and what stands between them');
+    eq(mine.vetting.needs.pair.join(), 'selfie,linkedin,bigFive', 'and what stands between them');
     eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].nearby, 0,
        'the checked one is not told about the unchecked one');
 
@@ -2661,18 +2656,19 @@ async function vet(call, name, answers) {
     await linkLinkedIn(una, 'una');
     eq((await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0].status, 'waiting',
        'half the checks pair nobody');
-    // The selfie finishes them, and pairs them on the spot.
+    // The questions finish them, and pair them on the spot.
     await takeSelfie(una);
+    await una('POST', '/api/vetting/bigfive', { answers: new Array(20).fill(3) });
     mine = (await una('GET', '/api/buddies')).data;
     const live = mine.buddies.filter((b) => b.status === 'active');
     eq(live.length, 1, 'finishing the checks pairs the match that was waiting');
     eq(live[0].id, vikPact, 'into the pact of the person who was waiting for one');
-    eq(live[0].them.display, 'vik', 'and now says who');
+    eq(live[0].them.display, 'Vik', 'and now says who');
     eq(live[0].mine.orgName, 'Place fr-farm', 'keeping her own place');
     ok(!mine.buddies.some((b) => b.id === unaPact), 'her own waiting pact is folded away');
     ok(!store.buddyById(unaPact), 'not left behind in the database');
     const vikSees = (await vik('GET', '/api/buddies')).data.buddies.filter((b) => b.id === vikPact)[0];
-    eq(vikSees.them.display, 'una', 'vik sees her too');
+    eq(vikSees.them.display, 'Una', 'vik sees her too');
     eq(vikSees.theirs.plan, 'Saturday 9am, cycling over straight after breakfast.', 'with her plan');
 
     // Xan, checked but with no Big Five, is still matched: it only ranks.
@@ -2698,7 +2694,7 @@ async function vet(call, name, answers) {
     await ada('DELETE', '/api/blocks/' + benId);
     const after = (await ben('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'active');
     eq(after.length, 1, 'once the block is lifted, the next load pairs them');
-    eq(after[0].them.display, 'oza', 'with each other');
+    eq(after[0].them.display, 'Oza', 'with each other');
     eq((await ada('GET', '/api/buddies')).data.buddies.filter((b) => b.status === 'waiting').length, 0,
        'and nothing is left waiting');
     ok(store.buddySides(after[0].id).length === 2, 'one pact, two sides');
@@ -2754,7 +2750,7 @@ async function vet(call, name, answers) {
     ok(!seen.them, 'without saying who it went to');
     const wenSees = (await wen('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
     ok(wenSees && wenSees.asksMe, 'the welcomer is asked');
-    eq(wenSees.them.display, 'onia', 'and sees who is asking');
+    eq(wenSees.them.display, 'Onia', 'and sees who is asking');
     eq(wenSees.theirs.plan, 'Saturday 10am, walking over after a late breakfast.', 'and their plan');
 
     // A yes pairs them, as a circle ask does, and only then the name.
@@ -2763,7 +2759,7 @@ async function vet(call, name, answers) {
     eq(r.status, 200, 'the welcomer says yes');
     seen = (await nia('GET', '/api/buddies')).data.buddies.filter((b) => b.id === ask)[0];
     eq(seen.status, 'active', 'and they are paired');
-    eq(seen.them.display, 'owen', 'and now the newcomer knows who');
+    eq(seen.them.display, 'Owen', 'and now the newcomer knows who');
 
     // Two at once at most; a third newcomer is told nobody is free.
     const ola = await mk('oola'), oma = await mk('ooma');
@@ -2784,7 +2780,7 @@ async function vet(call, name, answers) {
     eq((await oma('GET', '/api/buddies/local?city=Tulsa')).data.free, true, 'a no frees a place');
     eq((await ola('GET', '/api/buddies/local?city=Tulsa')).data.free, false, 'but not for the one just turned down');
     eq((await olaLocal()).other, null, 'nor after a no');
-    eq((await nia('GET', '/api/me/export')).data.buddies.filter((b) => b.via === 'local')[0].other, 'owen',
+    eq((await nia('GET', '/api/me/export')).data.buddies.filter((b) => b.via === 'local')[0].other, 'Owen',
        'while the newcomer who was said yes to sees the name there too');
 
     // Stopping is one tap, and nobody new is sent.
@@ -3266,7 +3262,7 @@ async function vet(call, name, answers) {
        'a redirect to anywhere but PUBLIC_URL is an error');
     eq(check({ LINKEDIN_REDIRECT_URI: 'https://community.example.org/api/vetting/linkedin/callback' }).errors.length, 0,
        'and the right one, written out, is fine');
-    ok(check({ LINKEDIN_CLIENT_ID: '' }).warnings.some((w) => /buddy/.test(w)), 'no LinkedIn is a warning: buddies off');
+    ok(check({ LINKEDIN_CLIENT_ID: '' }).warnings.some((w) => /nobody can join/.test(w)), 'no LinkedIn is a warning: nobody can join');
     ok(check({ TRUST_PROXY: '0' }).warnings.some((w) => /TRUST_PROXY/.test(w)), 'TRUST_PROXY=0 is a warning');
 
     // ---- what the server is started with ----
@@ -3556,6 +3552,7 @@ async function vet(call, name, answers) {
 
   console.log('\n' + (fail ? '✗' : '✓') + ' ' + pass + ' passed, ' + fail + ' failed');
   if (fail) {
+    done = true;
     failures.forEach((f) => console.log('   ✗ ' + f));
     process.exit(1);
   }

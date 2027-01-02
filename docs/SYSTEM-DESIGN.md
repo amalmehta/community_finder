@@ -95,7 +95,9 @@ them existing.
 | `src/social.js` | Accounts, discovery, one-to-one messaging. Inert with no backend. |
 | `src/circles.js` | Circles: applying, the group chat, the readiness gate, meetups and RSVPs. |
 | `src/buddies.js` | Accountability buddies, drawn onto Up next as one hero card per pact: the "Who comes with you?" sheet for starting one, answering one, the invite link, check-ins, who your buddy is, the private question after the day. Draws nothing without a backend. |
-| `src/vetting.js` | The checks before a buddy: LinkedIn sign-in, a live selfie in a pose the server picks, the twenty Big Five questions (optional). Drawn once, at the top of Up next, by buddies.js. |
+| `src/joining.js` | Becoming a member: one question to a screen, each kept as it is answered. Also what a member wrote as others see it, editing it, and the note about missed meetups. |
+| `server/joining.js` | The questions, the ground rules, and what counts as an answer. |
+| `src/vetting.js` | The checks before meeting: a live selfie in a pose the server picks and the twenty Big Five questions. Drawn at the top of Up next by buddies.js and inside a circle's plan by circles.js. |
 | `sw.js` | The service worker. Caches the shell so the app opens with no signal. |
 
 ### The server half
@@ -203,8 +205,10 @@ after the day one outcome and an optional line. Both people see both sides.
 | Connections and messages | `connections`, `messages` | The two people, and whoever runs the server. Plain text, not end-to-end encrypted. |
 | Circles, applications, chat, vouches, meetups, RSVPs, attendance | `circles` and friends | The circle's members. An RSVP's if-then plan is shown to its author only. |
 | Buddy pacts: who with, how found, the place's id and name, the day, the plan, went or not, a line | `buddies`, `buddy_sides` | The two people in the pact. Only what you send when you start or answer one leaves the browser — never the rest of your Saved list. An invite link's token is stored as a SHA-256 hash. Ended, lapsed and declined pacts are deleted after a year. |
-| A linked LinkedIn account: the name on it, its profile photo, a hash of LinkedIn's id for it | `linkedin_links` | You; your buddy, once paired. The photo is encrypted at rest. Kept until you unlink it or delete the account. |
-| Your selfie and the pose it was asked for | `selfies` | You; your buddy, once paired. Encrypted at rest (AES-256-GCM). Deleted when the last pact it was shown in ends, or when it is over 30 days old and nothing live needs it. |
+| What you wrote when joining | `joining` | Members. |
+| Meetups you missed | `no_shows` | You, for 90 days. |
+| A linked LinkedIn account: the name on it, its profile photo, a hash of LinkedIn's id for it | `linkedin_links` | You; members, the first name and photo. The photo is encrypted at rest. Kept until you unlink it or delete the account. |
+| Your selfie and the pose it was asked for | `selfies` | You; your buddy, once paired; members, if your LinkedIn has no photo (then kept up to 180 days). Encrypted at rest (AES-256-GCM). Deleted when the last pact it was shown in ends, or when it is over 30 days old and nothing live needs it. |
 | Your twenty Big Five answers and the five scores from them, once you send them | `big_five` | You. Used to choose who a match goes to and to order circles by fit; shown to nobody, your buddy and hosts included. A host or member sees one line on how an applicant would fit, only for a circle with three or more answered members. Deleted with **Remove my answers from the server**. |
 | Whether you answered the private question after a buddy's day | `buddy_checks` | You. A yes is a report (below), with your note. |
 | Blocks and reports | `blocks`, `reports` | You, and whoever reads the reports. |
@@ -429,6 +433,10 @@ interests want a child table with an index and the match becomes one query.
 
 ### Vetting a buddy (2026-12-14)
 
+Since 2027-01-01 LinkedIn is linked on joining, and the selfie and the
+personality questions (no longer optional) are also asked before a circle
+meetup. See [Joining](#joining-and-contact-that-carries-weight-2027-01-01).
+
 Added for "there should also be more verification, like a current selfie and a
 social account (like LinkedIn), so that it is safe", then "find three more ways
 to make it more vetted, and include personality questions". A buddy is someone
@@ -499,6 +507,49 @@ will link, a LinkedIn account. Plenty of people the app is for (students,
 retired people, anyone outside office work) do not. If the share of people who
 open the checks and never finish them is high, the LinkedIn step is what to
 look at first. Nothing records that yet.
+
+## Joining, and contact that carries weight (2027-01-01)
+
+Added for "it should not feel like a reddit or x where anonymous accounts meet
+by chance", with "enough vetting so its not random, but not so much they dont
+want to sign up". An account used to be a username and a password, and with it
+you could see and write to everyone.
+
+| Stage | What it takes | What it opens |
+|---|---|---|
+| Look around | Nothing | Places and events |
+| Join, about 4 minutes | A confirmed email, LinkedIn, a city, three answers, the ground rules | Seeing members, writing to them, applying to circles |
+| Before meeting, about 4 more | A live selfie, the twenty personality statements | Buddies and circle meetups |
+
+Rules decide, not a person: nobody approves anyone by hand. An answer that is
+too short, repeats itself or is copied from another member is sent back with
+the reason. The effort is asked for where it is about to be worth something,
+which is why the selfie waits until there is somebody to meet.
+
+**The door is closed by default.** One check in the dispatcher refuses every
+API route that is not on a short open list, so a route added later is closed
+until someone opens it. `tests/run-join-tests.js` walks the server's own list
+of routes to prove it. Membership is worked out each time, never stored.
+
+**Four rules for contact.** They all do one thing: make each contact cost a
+little, so that receiving one means something.
+
+1. Three introductions a week, 80 characters or more, each replying to
+   something the other person wrote. The introduction opens the conversation.
+2. Five conversations open at once, counting introductions you are waiting on.
+   Closing one tells the other person kindly.
+3. An introduction is answered within seven days or closes by itself, with a
+   note that it is not about them.
+4. A yes to a meetup is a promise. It can be taken back until the day before.
+   Two missed in 90 days rest new meetups and buddies for 30. Private to that
+   person, with the reason and an "I was there" button.
+
+No public scores, badges, follower counts or likes. Rule 4 rests on honesty:
+"I was there" always settles a miss, because the alternative is a stranger's
+word deciding against yours.
+
+**What it costs.** People with no LinkedIn account cannot join, and until the
+server has LinkedIn's secret nobody can. That was the user's choice.
 
 ## A first triage for someone new to a city (2026-12-15)
 
@@ -802,7 +853,7 @@ Who we are defending against, and what stops them.
 | Threat | What stops it |
 |---|---|
 | Someone reading another person's conversation | Every route resolves the connection *for that user* (`connectionForUser`), never by id alone. Circle routes go through `requireMember`. |
-| Mass-messaging lonely people | Introductions are request-then-accept. New accounts get 3 a day, established ones 10. Every route that writes a message counts against an hourly cap — including the two that used to leave a door open. |
+| Mass-messaging lonely people | Members only. Introductions are request-then-accept, 3 a week, 80 characters or more, each replying to something the other person wrote; five open conversations at most. Every route that writes a message counts against an hourly cap — including the two that used to leave a door open. |
 | Session theft | `HttpOnly; SameSite=Strict; Path=/`, `Secure` under TLS. Expiry is enforced in the query, not just the cookie. Suspension deletes live sessions. |
 | CSRF | `SameSite=Strict` plus an `Origin` check on every non-GET `/api/` request. |
 | Brute force | 10 logins per IP per 15 minutes; 5 signups per IP per hour. Passwords are scrypt (N=16384) on libuv's threadpool, and an unknown username is hashed against a dummy so it costs the same as a real one. |
@@ -1528,12 +1579,13 @@ world moves on.
 - **A buddy link points at the address the app was opened from.** From the
   Mac app on loopback, or `localhost`, that is a link nobody else can open.
   Invite links are for a deployed instance.
-- **Buddies need LinkedIn sign-in set up.** Until whoever runs the server
+- **Joining needs LinkedIn sign-in set up.** Until whoever runs the server
   registers a LinkedIn app and sets `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET`
-  and `LINKEDIN_REDIRECT_URI`, nobody can be vetted, so nobody can have a buddy.
+  and `LINKEDIN_REDIRECT_URI`, nobody can join, so nobody sees anybody.
   The sign-in has been tested against a stub of LinkedIn's endpoints and the
   local stand-in, not yet against LinkedIn itself.
-- **No LinkedIn, no buddy.** People without an account there cannot have one.
+- **No LinkedIn, no membership.** People without an account there can only use
+  the places.
 - **Circle fit rests on research about work teams, not friends**, and
   nothing yet measures whether it helps. It needs three answered members in a
   circle, so in a new install it will rarely show. Answering again on You
